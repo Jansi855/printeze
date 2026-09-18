@@ -272,6 +272,17 @@ Production password reset and operational emails require working SMTP values. Em
 python manage.py createsuperuser
 ```
 
+If the hosting tier has no interactive shell, the build runs the private `bootstrap_superuser` management command after migrations. It does nothing unless explicitly enabled. For the first deployment only, set these environment variables in the hosting provider—not in source code:
+
+```dotenv
+CREATE_SUPERUSER=True
+DJANGO_SUPERUSER_USERNAME=<production-admin-username>
+DJANGO_SUPERUSER_EMAIL=<production-admin-email>
+DJANGO_SUPERUSER_PASSWORD=<strong-production-password>
+```
+
+After the first successful deployment, remove `DJANGO_SUPERUSER_PASSWORD` and set `CREATE_SUPERUSER=False` (or remove it). Later builds remain safe: when disabled the command does nothing, and when the requested superuser already exists it exits successfully without changing the password. No web bootstrap route exists.
+
 Run the expiry command periodically with any scheduler or cron service:
 
 ```bash
