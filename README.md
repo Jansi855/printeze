@@ -10,8 +10,9 @@ Printezy is a privacy-focused QR-based print request system. A customer opens a 
 - Four-digit customer code plus internal UUID
 - Shop-scoped staff accounts and protected dashboard
 - Search, status filters, ordering, statistics, and 7-second queue polling
-- Private, five-minute signed preview links served inline with no-store headers
-- Browser-native printing; no silent printer integration or deliberate download
+- Server-rendered, watermarked PDF/image preview pages behind staff authorization
+- Print-only rendered document pages with application controls excluded from print output
+- Protected page routes and private no-store/no-cache responses
 - Immediate file deletion on completion or cancellation
 - Idempotent expiry cleanup command
 - Django Admin for shops, staff profiles, and job metadata
@@ -75,18 +76,39 @@ Copy `.env.example` to `.env`. Important settings include:
 - `FILE_STORAGE_BACKEND`: Django storage backend import path. Local filesystem is the default.
 - `MAX_UPLOAD_SIZE_MB`: defaults to 20.
 - `PRINT_JOB_EXPIRY_MINUTES`: defaults to 60.
-- `SIGNED_PREVIEW_MAX_AGE_SECONDS`: defaults to 300.
 - Secure-cookie and HTTPS redirect flags should be enabled behind production HTTPS.
 
 Do not commit `.env` or real credentials.
 
+## Secure preview architecture
+
+Printezy never sends the original PDF to the browser's native PDF viewer. For an active, authorised request, PyMuPDF renders each PDF page on the server. The controlled preview interface receives temporary PNG pages with a subtle request watermark. Image uploads are decoded and re-rendered through Pillow before preview.
+
+Preview page routes repeat all authorization checks on every request: an authenticated active staff user, shop access to the PrintJob, an active non-expired job, and an existing source file. The rendered page URL becomes unusable as soon as the job completes, is cancelled, expires, or loses its source document. Responses use private `no-store`/`no-cache` headers, `nosniff`, and a restrictive content security policy. There is no public media route, original-file route, or document download endpoint.
+
+Temporary watermarked preview artifacts use private storage keys under `printpreviews/<job-uuid>/`. They are regenerated when needed and removed when a request is completed, cancelled, or expired.
+
+## Printing workflow
+
+The staff detail page prominently shows copies, colour mode, paper, sides, page range, and orientation. Staff then opens the print-only route. PDFs are rendered into one clean image per source page; image jobs use a dedicated aspect-ratio-preserving print layout. Print CSS removes Printezy navigation, instructions, buttons, and other application UI from physical output.
+
+The application does not claim to force operating-system or printer-driver settings. Staff must match the customer's preferences in the system print dialog. Opening Preview or Print does not change the job to completed and does not delete any data. After verifying the physical output, staff explicitly confirms **Mark as completed**.
+
 ## File storage and privacy
 
-The database stores metadata, not file blobs. Uploads use random UUID paths such as `printjobs/<uuid>/document.pdf`; the original filename is retained only for display. Files are never exposed through a public media route. Authenticated, shop-authorised staff receive a short-lived signed preview URL.
+The database stores metadata, not file blobs. Uploads use random UUID paths such as `printjobs/<uuid>/document.pdf`; the original filename is retained only for display. Files are never exposed through a public media route. Authenticated, shop-authorised staff receive short-lived URLs only for rendered preview or print pages, never the original object.
 
 The default local filesystem backend is for development. Production can switch to a private S3-compatible object storage backend through Django's storage API without changing print-job business logic. Configure that backend in `FILE_STORAGE_BACKEND` and provide its documented credentials as environment variables.
 
-Completing or cancelling a request first attempts storage deletion. The status changes only after deletion succeeds. Browser/OS caches and print spooling are outside Printezy's control, but the application does not deliberately save files to the operator's Downloads folder.
+Completing, cancelling, or expiring a request first removes generated preview artifacts and then the original. The job reaches its terminal status only after deletion succeeds. Printezy removes intentional download paths and minimizes persistent document exposure during the printing workflow.
+
+Browser security has real limits: screenshots, developer tools, browser internals, operating-system caches, print spool files, screen recording, virtual printers, and determined reproduction of visible information cannot be prevented by a normal web application. Printezy does not claim otherwise and does not rely on disabling right-click or keyboard shortcuts as a security boundary.
+
+## Supported formats
+
+- PDF: server-rendered preview and multi-page print output
+- JPG, JPEG, PNG: protected preview and aspect-ratio-preserving print output
+- DOC and DOCX: accepted for queueing, but the secure browser preview/print path asks the customer for a PDF because reliable Office conversion is outside the MVP
 
 ## Expiry cleanup
 
@@ -104,7 +126,7 @@ It safely deletes files for overdue pending, printing, or failed jobs and marks 
 python manage.py test
 ```
 
-Coverage includes valid PDF/image uploads, size/type rejection, inactive shops, staff authentication and shop isolation, completion/cancellation deletion, expiry cleanup, and already-missing files.
+Coverage includes uploads, customer success, staff authentication, shop isolation, protected PDF/image rendering, no-store headers, print-only output, inactive/expired/cancelled/completed access denial, source and artifact deletion, expiry cleanup, public-storage rejection, and homepage/dashboard/search/filter/QR/admin regressions.
 
 ## Deployment overview
 

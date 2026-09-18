@@ -1,0 +1,291 @@
+import io
+import os
+import re
+import shutil
+import tempfile
+from datetime import timedelta
+
+import pymupdf
+from PIL import Image
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from .models import PrintJob, Shop, StaffProfile
+from .preview import get_preview_page, preview_artifact_name
+
+User = get_user_model()
+TEST_MEDIA_ROOT = tempfile.mkdtemp(prefix="printezy-tests-")
+
+
+def pdf_file(name="document.pdf", pages=2, size_padding=0):
+    document = pymupdf.open()
+    for page_number in range(1, pages + 1):
+        page = document.new_page(width=595, height=842)
+        page.insert_text((72, 90), f"Printezy test page {page_number}", fontsize=20)
+    content = document.tobytes() + (b"0" * size_padding)
+    document.close()
+    return SimpleUploadedFile(name, content, content_type="application/pdf")
+
+
+def png_file(name="image.png"):
+    output = io.BytesIO()
+    Image.new("RGB", (640, 480), "white").save(output, format="PNG")
+    return SimpleUploadedFile(name, output.getvalue(), content_type="image/png")
+
+
+@override_settings(MEDIA_ROOT=TEST_MEDIA_ROOT)
+class PrintJobFlowTests(TestCase):
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        shutil.rmtree(TEST_MEDIA_ROOT, ignore_errors=True)
+
+    def setUp(self):
+        self.shop = Shop.objects.create(name="Main Library", slug="main-library")
+        self.other_shop = Shop.objects.create(name="Other Shop", slug="other-shop")
+        self.user = User.objects.create_user("operator", password="safe-test-pass", is_staff=True)
+        self.profile = StaffProfile.objects.create(user=self.user, shop=self.shop, role=StaffProfile.Role.STAFF)
+
+    def upload_payload(self, document=None):
+        self.client.get(reverse("printing:shop_upload", args=[self.shop.slug]))
+        token = self.client.session["upload_tokens"][-1]
+        return {
+            "submission_token": token,
+            "customer_name": "Ravi Tiwari",
+            "document": document or pdf_file(),
+            "color_mode": PrintJob.ColorMode.BW,
+            "copies": 2,
+            "paper_size": PrintJob.PaperSize.A4,
+            "print_side": PrintJob.PrintSide.SINGLE,
+            "page_choice": "all",
+            "page_range": "",
+            "orientation": PrintJob.Orientation.AUTO,
+        }
+
+    def create_job(self, shop=None, document=None, status=PrintJob.Status.PENDING, expires_at=None, file_type="pdf"):
+        upload = document or (png_file() if file_type == "png" else pdf_file())
+        return PrintJob.objects.create(
+            request_code="4827",
+            customer_name="Ravi",
+            shop=shop or self.shop,
+            original_filename=upload.name,
+            document=upload,
+            file_type=file_type,
+            file_size=upload.size,
+            copies=2,
+            print_side=PrintJob.PrintSide.DOUBLE,
+            orientation=PrintJob.Orientation.PORTRAIT,
+            status=status,
+            expires_at=expires_at or timezone.now() + timedelta(hours=1),
+        )
+
+    def assert_no_store(self, response):
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertIn("no-cache", response["Cache-Control"])
+        self.assertEqual(response["Pragma"], "no-cache")
+        self.assertEqual(response["Expires"], "0")
+        self.assertEqual(response["X-Content-Type-Options"], "nosniff")
+
+    def test_customer_uploads_valid_pdf_and_job_gets_unique_code(self):
+        response = self.client.post(reverse("printing:shop_upload", args=[self.shop.slug]), self.upload_payload())
+        self.assertEqual(response.status_code, 302)
+        job = PrintJob.objects.get()
+        self.assertRegex(job.request_code, r"^\d{4}$")
+        self.assertTrue(job.document.name.startswith(f"printjobs/{job.uuid}/document"))
+        self.assertEqual(job.shop, self.shop)
+        self.assertGreater(job.expires_at, timezone.now())
+        success = self.client.get(response.url)
+        self.assertContains(success, job.request_code)
+        self.assertNotContains(success, job.document.name)
+
+    def test_customer_uploads_valid_image(self):
+        response = self.client.post(reverse("printing:shop_upload", args=[self.shop.slug]), self.upload_payload(png_file()))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(PrintJob.objects.get().file_type, "png")
+
+    def test_repeated_submission_token_cannot_create_a_duplicate(self):
+        payload = self.upload_payload()
+        self.assertEqual(self.client.post(reverse("printing:shop_upload", args=[self.shop.slug]), payload).status_code, 302)
+        payload["document"] = pdf_file()
+        response = self.client.post(reverse("printing:shop_upload", args=[self.shop.slug]), payload)
+        self.assertContains(response, "already submitted or expired")
+        self.assertEqual(PrintJob.objects.count(), 1)
+
+    @override_settings(MAX_UPLOAD_SIZE_MB=1)
+    def test_oversized_file_is_rejected(self):
+        response = self.client.post(reverse("printing:shop_upload", args=[self.shop.slug]), self.upload_payload(pdf_file(size_padding=1024 * 1024)))
+        self.assertContains(response, "1 MB or smaller")
+        self.assertFalse(PrintJob.objects.exists())
+
+    def test_unsupported_file_is_rejected(self):
+        bad = SimpleUploadedFile("malware.exe", b"MZ", content_type="application/octet-stream")
+        self.client.post(reverse("printing:shop_upload", args=[self.shop.slug]), self.upload_payload(bad))
+        self.assertFalse(PrintJob.objects.exists())
+
+    def test_inactive_shop_is_rejected(self):
+        self.shop.is_active = False
+        self.shop.save()
+        self.assertEqual(self.client.get(reverse("printing:shop_upload", args=[self.shop.slug])).status_code, 404)
+
+    def test_anonymous_user_cannot_preview_or_print(self):
+        job = self.create_job()
+        routes = [
+            reverse("staff_dashboard:preview", args=[job.uuid]),
+            reverse("staff_dashboard:print_page", args=[job.uuid]),
+            reverse("staff_dashboard:preview_page", args=[job.uuid, 1]),
+            reverse("staff_dashboard:print_page_asset", args=[job.uuid, 1]),
+        ]
+        for url in routes:
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 302)
+            self.assertIn(reverse("accounts:login"), response.url)
+
+    def test_staff_can_preview_own_shop_pdf_as_watermarked_images(self):
+        job = self.create_job()
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("staff_dashboard:preview", args=[job.uuid]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Page <span id=\"preview-current\">1</span> / 2", html=True)
+        self.assertNotContains(response, "iframe")
+        self.assertNotContains(response, "application/pdf")
+        self.assert_no_store(response)
+        page_response = self.client.get(response.context["page_urls"][0])
+        self.assertEqual(page_response.status_code, 200)
+        self.assertEqual(page_response["Content-Type"], "image/png")
+        self.assertNotIn("Content-Disposition", page_response)
+        self.assert_no_store(page_response)
+        self.assertTrue(job.document.storage.exists(preview_artifact_name(job, 1)))
+        job.refresh_from_db()
+        self.assertEqual(job.status, PrintJob.Status.PENDING)
+
+    def test_staff_can_preview_image_without_original_file_response(self):
+        job = self.create_job(document=png_file(), file_type="png")
+        self.client.force_login(self.user)
+        viewer = self.client.get(reverse("staff_dashboard:preview", args=[job.uuid]))
+        page = self.client.get(viewer.context["page_urls"][0])
+        self.assertEqual(page["Content-Type"], "image/png")
+        self.assertNotIn("Content-Disposition", page)
+
+    def test_staff_can_open_clean_multi_page_print_workflow(self):
+        job = self.create_job(document=pdf_file(pages=20))
+        original_path = job.document.path
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("staff_dashboard:print_page", args=[job.uuid]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["page_urls"]), 20)
+        self.assertContains(response, "PRINT REQUEST #4827")
+        self.assertNotContains(response, "iframe")
+        self.assertNotContains(response, "site-header")
+        self.assert_no_store(response)
+        page = self.client.get(response.context["page_urls"][19])
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page["Content-Type"], "image/png")
+        self.assertNotIn("Content-Disposition", page)
+        job.refresh_from_db()
+        self.assertEqual(job.status, PrintJob.Status.PENDING)
+        self.assertTrue(os.path.exists(original_path))
+
+    def test_shop_isolation_blocks_detail_preview_print_and_page_assets(self):
+        other = self.create_job(shop=self.other_shop)
+        self.client.force_login(self.user)
+        for route in ("job_detail", "preview", "print_page"):
+            self.assertEqual(self.client.get(reverse(f"staff_dashboard:{route}", args=[other.uuid])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("staff_dashboard:preview_page", args=[other.uuid, 1])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("staff_dashboard:print_page_asset", args=[other.uuid, 1])).status_code, 404)
+
+    def test_expired_cancelled_and_completed_jobs_cannot_be_previewed_or_printed(self):
+        expired = self.create_job(expires_at=timezone.now() - timedelta(seconds=1))
+        cancelled = self.create_job(status=PrintJob.Status.CANCELLED)
+        completed = self.create_job(status=PrintJob.Status.COMPLETED)
+        self.client.force_login(self.user)
+        for job in (expired, cancelled, completed):
+            for route in ("preview", "print_page"):
+                response = self.client.get(reverse(f"staff_dashboard:{route}", args=[job.uuid]))
+                self.assertEqual(response.status_code, 410)
+                self.assertContains(response, "Document deleted", status_code=410)
+
+    def test_inactive_staff_cannot_access_document(self):
+        job = self.create_job()
+        self.profile.is_active = False
+        self.profile.save()
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(reverse("staff_dashboard:preview", args=[job.uuid])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("staff_dashboard:print_page", args=[job.uuid])).status_code, 403)
+
+    def test_invalid_uuid_returns_safe_404(self):
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get("/staff/job/not-a-uuid/preview/").status_code, 404)
+
+    def test_completed_job_deletes_original_and_preview_artifacts(self):
+        job = self.create_job()
+        original_path = job.document.path
+        get_preview_page(job, 1)
+        artifact = preview_artifact_name(job, 1)
+        self.assertTrue(job.document.storage.exists(artifact))
+        self.client.force_login(self.user)
+        self.client.post(reverse("staff_dashboard:complete_job", args=[job.uuid]))
+        job.refresh_from_db()
+        self.assertEqual(job.status, PrintJob.Status.COMPLETED)
+        self.assertFalse(job.document)
+        self.assertFalse(os.path.exists(original_path))
+        self.assertFalse(job.document.storage.exists(artifact))
+        self.assertEqual(job.completed_by, self.user)
+
+    def test_cancelled_job_deletes_document_and_preview_artifacts(self):
+        job = self.create_job()
+        original_path = job.document.path
+        get_preview_page(job, 1)
+        artifact = preview_artifact_name(job, 1)
+        self.client.force_login(self.user)
+        self.client.post(reverse("staff_dashboard:cancel_job", args=[job.uuid]))
+        job.refresh_from_db()
+        self.assertEqual(job.status, PrintJob.Status.CANCELLED)
+        self.assertFalse(os.path.exists(original_path))
+        self.assertFalse(job.document.storage.exists(artifact))
+
+    def test_expiry_cleanup_deletes_document_and_preview_artifacts_and_is_idempotent(self):
+        job = self.create_job(expires_at=timezone.now() - timedelta(minutes=1))
+        original_path = job.document.path
+        get_preview_page(job, 1)
+        artifact = preview_artifact_name(job, 1)
+        call_command("cleanup_expired_print_jobs")
+        job.refresh_from_db()
+        self.assertEqual(job.status, PrintJob.Status.EXPIRED)
+        self.assertFalse(os.path.exists(original_path))
+        self.assertFalse(job.document.storage.exists(artifact))
+        call_command("cleanup_expired_print_jobs")
+
+    def test_missing_already_deleted_file_does_not_crash_cleanup(self):
+        job = self.create_job(expires_at=timezone.now() - timedelta(minutes=1))
+        os.remove(job.document.path)
+        call_command("cleanup_expired_print_jobs")
+        job.refresh_from_db()
+        self.assertEqual(job.status, PrintJob.Status.EXPIRED)
+        self.assertFalse(job.document)
+
+    def test_no_public_storage_route_or_document_download_action_exists(self):
+        job = self.create_job()
+        self.assertEqual(self.client.get(f"/media/{job.document.name}").status_code, 404)
+        self.client.force_login(self.user)
+        for route in ("dashboard",):
+            html = self.client.get(reverse(f"staff_dashboard:{route}")).content.decode().lower()
+            self.assertNotRegex(html, re.compile(r"<a[^>]+download[^>]*>"))
+        detail = self.client.get(reverse("staff_dashboard:job_detail", args=[job.uuid])).content.decode().lower()
+        self.assertNotRegex(detail, re.compile(r">\s*(download|save|open original)\s*<"))
+        self.assertNotIn(job.document.name.lower(), detail)
+
+    def test_existing_pages_search_filters_qr_and_admin_still_work(self):
+        job = self.create_job()
+        self.assertEqual(self.client.get(reverse("home")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("printing:shop_upload", args=[self.shop.slug])).status_code, 200)
+        self.assertEqual(self.client.get(reverse("accounts:login")).status_code, 200)
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(reverse("staff_dashboard:dashboard") + "?q=4827"), job.customer_name)
+        self.assertContains(self.client.get(reverse("staff_dashboard:dashboard") + "?status=PENDING"), job.customer_name)
+        self.assertEqual(self.client.get(reverse("staff_dashboard:qr")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("staff_dashboard:shop_qr", args=[self.shop.uuid])).status_code, 200)
+        self.assertEqual(self.client.get(reverse("admin:index")).status_code, 200)
