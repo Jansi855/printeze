@@ -12,6 +12,7 @@ handler500 = "core.views.server_error"
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("health/", core_views.health, name="health"),
     path("", core_views.home, name="home"),
     path("privacy/", core_views.privacy, name="privacy"),
     path("terms/", core_views.terms, name="terms"),

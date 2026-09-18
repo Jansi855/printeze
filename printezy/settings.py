@@ -2,15 +2,86 @@ import os
 from pathlib import Path
 
 import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
+
+def env_bool(name, default=False):
+    """Parse common environment boolean spellings without treating 'False' as true."""
+    value = os.getenv(name)
+    if value is None or not value.strip():
+        return default
+    normalized = value.strip().lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ImproperlyConfigured(f"{name} must be one of: true, false, 1, 0, yes, no, on, off.")
+
+
+def env_int(name, default, *, minimum=0):
+    value = os.getenv(name)
+    if value is None or not value.strip():
+        return default
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise ImproperlyConfigured(f"{name} must be an integer.") from exc
+    if parsed < minimum:
+        raise ImproperlyConfigured(f"{name} must be at least {minimum}.")
+    return parsed
+
+
+def env_list(name, default=""):
+    return [item.strip() for item in os.getenv(name, default).split(",") if item.strip()]
+
+
+def database_config(database_url=""):
+    url = database_url.strip() or f"sqlite:///{BASE_DIR / 'db.sqlite3'}"
+    return dj_database_url.parse(url, conn_max_age=600, conn_health_checks=True)
+
+
+S3_STORAGE_BACKENDS = {"storages.backends.s3.S3Storage", "storages.backends.s3boto3.S3Boto3Storage"}
+
+
+def default_storage_config(backend):
+    config = {"BACKEND": backend}
+    if backend not in S3_STORAGE_BACKENDS:
+        return config
+    required = {
+        "AWS_ACCESS_KEY_ID": os.getenv("AWS_ACCESS_KEY_ID", "").strip(),
+        "AWS_SECRET_ACCESS_KEY": os.getenv("AWS_SECRET_ACCESS_KEY", "").strip(),
+        "AWS_STORAGE_BUCKET_NAME": os.getenv("AWS_STORAGE_BUCKET_NAME", "").strip(),
+        "AWS_S3_ENDPOINT_URL": os.getenv("AWS_S3_ENDPOINT_URL", "").strip(),
+    }
+    missing = [name for name, value in required.items() if not value]
+    if missing:
+        raise ImproperlyConfigured("Private S3 storage requires: " + ", ".join(missing))
+    config["OPTIONS"] = {
+        "access_key": required["AWS_ACCESS_KEY_ID"],
+        "secret_key": required["AWS_SECRET_ACCESS_KEY"],
+        "bucket_name": required["AWS_STORAGE_BUCKET_NAME"],
+        "endpoint_url": required["AWS_S3_ENDPOINT_URL"],
+        "region_name": os.getenv("AWS_S3_REGION_NAME", "auto").strip() or "auto",
+        "default_acl": None,
+        "querystring_auth": True,
+        "file_overwrite": False,
+    }
+    return config
+
+
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-only-insecure-key-change-me")
-DEBUG = os.getenv("DJANGO_DEBUG", "True").lower() == "true"
-ALLOWED_HOSTS = [x.strip() for x in os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1,testserver").split(",") if x.strip()]
-CSRF_TRUSTED_ORIGINS = [x.strip() for x in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if x.strip()]
+DEBUG = env_bool("DJANGO_DEBUG", True)
+ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "localhost,127.0.0.1,testserver")
+CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
+
+if not DEBUG and SECRET_KEY in {"", "change-me-in-production", "dev-only-insecure-key-change-me"}:
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY must be set to a strong non-placeholder value when DJANGO_DEBUG=False."
+    )
 
 INSTALLED_APPS = [
     "core.admin_config.PlatformAdminConfig",
@@ -51,12 +122,7 @@ TEMPLATES = [{
 WSGI_APPLICATION = "printezy.wsgi.application"
 ASGI_APPLICATION = "printezy.asgi.application"
 
-DATABASES = {
-    "default": dj_database_url.parse(
-        os.getenv("DATABASE_URL") or f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
-        conn_max_age=600,
-    )
-}
+DATABASES = {"default": database_config(os.getenv("DATABASE_URL", ""))}
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
@@ -68,11 +134,14 @@ LANGUAGE_CODE = "en-us"
 TIME_ZONE = "Asia/Kolkata"
 USE_I18N = True
 USE_TZ = True
-STATIC_URL = "static/"
+STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
+FILE_STORAGE_BACKEND = os.getenv(
+    "FILE_STORAGE_BACKEND", "django.core.files.storage.FileSystemStorage"
+).strip()
 STORAGES = {
-    "default": {"BACKEND": os.getenv("FILE_STORAGE_BACKEND", "django.core.files.storage.FileSystemStorage")},
+    "default": default_storage_config(FILE_STORAGE_BACKEND),
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
 }
 MEDIA_ROOT = BASE_DIR / "media"
@@ -82,11 +151,14 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "staff_dashboard:dashboard"
 LOGOUT_REDIRECT_URL = "home"
-MAX_UPLOAD_SIZE_MB = int(os.getenv("MAX_UPLOAD_SIZE_MB", "20"))
-PRINT_JOB_EXPIRY_MINUTES = int(os.getenv("PRINT_JOB_EXPIRY_MINUTES", "60"))
-SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", "False").lower() == "true"
-SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "False").lower() == "true"
-CSRF_COOKIE_SECURE = os.getenv("CSRF_COOKIE_SECURE", "False").lower() == "true"
+MAX_UPLOAD_SIZE_MB = env_int("MAX_UPLOAD_SIZE_MB", 20, minimum=1)
+PRINT_JOB_EXPIRY_MINUTES = env_int("PRINT_JOB_EXPIRY_MINUTES", 60, minimum=1)
+SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", False)
+SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE", False)
+CSRF_COOKIE_SECURE = env_bool("CSRF_COOKIE_SECURE", False)
+# The deployment proxy sets this header after terminating HTTPS. Django trusts only
+# this exact header/value pair when determining whether a request is secure.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
 SESSION_COOKIE_HTTPONLY = True
@@ -96,11 +168,13 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = (MAX_UPLOAD_SIZE_MB + 1) * 1024 * 1024
 AUTHENTICATION_BACKENDS = ["accounts.backends.EmailOrUsernameBackend"]
 EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 EMAIL_HOST = os.getenv("EMAIL_HOST", "localhost")
-EMAIL_PORT = int(os.getenv("EMAIL_PORT", "25"))
+EMAIL_PORT = env_int("EMAIL_PORT", 25, minimum=1)
 EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
-EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "False").lower() == "true"
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "Printezy <noreply@printezy.local>")
+if EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend" and not EMAIL_HOST.strip():
+    raise ImproperlyConfigured("EMAIL_HOST is required when the SMTP email backend is selected.")
 SESSION_COOKIE_SAMESITE = "Lax"
 PASSWORD_RESET_TIMEOUT = 60 * 60 * 24
 LOGGING = {

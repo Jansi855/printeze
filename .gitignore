@@ -1,10 +1,17 @@
 .env
+.env.*
+!.env.example
 .venv/
 __pycache__/
 *.py[cod]
+db.sqlite3
 *.sqlite3
 media/
+private_media/
 staticfiles/
 .pytest_cache/
 .coverage
 .sites-runtime/
+*.log
+*.tmp
+tmp/

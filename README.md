@@ -38,8 +38,8 @@ Python, Django, Django templates, SQLite for local development, PostgreSQL-compa
    Windows:
 
    ```powershell
-   py -m venv .venv
-   .venv\Scripts\Activate.ps1
+   python -m venv .venv
+   .venv\Scripts\activate
    ```
 
    macOS/Linux:
@@ -51,12 +51,12 @@ Python, Django, Django templates, SQLite for local development, PostgreSQL-compa
 
 3. Install dependencies and create local configuration.
 
-   ```bash
+   ```powershell
    pip install -r requirements.txt
-   cp .env.example .env
+   copy .env.example .env
    ```
 
-   On Windows, use `Copy-Item .env.example .env` instead of `cp`.
+   In PowerShell, `Copy-Item .env.example .env` is equivalent. On macOS/Linux, use `cp .env.example .env`.
 
 4. Prepare the database and create an administrator.
 
@@ -92,6 +92,7 @@ Copy `.env.example` to `.env`. Important settings include:
 - `DATABASE_URL`: PostgreSQL URL in production; blank uses SQLite.
 - `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`: comma-separated deployment hosts/origins.
 - `FILE_STORAGE_BACKEND`: Django storage backend import path. Local filesystem is the default.
+- `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_STORAGE_BUCKET_NAME`, `AWS_S3_ENDPOINT_URL`, and `AWS_S3_REGION_NAME`: supplied by the chosen private S3-compatible storage provider.
 - `MAX_UPLOAD_SIZE_MB`: defaults to 20.
 - `PRINT_JOB_EXPIRY_MINUTES`: defaults to 60.
 - `DEFAULT_FROM_EMAIL`: sender used by approval, invitation, and password-reset messages.
@@ -179,12 +180,108 @@ Useful URLs: `/register/`, `/login/`, `/forgot-password/`, `/business/dashboard/
 
 ## Deployment overview
 
-The app is compatible with a standard Django host such as Render or Railway:
+Printezy is prepared for a provider-portable showcase deployment. The web app is Django served by Gunicorn; PostgreSQL is configured solely through `DATABASE_URL`; customer documents use private S3-compatible object storage; and public CSS, JavaScript, and images are collected and served by WhiteNoise. Customer documents are not static files and must never be exposed as a public media directory.
 
-1. Provision PostgreSQL and private object storage.
-2. Set production environment variables, HTTPS redirect, secure cookies, allowed hosts, and trusted origins.
-3. Run `python manage.py migrate` and `python manage.py collectstatic --noinput`.
-4. Start with `gunicorn printezy.wsgi:application`.
-5. Schedule `cleanup_expired_print_jobs`.
+The Linux build command is:
 
-Before production use, configure the chosen storage backend for private objects and least-privilege credentials. Never expose `MEDIA_ROOT` as a public web directory.
+```bash
+bash build.sh
+```
+
+The script installs dependencies, collects static assets, and applies migrations. The production start command is:
+
+```bash
+gunicorn printezy.wsgi:application
+```
+
+The anonymous health-check URL is `/health/`. It returns only `{"status": "ok"}`. A reverse proxy may terminate HTTPS and forward `X-Forwarded-Proto: https`; Django trusts only that exact header/value pair through `SECURE_PROXY_SSL_HEADER`.
+
+### Local environment example
+
+Create `.env` from `.env.example`; `.env` is ignored by Git. This is an example only:
+
+```dotenv
+DJANGO_SECRET_KEY=<generated-local-secret>
+DJANGO_DEBUG=True
+DATABASE_URL=
+ALLOWED_HOSTS=localhost,127.0.0.1
+CSRF_TRUSTED_ORIGINS=http://127.0.0.1:8000,http://localhost:8000
+FILE_STORAGE_BACKEND=django.core.files.storage.FileSystemStorage
+AWS_ACCESS_KEY_ID=
+AWS_SECRET_ACCESS_KEY=
+AWS_STORAGE_BUCKET_NAME=
+AWS_S3_ENDPOINT_URL=
+AWS_S3_REGION_NAME=auto
+MAX_UPLOAD_SIZE_MB=20
+PRINT_JOB_EXPIRY_MINUTES=60
+SECURE_SSL_REDIRECT=False
+SESSION_COOKIE_SECURE=False
+CSRF_COOKIE_SECURE=False
+EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
+EMAIL_HOST=
+EMAIL_PORT=
+EMAIL_HOST_USER=
+EMAIL_HOST_PASSWORD=
+EMAIL_USE_TLS=True
+DEFAULT_FROM_EMAIL=noreply@printezy.local
+```
+
+An empty `DATABASE_URL` uses `db.sqlite3`, and the default `FileSystemStorage` stores private documents under the local `media/` directory. The console email backend requires no SMTP account and keeps registration and password-reset development flows local.
+
+### Production environment
+
+Create a PostgreSQL database, copy its connection URL, and set `DATABASE_URL=<postgres-url>`. No provider-specific database integration is used. Create the production secret without committing it:
+
+```bash
+python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
+```
+
+Use this conceptual production shape, replacing every angle-bracket placeholder in the hosting provider's environment settings:
+
+```dotenv
+DJANGO_SECRET_KEY=<strong-secret>
+DJANGO_DEBUG=False
+DATABASE_URL=<postgres-url>
+ALLOWED_HOSTS=<production-host>
+CSRF_TRUSTED_ORIGINS=https://<production-host>
+FILE_STORAGE_BACKEND=storages.backends.s3.S3Storage
+AWS_ACCESS_KEY_ID=<storage-access-key>
+AWS_SECRET_ACCESS_KEY=<storage-secret-key>
+AWS_STORAGE_BUCKET_NAME=<private-bucket>
+AWS_S3_ENDPOINT_URL=<s3-endpoint>
+AWS_S3_REGION_NAME=auto
+MAX_UPLOAD_SIZE_MB=20
+PRINT_JOB_EXPIRY_MINUTES=60
+SECURE_SSL_REDIRECT=True
+SESSION_COOKIE_SECURE=True
+CSRF_COOKIE_SECURE=True
+EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+EMAIL_HOST=<smtp-host>
+EMAIL_PORT=587
+EMAIL_HOST_USER=<smtp-user>
+EMAIL_HOST_PASSWORD=<smtp-password>
+EMAIL_USE_TLS=True
+DEFAULT_FROM_EMAIL=<production-email>
+```
+
+The S3 backend is configured with no public ACL, authenticated query strings, and no file overwrites. Keep the bucket private; do not create anonymous access or a public `MEDIA_URL`. S3 settings are validated only when the S3 backend is selected, so local development needs no cloud credentials. With `DJANGO_DEBUG=False`, startup fails clearly if the Django secret is missing or still a known placeholder. Invalid boolean and integer settings also fail clearly.
+
+Production password reset and operational emails require working SMTP values. Email verification is intentionally deferred; it has not been re-enabled by deployment preparation. Create the production superuser after deployment through the host's secure shell or management-command facility:
+
+```bash
+python manage.py createsuperuser
+```
+
+Run the expiry command periodically with any scheduler or cron service:
+
+```bash
+python manage.py cleanup_expired_print_jobs
+```
+
+It is the authoritative cleanup process for expired documents and preview artifacts; no provider-specific scheduler is embedded in the application.
+
+### External services still to create
+
+After the code is pushed, the developer must create: a Render-compatible Django web service, a PostgreSQL database, a private Cloudflare R2 (or another S3-compatible) bucket and least-privilege credentials, and an SMTP account if production email is required. Then supply the environment variables above. This repository contains no real cloud account IDs, credentials, database URLs, or production secrets.
+
+Free showcase tiers may sleep and have cold starts, retention or expiry policies, resource limits, and request/storage quotas. Review the selected providers' current terms before relying on the deployment for production traffic.
