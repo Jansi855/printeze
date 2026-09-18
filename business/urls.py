@@ -1,0 +1,17 @@
+from django.urls import path
+from . import views
+
+app_name = "business"
+urlpatterns = [
+    path("register/", views.register, name="register"),
+    path("setup/", views.setup, name="setup"),
+    path("dashboard/", views.dashboard, name="dashboard"),
+    path("submit/", views.submit_shop, name="submit"),
+    path("settings/", views.settings_view, name="settings"),
+    path("qr/", views.qr_page, name="qr"),
+    path("qr/image/", views.qr_image, name="qr_image"),
+    path("qr/poster/", views.qr_poster, name="qr_poster"),
+    path("analytics/", views.analytics, name="analytics"),
+    path("activity/", views.activity, name="activity"),
+    path("account/", views.account, name="account"),
+]

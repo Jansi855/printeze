@@ -1,17 +1,21 @@
 from django.core.exceptions import PermissionDenied
 
-from printing.models import PrintJob, StaffProfile
+from printing.models import PrintJob, Shop
+
+
+def shops_for_user(user):
+    if not user.is_authenticated or not user.is_active:
+        raise PermissionDenied("An active account is required.")
+    if user.is_superuser:
+        return Shop.objects.all()
+    return Shop.objects.filter(owner=user, status=Shop.Status.ACTIVE, is_active=True)
 
 
 def jobs_for_user(user):
-    if user.is_superuser:
-        return PrintJob.objects.select_related("shop", "completed_by")
-    profile = getattr(user, "staff_profile", None)
-    if not profile or not profile.is_active or not profile.shop_id:
-        raise PermissionDenied("No active shop is assigned to this account.")
-    if profile.role == StaffProfile.Role.SUPERADMIN:
-        return PrintJob.objects.select_related("shop", "completed_by")
-    return PrintJob.objects.select_related("shop", "completed_by").filter(shop=profile.shop)
+    shops = shops_for_user(user)
+    if not user.is_superuser and not shops.exists():
+        raise PermissionDenied("An approved store is required to access print requests.")
+    return PrintJob.objects.select_related("shop", "completed_by").filter(shop__in=shops)
 
 
 def document_unavailable_reason(job):

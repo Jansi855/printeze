@@ -10,11 +10,49 @@ User = get_user_model()
 
 
 class Shop(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "DRAFT", "Draft"
+        PENDING_APPROVAL = "PENDING_APPROVAL", "Pending approval"
+        ACTIVE = "ACTIVE", "Active"
+        SUSPENDED = "SUSPENDED", "Suspended"
+        REJECTED = "REJECTED", "Rejected"
+
+    class ShopType(models.TextChoices):
+        PRINT_SHOP = "PRINT_SHOP", "Print shop"
+        PHOTOCOPY_CENTER = "PHOTOCOPY_CENTER", "Photocopy center"
+        CYBER_CAFE = "CYBER_CAFE", "Cyber cafe"
+        LIBRARY = "LIBRARY", "Library"
+        COLLEGE_PRINT_CENTER = "COLLEGE_PRINT_CENTER", "College print center"
+        OTHER = "OTHER", "Other"
+
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     name = models.CharField(max_length=120)
+    owner = models.OneToOneField(User, on_delete=models.PROTECT, null=True, blank=True, related_name="owned_shop")
     slug = models.SlugField(max_length=120, unique=True)
     address = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
+    status = models.CharField(max_length=24, choices=Status.choices, default=Status.ACTIVE, db_index=True)
+    city = models.CharField(max_length=80, blank=True)
+    state = models.CharField(max_length=80, blank=True)
+    pin_code = models.CharField(max_length=10, blank=True)
+    phone = models.CharField(max_length=20, blank=True)
+    alternate_contact = models.CharField(max_length=20, blank=True)
+    shop_type = models.CharField(max_length=24, choices=ShopType.choices, default=ShopType.OTHER)
+    description = models.TextField(blank=True, max_length=1000)
+    accepting_jobs = models.BooleanField(default=True)
+    supports_bw = models.BooleanField(default=True)
+    supports_color = models.BooleanField(default=True)
+    supports_a4 = models.BooleanField(default=True)
+    supports_a3 = models.BooleanField(default=True)
+    supports_single_sided = models.BooleanField(default=True)
+    supports_double_sided = models.BooleanField(default=True)
+    supports_pdf = models.BooleanField(default=True)
+    supports_images = models.BooleanField(default=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="reviewed_shops")
+    rejection_reason = models.TextField(blank=True, max_length=1000)
+    qr_generated_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -22,11 +60,13 @@ class Shop(models.Model):
 
 
 class StaffProfile(models.Model):
+    """Historical profile records; these roles do not grant application access."""
     class Role(models.TextChoices):
         SUPERADMIN = "SUPERADMIN", "Superadmin"
         SHOP_ADMIN = "SHOP_ADMIN", "Shop admin"
         STAFF = "STAFF", "Staff"
 
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="staff_profile")
     shop = models.ForeignKey(Shop, on_delete=models.PROTECT, null=True, blank=True, related_name="staff_profiles")
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.STAFF)

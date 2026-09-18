@@ -13,6 +13,10 @@ def terms(request):
     return render(request, "terms.html")
 
 
+def for_print_shops(request):
+    return render(request, "for_print_shops.html")
+
+
 def page_not_found(request, exception):
     return render(request, "errors/404.html", status=404)
 

@@ -1,0 +1,107 @@
+import re
+
+from django import forms
+from django.contrib.auth import get_user_model, password_validation
+from django.core.exceptions import ValidationError
+from django.forms import inlineformset_factory
+
+from printing.models import Shop
+from .models import ShopOpeningHour
+
+User = get_user_model()
+
+
+def clean_phone(value):
+    value = re.sub(r"[\s()-]", "", value or "")
+    if not re.fullmatch(r"\+?[0-9]{7,15}", value):
+        raise ValidationError("Enter a valid phone number.")
+    return value
+
+
+class OwnerRegistrationForm(forms.Form):
+    full_name = forms.CharField(max_length=150)
+    email = forms.EmailField()
+    phone = forms.CharField(max_length=20)
+    password1 = forms.CharField(label="Password", strip=False, widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
+    password2 = forms.CharField(label="Confirm password", strip=False, widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
+    accept_terms = forms.BooleanField(label="I agree to the Printezy Terms and Privacy Policy.")
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+        if User.objects.filter(email__iexact=email).exists():
+            raise ValidationError("An account with this email already exists.")
+        return email
+
+    def clean_phone(self):
+        return clean_phone(self.cleaned_data["phone"])
+
+    def clean(self):
+        data = super().clean()
+        if data.get("password1") and data.get("password2") and data["password1"] != data["password2"]:
+            self.add_error("password2", "The passwords do not match.")
+        if data.get("password1"):
+            candidate = User(username=data.get("email", ""), email=data.get("email", ""), first_name=data.get("full_name", ""))
+            try:
+                password_validation.validate_password(data["password1"], candidate)
+            except ValidationError as exc:
+                self.add_error("password1", exc)
+        return data
+
+
+class ShopSetupForm(forms.ModelForm):
+    class Meta:
+        model = Shop
+        fields = ["name", "address", "city", "state", "pin_code", "phone", "shop_type", "description",
+                  "supports_bw", "supports_color", "supports_a4", "supports_a3", "supports_single_sided", "supports_double_sided"]
+        labels = {"phone": "Contact number"}
+        widgets = {"description": forms.Textarea(attrs={"rows": 3}), "address": forms.Textarea(attrs={"rows": 3})}
+
+    def clean_phone(self):
+        return clean_phone(self.cleaned_data["phone"])
+
+    def clean_pin_code(self):
+        value = self.cleaned_data["pin_code"].strip()
+        if not re.fullmatch(r"[0-9A-Za-z -]{3,10}", value):
+            raise ValidationError("Enter a valid PIN or postal code.")
+        return value
+
+
+class ShopSettingsForm(forms.ModelForm):
+    class Meta:
+        model = Shop
+        fields = ["name", "address", "city", "state", "pin_code", "phone", "alternate_contact", "description", "accepting_jobs",
+                  "supports_bw", "supports_color", "supports_a4", "supports_a3", "supports_single_sided", "supports_double_sided", "supports_pdf", "supports_images"]
+        widgets = {"description": forms.Textarea(attrs={"rows": 3}), "address": forms.Textarea(attrs={"rows": 3})}
+
+    def clean_phone(self):
+        return clean_phone(self.cleaned_data["phone"])
+
+    def clean_pin_code(self):
+        value = self.cleaned_data["pin_code"].strip()
+        if value and not re.fullmatch(r"[0-9A-Za-z -]{3,10}", value):
+            raise ValidationError("Enter a valid PIN or postal code.")
+        return value
+
+
+class OpeningHourForm(forms.ModelForm):
+    class Meta:
+        model = ShopOpeningHour
+        fields = ["day_of_week", "is_closed", "opening_time", "closing_time"]
+        widgets = {"opening_time": forms.TimeInput(attrs={"type": "time"}), "closing_time": forms.TimeInput(attrs={"type": "time"})}
+
+    def clean(self):
+        data = super().clean()
+        if not data.get("is_closed") and (not data.get("opening_time") or not data.get("closing_time")):
+            raise ValidationError("Enter opening and closing times, or mark this day closed.")
+        return data
+
+
+OpeningHourFormSet = inlineformset_factory(Shop, ShopOpeningHour, form=OpeningHourForm, extra=0, can_delete=False)
+
+
+class AccountForm(forms.Form):
+    full_name = forms.CharField(max_length=150)
+    phone = forms.CharField(max_length=20)
+
+    def clean_phone(self):
+        return clean_phone(self.cleaned_data["phone"])

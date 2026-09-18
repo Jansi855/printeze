@@ -2,7 +2,7 @@
 {% block header %}<header class="compact-header"><a class="brand" href="{% url 'home' %}"><span class="brand-mark">P</span><span>Printezy</span></a><span class="shop-pill">{{ shop.name }}</span></header>{% endblock %}
 {% block content %}
 <div class="upload-shell">
-  <div class="upload-intro"><span class="eyebrow"><span class="pulse-dot"></span> Secure upload</span><h1>Print your document</h1><p>Choose your file and print settings. We’ll give you a code to tell the counter.</p></div>
+  <div class="upload-intro"><span class="eyebrow"><span class="pulse-dot"></span> Printing at {{ shop.name }}</span><h1>Print your document</h1><p>{% if shop.city %}{{ shop.city }} · {% endif %}Choose your file and print settings. We’ll give you a code to tell the counter.</p></div>
   <form method="post" enctype="multipart/form-data" class="upload-card" id="upload-form" novalidate>{% csrf_token %}{{ form.submission_token }}
     {% if form.non_field_errors %}<div class="alert alert-error">{{ form.non_field_errors }}</div>{% endif %}
     <div class="form-group"><label for="{{ form.customer_name.id_for_label }}">Your name <span>*</span></label>{{ form.customer_name }}{% for error in form.customer_name.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
@@ -15,8 +15,25 @@
       <div class="form-group"><label for="{{ form.orientation.id_for_label }}">Orientation</label>{{ form.orientation }}</div>
     </div>
     <fieldset class="form-group"><legend>Pages</legend><div class="inline-radios">{% for radio in form.page_choice %}<label>{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>{% endfor %}</div><div id="page-range-wrap" class="page-range">{{ form.page_range }}{% for error in form.page_range.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div></fieldset>
-    <button class="button button-wide" id="submit-button" type="submit"><span class="button-label">Send for printing</span><span aria-hidden="true">→</span></button>
+    <button class="button button-wide" id="review-button" type="button"><span>Review print request</span><span aria-hidden="true">→</span></button>
+    <noscript><button class="button button-wide" type="submit">Submit print request →</button></noscript>
     <p class="privacy-note">⌁ Your document is temporarily stored for printing and is automatically deleted after completion or expiry.</p>
   </form>
+  <section class="upload-card review-card" id="print-review" aria-labelledby="review-title" hidden>
+    <span class="kicker">REVIEW YOUR PRINT</span><h2 id="review-title">Check before sending</h2>
+    <dl class="review-list">
+      <div><dt>Printing at</dt><dd id="review-shop">{{ shop.name }}</dd></div>
+      <div><dt>Document</dt><dd id="review-document"></dd></div>
+      <div><dt>Customer</dt><dd id="review-customer"></dd></div>
+      <div><dt>Printing</dt><dd id="review-colour"></dd></div>
+      <div><dt>Paper</dt><dd id="review-paper"></dd></div>
+      <div><dt>Sides</dt><dd id="review-sides"></dd></div>
+      <div><dt>Copies</dt><dd id="review-copies"></dd></div>
+      <div><dt>Pages</dt><dd id="review-pages"></dd></div>
+      <div><dt>Orientation</dt><dd id="review-orientation"></dd></div>
+    </dl>
+    <div class="review-actions"><button class="button button-secondary" id="edit-request" type="button">Edit</button><button class="button" id="submit-button" type="submit" form="upload-form"><span class="button-label">Submit print request</span><span aria-hidden="true">→</span></button></div>
+    <p class="privacy-note">⌁ Your document is temporarily stored for printing and removed after completion or expiry.</p>
+  </section>
 </div>
 {% endblock %}{% block footer %}<footer class="mini-footer">Powered by <strong>Printezy</strong> · <a href="{% url 'privacy' %}">Privacy</a></footer>{% endblock %}

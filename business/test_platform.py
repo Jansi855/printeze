@@ -1,0 +1,170 @@
+from django.contrib.auth import get_user_model
+from django.test import Client, TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from printing.models import PrintJob, Shop
+from .models import BusinessProfile
+
+User = get_user_model()
+
+
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+class PlatformDashboardTests(TestCase):
+    password = "Correct-Horse-Battery-72!"
+
+    def setUp(self):
+        self.root = User.objects.create_superuser("platform-root", "root@example.com", self.password)
+        self.owner = User.objects.create_user("owner@example.com", email="owner@example.com", password=self.password, first_name="Anita")
+        BusinessProfile.objects.create(user=self.owner, phone="9876543210", terms_accepted_at=timezone.now())
+        self.pending = Shop.objects.create(
+            owner=self.owner, name="Pending Prints", slug="pending-prints", city="Pune",
+            status=Shop.Status.PENDING_APPROVAL, is_active=False, accepting_jobs=False, submitted_at=timezone.now(),
+        )
+        self.active = Shop.objects.create(name="Main Library", slug="main-library", city="Delhi")
+        PrintJob.objects.create(
+            request_code="4821", customer_name="Ravi", shop=self.active, original_filename="assignment.pdf",
+            file_type="pdf", file_size=100, status=PrintJob.Status.COMPLETED, expires_at=timezone.now(),
+        )
+
+    def platform_routes(self):
+        return [
+            reverse("platform:dashboard"), reverse("platform:shops"), reverse("platform:approvals"),
+            reverse("platform:reports"), reverse("platform:shop_detail", args=[self.pending.uuid]),
+        ]
+
+    def test_platform_routes_are_superuser_only(self):
+        for url in self.platform_routes():
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 302)
+            self.assertIn(reverse("login"), response.url)
+        self.client.force_login(self.owner)
+        for url in self.platform_routes():
+            self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_login(self.root)
+        for url in self.platform_routes():
+            self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_superuser_login_redirects_to_platform_not_django_admin(self):
+        response = self.client.post(reverse("login"), {"username": self.root.email, "password": self.password})
+        self.assertRedirects(response, reverse("platform:dashboard"))
+        self.assertNotEqual(response.url, reverse("admin:index"))
+
+    def test_shopkeeper_login_routes_to_dashboard_or_status_page(self):
+        cases = [
+            (Shop.Status.PENDING_APPROVAL, "Pending approval"),
+            (Shop.Status.ACTIVE, "Run your print counter"),
+            (Shop.Status.SUSPENDED, "Store temporarily unavailable"),
+            (Shop.Status.REJECTED, "Your store requires changes"),
+        ]
+        for index, (status, expected) in enumerate(cases):
+            email = f"status-{index}@example.com"
+            user = User.objects.create_user(email, email=email, password=self.password)
+            Shop.objects.create(
+                owner=user, name=f"Status Shop {index}", slug=f"status-shop-{index}", status=status,
+                is_active=status == Shop.Status.ACTIVE, accepting_jobs=status == Shop.Status.ACTIVE,
+                rejection_reason="Please update the address." if status == Shop.Status.REJECTED else "",
+            )
+            client = Client()
+            response = client.post(reverse("login"), {"username": user.username, "password": self.password})
+            self.assertRedirects(response, reverse("business:dashboard"))
+            self.assertContains(client.get(reverse("business:dashboard")), expected)
+
+    def test_platform_overview_counts_pending_and_reports(self):
+        self.client.force_login(self.root)
+        response = self.client.get(reverse("platform:dashboard"))
+        self.assertEqual(response.context["shop_stats"], {"total": 2, "pending": 1, "active": 1, "suspended": 0})
+        self.assertEqual(response.context["job_stats"]["total"], 1)
+        self.assertContains(response, self.pending.name)
+        reports = self.client.get(reverse("platform:reports"))
+        self.assertContains(reports, self.active.name)
+        self.assertContains(reports, "Completed")
+        self.assertNotContains(reports, "assignment.pdf")
+
+    def test_shop_search_status_filter_and_detail(self):
+        self.client.force_login(self.root)
+        searched = self.client.get(reverse("platform:shops"), {"q": "Anita"})
+        self.assertContains(searched, self.pending.name)
+        self.assertNotContains(searched, self.active.name)
+        filtered = self.client.get(reverse("platform:shops"), {"status": Shop.Status.ACTIVE})
+        self.assertContains(filtered, self.active.name)
+        self.assertNotContains(filtered, self.pending.name)
+        detail = self.client.get(reverse("platform:shop_detail", args=[self.pending.uuid]))
+        self.assertContains(detail, self.owner.email)
+        self.assertContains(detail, "9876543210")
+        self.assertNotContains(detail, self.owner.password)
+
+    def test_platform_lifecycle_actions_require_post_and_validate_transitions(self):
+        self.client.force_login(self.root)
+        approve = reverse("platform:approve_shop", args=[self.pending.uuid])
+        self.assertEqual(self.client.get(approve).status_code, 405)
+        self.client.post(approve)
+        self.pending.refresh_from_db()
+        self.assertEqual(self.pending.status, Shop.Status.ACTIVE)
+        self.assertTrue(self.pending.is_active)
+
+        self.client.post(reverse("platform:suspend_shop", args=[self.pending.uuid]))
+        self.pending.refresh_from_db()
+        self.assertEqual(self.pending.status, Shop.Status.SUSPENDED)
+        self.assertFalse(self.pending.accepting_jobs)
+        self.client.post(reverse("platform:reactivate_shop", args=[self.pending.uuid]))
+        self.pending.refresh_from_db()
+        self.assertEqual(self.pending.status, Shop.Status.ACTIVE)
+
+        invalid = self.client.post(reverse("platform:approve_shop", args=[self.pending.uuid]), follow=True)
+        self.assertContains(invalid, "cannot be changed")
+        self.assertEqual(self.pending.status, Shop.Status.ACTIVE)
+
+    def test_rejection_requires_safe_reason(self):
+        self.client.force_login(self.root)
+        reject = reverse("platform:reject_shop", args=[self.pending.uuid])
+        response = self.client.post(reject, follow=True)
+        self.assertContains(response, "Enter a safe reason")
+        self.pending.refresh_from_db()
+        self.assertEqual(self.pending.status, Shop.Status.PENDING_APPROVAL)
+        self.client.post(reject, {"rejection_reason": "Please confirm the complete address."})
+        self.pending.refresh_from_db()
+        self.assertEqual(self.pending.status, Shop.Status.REJECTED)
+        self.assertEqual(self.pending.rejection_reason, "Please confirm the complete address.")
+        self.assertFalse(self.pending.is_active)
+
+    def test_non_superusers_cannot_post_platform_actions(self):
+        staff = User.objects.create_user("staff", password=self.password, is_staff=True)
+        for user in (self.owner, staff):
+            self.client.force_login(user)
+            response = self.client.post(reverse("platform:approve_shop", args=[self.pending.uuid]))
+            self.assertEqual(response.status_code, 403)
+            self.pending.refresh_from_db()
+            self.assertEqual(self.pending.status, Shop.Status.PENDING_APPROVAL)
+
+    def test_platform_actions_preserve_csrf(self):
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.root)
+        approve = reverse("platform:approve_shop", args=[self.pending.uuid])
+        self.assertEqual(csrf_client.post(approve).status_code, 403)
+        page = csrf_client.get(reverse("platform:shop_detail", args=[self.pending.uuid]))
+        token = page.cookies["csrftoken"].value
+        self.assertEqual(csrf_client.post(approve, {"csrfmiddlewaretoken": token}, HTTP_X_CSRFTOKEN=token).status_code, 302)
+
+    def test_role_specific_navigation(self):
+        anonymous = self.client.get(reverse("home")).content.decode()
+        self.assertIn("Register your shop", anonymous)
+        self.assertNotIn("Platform Dashboard", anonymous)
+        self.client.force_login(self.owner)
+        pending_nav = self.client.get(reverse("home")).content.decode()
+        self.assertIn("Dashboard", pending_nav)
+        for label in ("Queue", "QR", "Platform Dashboard"):
+            self.assertNotIn(f">{label}<", pending_nav)
+        self.pending.status = Shop.Status.ACTIVE
+        self.pending.is_active = True
+        self.pending.save(update_fields=["status", "is_active"])
+        active_nav = self.client.get(reverse("home")).content.decode()
+        for label in ("Dashboard", "Queue", "QR", "Reports", "Logout"):
+            self.assertIn(label, active_nav)
+        self.assertNotIn("admin/", active_nav)
+        self.client.force_login(self.root)
+        platform_nav = self.client.get(reverse("home")).content.decode()
+        for label in ("Platform Dashboard", "Shops", "Approvals", "Reports", "Logout"):
+            self.assertIn(label, platform_nav)
+        self.assertNotIn("Register your shop", platform_nav)
+        self.assertNotIn("admin/", platform_nav)

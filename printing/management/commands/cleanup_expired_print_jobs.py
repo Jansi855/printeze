@@ -16,6 +16,8 @@ class Command(BaseCommand):
         expired = failed = 0
         for job in jobs.iterator():
             if terminate_print_job(job, PrintJob.Status.EXPIRED):
+                from business.services import audit
+                audit("JOB_EXPIRED", shop=job.shop, obj=job, metadata={"request_code": job.request_code})
                 expired += 1
             else:
                 failed += 1

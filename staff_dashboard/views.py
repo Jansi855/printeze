@@ -15,7 +15,7 @@ from printing.models import PrintJob, Shop
 from printing.preview import PreviewError, get_page_count, get_preview_page, get_print_page
 from printing.services import complete_print_job, terminate_print_job
 
-from .services import document_unavailable_reason, jobs_for_user
+from .services import document_unavailable_reason, jobs_for_user, shops_for_user
 
 logger = logging.getLogger("printing")
 
@@ -44,7 +44,12 @@ def _filtered_jobs(request):
     status = request.GET.get("status", "").upper()
     sort = request.GET.get("sort", "newest")
     if query:
-        jobs = jobs.filter(Q(request_code__icontains=query) | Q(customer_name__icontains=query) | Q(original_filename__icontains=query))
+        code_query = query.upper()
+        if code_query.startswith("PZ-"):
+            code_query = code_query[3:].strip()
+        elif code_query.startswith("#"):
+            code_query = code_query[1:].strip()
+        jobs = jobs.filter(Q(request_code__icontains=code_query) | Q(customer_name__icontains=query) | Q(original_filename__icontains=query))
     if status in PrintJob.Status.values:
         jobs = jobs.filter(status=status)
     return jobs.order_by("created_at" if sort == "oldest" else "-created_at")
@@ -88,6 +93,8 @@ def mark_printing(request, job_uuid):
     if job.status == PrintJob.Status.PENDING:
         job.status = PrintJob.Status.PRINTING
         job.save(update_fields=["status", "updated_at"])
+        from business.services import audit
+        audit("JOB_MARKED_PRINTING", actor=request.user, shop=job.shop, obj=job, metadata={"request_code": job.request_code})
         logger.info("Print job marked printing", extra={"job_uuid": str(job.uuid), "user_id": request.user.pk})
     return redirect("staff_dashboard:job_detail", job_uuid=job.uuid)
 
@@ -99,6 +106,8 @@ def complete_job(request, job_uuid):
     if job.status not in {PrintJob.Status.PENDING, PrintJob.Status.PRINTING}:
         messages.error(request, "Only active requests can be completed.")
     elif complete_print_job(job, request.user):
+        from business.services import audit
+        audit("JOB_COMPLETED", actor=request.user, shop=job.shop, obj=job, metadata={"request_code": job.request_code})
         messages.success(request, f"Request {job.request_code} completed and its file was deleted.")
     else:
         messages.error(request, "The file could not be deleted, so the request was not marked complete.")
@@ -111,6 +120,8 @@ def cancel_job(request, job_uuid):
     job = _authorized_job(request, job_uuid)
     if job.status in {PrintJob.Status.PENDING, PrintJob.Status.PRINTING, PrintJob.Status.FAILED}:
         if terminate_print_job(job, PrintJob.Status.CANCELLED):
+            from business.services import audit
+            audit("JOB_CANCELLED", actor=request.user, shop=job.shop, obj=job, metadata={"request_code": job.request_code})
             messages.success(request, f"Request {job.request_code} cancelled and its file was deleted.")
         else:
             messages.error(request, "The file could not be deleted. The request remains active.")
@@ -132,6 +143,8 @@ def preview_file(request, job_uuid):
         return _unavailable_response(request, job, str(exc))
     page_urls = [reverse("staff_dashboard:preview_page", kwargs={"job_uuid": job.uuid, "page_number": page}) for page in range(1, page_count + 1)]
     logger.info("Protected preview accessed", extra={"job_uuid": str(job.uuid), "user_id": request.user.pk})
+    from business.services import audit
+    audit("JOB_PREVIEWED", actor=request.user, shop=job.shop, obj=job, metadata={"request_code": job.request_code})
     response = render(request, "staff/preview.html", {"job": job, "page_count": page_count, "page_urls": page_urls})
     return _secure_response(response)
 
@@ -164,6 +177,8 @@ def print_page(request, job_uuid):
         return _unavailable_response(request, job, str(exc))
     page_urls = [reverse("staff_dashboard:print_page_asset", kwargs={"job_uuid": job.uuid, "page_number": page}) for page in range(1, page_count + 1)]
     logger.info("Secure print initiated", extra={"job_uuid": str(job.uuid), "user_id": request.user.pk})
+    from business.services import audit
+    audit("PRINT_INITIATED", actor=request.user, shop=job.shop, obj=job, metadata={"request_code": job.request_code})
     response = render(request, "staff/print_page.html", {"job": job, "page_count": page_count, "page_urls": page_urls})
     return _secure_response(response)
 
@@ -184,31 +199,12 @@ def print_page_asset(request, job_uuid, page_number):
 
 @login_required
 def qr_page(request):
-    if request.user.is_superuser:
-        shops = Shop.objects.filter(is_active=True)
-    else:
-        profile = getattr(request.user, "staff_profile", None)
-        shops = Shop.objects.filter(pk=profile.shop_id, is_active=True) if profile and profile.shop_id else Shop.objects.none()
+    shops = shops_for_user(request.user).filter(status=Shop.Status.ACTIVE, is_active=True)
     return render(request, "staff/qr.html", {"shops": shops})
 
 
 @login_required
 def shop_qr(request, shop_uuid):
-    if request.user.is_superuser:
-        shop = get_object_or_404(Shop, uuid=shop_uuid, is_active=True)
-    else:
-        profile = getattr(request.user, "staff_profile", None)
-        if not profile or not profile.is_active:
-            raise Http404("Shop unavailable")
-        if profile.role == "SUPERADMIN":
-            shop = get_object_or_404(Shop, uuid=shop_uuid, is_active=True)
-        else:
-            shop = get_object_or_404(Shop, uuid=shop_uuid, is_active=True, pk=profile.shop_id)
-    url = request.build_absolute_uri(reverse("printing:shop_upload", kwargs={"shop_slug": shop.slug}))
-    image = qrcode.make(url)
-    output = io.BytesIO()
-    image.save(output, format="PNG")
-    output.seek(0)
-    response = HttpResponse(output.getvalue(), content_type="image/png")
-    response["Content-Disposition"] = f'inline; filename="printezy-{shop.slug}-qr.png"'
-    return response
+    shop = get_object_or_404(shops_for_user(request.user), uuid=shop_uuid, status=Shop.Status.ACTIVE, is_active=True)
+    from business.views import _qr_response
+    return _qr_response(request, shop)

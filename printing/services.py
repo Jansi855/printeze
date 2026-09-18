@@ -47,9 +47,16 @@ def delete_print_file(job):
         job.document = ""
         job.save(update_fields=["document", "updated_at"])
         logger.info("Print file deleted", extra={"job_uuid": str(job.uuid)})
+        from business.services import audit
+        audit("FILE_DELETION_SUCCEEDED", shop=job.shop, obj=job, metadata={"request_code": job.request_code})
         return True
     except Exception:
         logger.exception("Print file deletion failed", extra={"job_uuid": str(job.uuid)})
+        try:
+            from business.services import audit
+            audit("FILE_DELETION_FAILED", shop=job.shop, obj=job, metadata={"request_code": job.request_code})
+        except Exception:
+            logger.exception("Could not persist deletion failure audit event", extra={"job_uuid": str(job.uuid)})
         return False
 
 

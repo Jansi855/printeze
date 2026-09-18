@@ -7,20 +7,29 @@ from django.views.decorators.http import require_http_methods
 from .forms import PrintJobForm
 from .models import PrintJob, Shop
 from .services import create_print_job
+from core.throttling import request_allowed
 
 
 @require_http_methods(["GET", "POST"])
 def shop_upload(request, shop_slug):
     shop = get_object_or_404(Shop, slug=shop_slug)
+    if shop.status in {Shop.Status.DRAFT, Shop.Status.PENDING_APPROVAL}:
+        return render(request, "customer/shop_unavailable.html", {"shop": shop, "message": "This Printezy counter is not active yet."})
+    if shop.status in {Shop.Status.REJECTED, Shop.Status.SUSPENDED}:
+        return render(request, "customer/shop_unavailable.html", {"shop": shop, "message": "This Printezy counter is currently unavailable."})
     if not shop.is_active:
         raise Http404("Shop is unavailable")
+    if not shop.accepting_jobs:
+        return render(request, "customer/shop_unavailable.html", {"shop": shop, "message": "This printing counter is temporarily not accepting requests."})
+    if request.method == "POST" and not request_allowed(request, f"customer-upload:{shop.pk}", limit=60, window_seconds=600):
+        return render(request, "customer/shop_unavailable.html", {"shop": shop, "message": "Too many upload attempts. Please wait a few minutes and try again."}, status=429)
     if request.method == "GET":
         token = secrets.token_urlsafe(24)
         tokens = request.session.get("upload_tokens", [])[-9:]
         request.session["upload_tokens"] = [*tokens, token]
-        form = PrintJobForm(initial={"submission_token": token})
+        form = PrintJobForm(initial={"submission_token": token}, shop=shop)
     else:
-        form = PrintJobForm(request.POST, request.FILES)
+        form = PrintJobForm(request.POST, request.FILES, shop=shop)
     if request.method == "POST" and form.is_valid():
         token = form.cleaned_data["submission_token"]
         tokens = request.session.get("upload_tokens", [])

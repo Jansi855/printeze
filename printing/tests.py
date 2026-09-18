@@ -48,7 +48,8 @@ class PrintJobFlowTests(TestCase):
         self.shop = Shop.objects.create(name="Main Library", slug="main-library")
         self.other_shop = Shop.objects.create(name="Other Shop", slug="other-shop")
         self.user = User.objects.create_user("operator", password="safe-test-pass", is_staff=True)
-        self.profile = StaffProfile.objects.create(user=self.user, shop=self.shop, role=StaffProfile.Role.STAFF)
+        self.shop.owner = self.user
+        self.shop.save(update_fields=["owner"])
 
     def upload_payload(self, document=None):
         self.client.get(reverse("printing:shop_upload", args=[self.shop.slug]))
@@ -177,7 +178,7 @@ class PrintJobFlowTests(TestCase):
         response = self.client.get(reverse("staff_dashboard:print_page", args=[job.uuid]))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.context["page_urls"]), 20)
-        self.assertContains(response, "PRINT REQUEST #4827")
+        self.assertContains(response, "PRINT REQUEST PZ-4827")
         self.assertNotContains(response, "iframe")
         self.assertNotContains(response, "site-header")
         self.assert_no_store(response)
@@ -210,8 +211,8 @@ class PrintJobFlowTests(TestCase):
 
     def test_inactive_staff_cannot_access_document(self):
         job = self.create_job()
-        self.profile.is_active = False
-        self.profile.save()
+        self.shop.is_active = False
+        self.shop.save(update_fields=["is_active"])
         self.client.force_login(self.user)
         self.assertEqual(self.client.get(reverse("staff_dashboard:preview", args=[job.uuid])).status_code, 403)
         self.assertEqual(self.client.get(reverse("staff_dashboard:print_page", args=[job.uuid])).status_code, 403)
@@ -288,4 +289,89 @@ class PrintJobFlowTests(TestCase):
         self.assertContains(self.client.get(reverse("staff_dashboard:dashboard") + "?status=PENDING"), job.customer_name)
         self.assertEqual(self.client.get(reverse("staff_dashboard:qr")).status_code, 200)
         self.assertEqual(self.client.get(reverse("staff_dashboard:shop_qr", args=[self.shop.uuid])).status_code, 200)
-        self.assertEqual(self.client.get(reverse("admin:index")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("admin:index")).status_code, 302)
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_complete_customer_shopkeeper_approval_and_deletion_workflow(self):
+        password = "Correct-Horse-Battery-72!"
+        registration = self.client.post(reverse("register"), {
+            "full_name": "Final Workflow Owner", "email": "workflow@example.com", "phone": "+919876543211",
+            "password1": password, "password2": password, "accept_terms": "on",
+        })
+        self.assertRedirects(registration, reverse("business:setup"))
+        owner = User.objects.get(email="workflow@example.com")
+        setup = self.client.post(reverse("business:setup"), {
+            "name": "Final Workflow Prints", "address": "7 Queue Road", "city": "Pune", "state": "Maharashtra",
+            "pin_code": "411001", "phone": "+919876543211", "shop_type": Shop.ShopType.PRINT_SHOP,
+            "description": "End-to-end workflow test", "supports_bw": "on", "supports_color": "on",
+            "supports_a4": "on", "supports_a3": "on", "supports_single_sided": "on", "supports_double_sided": "on",
+        })
+        self.assertRedirects(setup, reverse("business:dashboard"))
+        shop = Shop.objects.get(owner=owner)
+        self.assertEqual(shop.status, Shop.Status.PENDING_APPROVAL)
+        pending = self.client.get(reverse("business:dashboard"))
+        self.assertContains(pending, "Pending approval")
+        self.assertNotContains(pending, "Print queue")
+
+        root = User.objects.create_superuser("workflow-root", "root-workflow@example.com", password)
+        self.client.force_login(root)
+        approval = self.client.post(reverse("admin:printing_shop_changelist"), {
+            "action": "approve_shops", "_selected_action": [shop.pk],
+        })
+        self.assertEqual(approval.status_code, 302)
+        shop.refresh_from_db()
+        self.assertEqual(shop.status, Shop.Status.ACTIVE)
+        self.assertTrue(shop.is_active)
+
+        self.client.force_login(owner)
+        dashboard = self.client.get(reverse("business:dashboard"))
+        for label in ("Queue", "QR", "Reports"):
+            self.assertContains(dashboard, label)
+        self.assertEqual(self.client.get(reverse("business:qr")).status_code, 200)
+
+        self.client.logout()
+        upload_url = reverse("printing:shop_upload", args=[shop.slug])
+        upload_page = self.client.get(upload_url)
+        self.assertContains(upload_page, "Review print request")
+        self.assertContains(upload_page, "REVIEW YOUR PRINT")
+        self.assertContains(upload_page, "temporarily stored for printing")
+        token = self.client.session["upload_tokens"][-1]
+        submitted = self.client.post(upload_url, {
+            "submission_token": token, "customer_name": "Ravi", "document": pdf_file("assignment.pdf"),
+            "color_mode": PrintJob.ColorMode.BW, "copies": 2, "paper_size": PrintJob.PaperSize.A4,
+            "print_side": PrintJob.PrintSide.DOUBLE, "page_choice": "all", "page_range": "",
+            "orientation": PrintJob.Orientation.PORTRAIT,
+        })
+        job = PrintJob.objects.get(shop=shop)
+        self.assertRedirects(submitted, reverse("printing:success", args=[job.uuid]))
+        success = self.client.get(submitted.url)
+        self.assertContains(success, f"PZ-{job.request_code}")
+        self.assertContains(success, "Tell this code to the print operator")
+
+        self.client.force_login(owner)
+        queue = self.client.get(reverse("staff_dashboard:dashboard"), {"q": f"PZ-{job.request_code}"})
+        self.assertContains(queue, f"PZ-{job.request_code}")
+        fragment = self.client.get(reverse("staff_dashboard:jobs_fragment"), {"q": job.request_code})
+        self.assertContains(fragment, ">Open<")
+        for action in (">Preview<", ">Print<", ">Complete<", ">Cancel<"):
+            self.assertNotContains(fragment, action)
+        detail = self.client.get(reverse("staff_dashboard:job_detail", args=[job.uuid]))
+        self.assertContains(detail, "Double-sided")
+        self.assertContains(detail, "2")
+        self.assertEqual(self.client.get(reverse("staff_dashboard:preview", args=[job.uuid])).status_code, 200)
+        self.assertEqual(self.client.get(reverse("staff_dashboard:print_page", args=[job.uuid])).status_code, 200)
+        job.refresh_from_db()
+        self.assertEqual(job.status, PrintJob.Status.PENDING)
+        original_name = job.document.name
+
+        completed = self.client.post(reverse("staff_dashboard:complete_job", args=[job.uuid]))
+        self.assertEqual(completed.status_code, 302)
+        job.refresh_from_db()
+        self.assertEqual(job.status, PrintJob.Status.COMPLETED)
+        self.assertFalse(job.document)
+        self.assertFalse(job.document.storage.exists(original_name))
+        self.assertEqual(self.client.get(reverse("staff_dashboard:preview", args=[job.uuid])).status_code, 410)
+        report = self.client.get(reverse("business:analytics"))
+        self.assertContains(report, "Reports")
+        self.assertContains(report, "Completed")
+        self.assertNotContains(report, original_name)

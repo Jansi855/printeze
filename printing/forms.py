@@ -34,6 +34,21 @@ class PrintJobForm(forms.ModelForm):
             "orientation": forms.Select,
         }
 
+    def __init__(self, *args, shop=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.shop = shop
+        if not shop:
+            return
+        self.fields["color_mode"].choices = [choice for choice in PrintJob.ColorMode.choices if (choice[0] == PrintJob.ColorMode.BW and shop.supports_bw) or (choice[0] == PrintJob.ColorMode.COLOR and shop.supports_color)]
+        self.fields["paper_size"].choices = [choice for choice in PrintJob.PaperSize.choices if (choice[0] == PrintJob.PaperSize.A4 and shop.supports_a4) or (choice[0] == PrintJob.PaperSize.A3 and shop.supports_a3)]
+        self.fields["print_side"].choices = [choice for choice in PrintJob.PrintSide.choices if (choice[0] == PrintJob.PrintSide.SINGLE and shop.supports_single_sided) or (choice[0] == PrintJob.PrintSide.DOUBLE and shop.supports_double_sided)]
+        accepted = []
+        if shop.supports_pdf:
+            accepted.extend([".pdf", ".doc", ".docx"])
+        if shop.supports_images:
+            accepted.extend([".jpg", ".jpeg", ".png"])
+        self.fields["document"].widget.attrs["accept"] = ",".join(accepted)
+
     def clean_customer_name(self):
         return " ".join(self.cleaned_data["customer_name"].split())
 
@@ -49,6 +64,10 @@ class PrintJobForm(forms.ModelForm):
         extension = Path(uploaded.name).suffix.lower()
         if extension not in ALLOWED_EXTENSIONS:
             raise forms.ValidationError("Upload a PDF, JPG, PNG, DOC, or DOCX file.")
+        if self.shop and extension in {".pdf", ".doc", ".docx"} and not self.shop.supports_pdf:
+            raise forms.ValidationError("This shop is not accepting document files.")
+        if self.shop and extension in {".jpg", ".jpeg", ".png"} and not self.shop.supports_images:
+            raise forms.ValidationError("This shop is not accepting image files.")
         content_type = (getattr(uploaded, "content_type", "") or "").lower()
         guessed_type = mimetypes.guess_type(uploaded.name)[0]
         if content_type not in ALLOWED_MIME_TYPES or guessed_type not in ALLOWED_MIME_TYPES:

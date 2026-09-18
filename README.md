@@ -1,22 +1,30 @@
 # Printezy
 
-Printezy is a privacy-focused QR-based print request system. A customer opens a shop-specific link on their phone, uploads a document, chooses print settings, and receives a four-digit request code. Authorised shop staff can preview and print the document in the browser, then complete the request so the uploaded file is deleted.
+Printezy is a privacy-focused QR-based print request system. A customer opens a shop-specific link on their phone, uploads a document, chooses print settings, and receives a four-digit request code. Authorised shopkeepers can preview and print the document in the browser, then complete the request so the uploaded file is deleted.
 
-## MVP features
+## Platform features
 
 - Mobile-first, account-free customer uploads
 - PDF, JPG, JPEG, PNG, DOC, and DOCX validation (PDF/images receive browser preview support)
 - Shop-specific QR codes and upload links
 - Four-digit customer code plus internal UUID
-- Shop-scoped staff accounts and protected dashboard
+- One shopkeeper account per store and protected dashboard
 - Search, status filters, ordering, statistics, and 7-second queue polling
-- Server-rendered, watermarked PDF/image preview pages behind staff authorization
+- Server-rendered, watermarked PDF/image preview pages behind shopkeeper authorization
 - Print-only rendered document pages with application controls excluded from print output
 - Protected page routes and private no-store/no-cache responses
 - Immediate file deletion on completion or cancellation
 - Idempotent expiry cleanup command
-- Django Admin for shops, staff profiles, and job metadata
-- Responsive public, upload, and staff interfaces
+- Superuser-only Platform Dashboard for approvals, shops, and metadata reports
+- Django Admin retained separately for technical recovery and advanced maintenance
+- Responsive public, upload, and shopkeeper interfaces
+- Self-service shop-owner registration with immediate local account activation
+- Draft, pending approval, active, suspended, and rejected shop lifecycle
+- Django Admin approval, rejection, suspension, and reactivation actions with owner email notifications
+- Dedicated responsive owner workspace for store settings, capabilities, opening hours, QR, analytics, activity, and account details
+- Database-enforced single-store ownership and server-side shop authorization
+- Password reset through Django's signed one-time reset links
+- Shop-scoped audit history for sensitive account and printing actions
 
 ## Technology
 
@@ -63,7 +71,17 @@ Python, Django, Django templates, SQLite for local development, PostgreSQL-compa
    python manage.py runserver
    ```
 
-Visit `http://127.0.0.1:8000/admin/`, create a `Shop`, create a staff user with `is_staff` enabled, and add a `StaffProfile` assigning that user to the shop. The customer upload URL is `/s/<shop-slug>/`.
+Visit `http://127.0.0.1:8000/register/` to run the self-service Shopkeeper flow. Registration signs the new Shopkeeper in immediately and opens store setup. Submit the store, then sign in through `http://127.0.0.1:8000/login/` as a superuser. Superusers are redirected to the Platform Dashboard at `/platform/`, where pending stores can be reviewed and approved. The Shopkeeper can then generate the QR and operate the store without using Django Admin.
+
+Create local superusers only through Django's trusted management command:
+
+```bash
+python manage.py createsuperuser
+```
+
+Do not hardcode or automatically provision predictable production superuser credentials. Use the deployment provider's secure management-command mechanism. Django Admin remains available at `/admin/` for technical administration, but `/platform/` is the normal operational interface.
+
+Existing shops, users, print jobs, and historical role records are preserved. Migration 0006 copies existing active owner memberships into Shop.owner. Historical StaffProfile, ShopMembership, and StaffInvitation tables are retained but are not used for authorization and are no longer exposed in Admin. Ambiguous ownership stops migration for explicit resolution.
 
 ## Environment variables
 
@@ -76,6 +94,9 @@ Copy `.env.example` to `.env`. Important settings include:
 - `FILE_STORAGE_BACKEND`: Django storage backend import path. Local filesystem is the default.
 - `MAX_UPLOAD_SIZE_MB`: defaults to 20.
 - `PRINT_JOB_EXPIRY_MINUTES`: defaults to 60.
+- `DEFAULT_FROM_EMAIL`: sender used by approval, invitation, and password-reset messages.
+- `EMAIL_BACKEND`: defaults to Django's console backend for local development.
+- `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, and `EMAIL_USE_TLS`: production SMTP configuration.
 - Secure-cookie and HTTPS redirect flags should be enabled behind production HTTPS.
 
 Do not commit `.env` or real credentials.
@@ -84,19 +105,19 @@ Do not commit `.env` or real credentials.
 
 Printezy never sends the original PDF to the browser's native PDF viewer. For an active, authorised request, PyMuPDF renders each PDF page on the server. The controlled preview interface receives temporary PNG pages with a subtle request watermark. Image uploads are decoded and re-rendered through Pillow before preview.
 
-Preview page routes repeat all authorization checks on every request: an authenticated active staff user, shop access to the PrintJob, an active non-expired job, and an existing source file. The rendered page URL becomes unusable as soon as the job completes, is cancelled, expires, or loses its source document. Responses use private `no-store`/`no-cache` headers, `nosniff`, and a restrictive content security policy. There is no public media route, original-file route, or document download endpoint.
+Preview page routes repeat all authorization checks on every request: an authenticated active shopkeeper, shop access to the PrintJob, an active non-expired job, and an existing source file. The rendered page URL becomes unusable as soon as the job completes, is cancelled, expires, or loses its source document. Responses use private `no-store`/`no-cache` headers, `nosniff`, and a restrictive content security policy. There is no public media route, original-file route, or document download endpoint.
 
 Temporary watermarked preview artifacts use private storage keys under `printpreviews/<job-uuid>/`. They are regenerated when needed and removed when a request is completed, cancelled, or expired.
 
 ## Printing workflow
 
-The staff detail page prominently shows copies, colour mode, paper, sides, page range, and orientation. Staff then opens the print-only route. PDFs are rendered into one clean image per source page; image jobs use a dedicated aspect-ratio-preserving print layout. Print CSS removes Printezy navigation, instructions, buttons, and other application UI from physical output.
+The job detail page prominently shows copies, colour mode, paper, sides, page range, and orientation. The shopkeeper then opens the print-only route. PDFs are rendered into one clean image per source page; image jobs use a dedicated aspect-ratio-preserving print layout. Print CSS removes Printezy navigation, instructions, buttons, and other application UI from physical output.
 
-The application does not claim to force operating-system or printer-driver settings. Staff must match the customer's preferences in the system print dialog. Opening Preview or Print does not change the job to completed and does not delete any data. After verifying the physical output, staff explicitly confirms **Mark as completed**.
+The application does not claim to force operating-system or printer-driver settings. Shopkeepers must match the customer's preferences in the system print dialog. Opening Preview or Print does not change the job to completed and does not delete any data. After verifying the physical output, the shopkeeper explicitly confirms **Mark as completed**.
 
 ## File storage and privacy
 
-The database stores metadata, not file blobs. Uploads use random UUID paths such as `printjobs/<uuid>/document.pdf`; the original filename is retained only for display. Files are never exposed through a public media route. Authenticated, shop-authorised staff receive short-lived URLs only for rendered preview or print pages, never the original object.
+The database stores metadata, not file blobs. Uploads use random UUID paths such as `printjobs/<uuid>/document.pdf`; the original filename is retained only for display. Files are never exposed through a public media route. Authenticated, shop-authorised shopkeepers receive short-lived URLs only for rendered preview or print pages, never the original object.
 
 The default local filesystem backend is for development. Production can switch to a private S3-compatible object storage backend through Django's storage API without changing print-job business logic. Configure that backend in `FILE_STORAGE_BACKEND` and provide its documented credentials as environment variables.
 
@@ -126,7 +147,35 @@ It safely deletes files for overdue pending, printing, or failed jobs and marks 
 python manage.py test
 ```
 
-Coverage includes uploads, customer success, staff authentication, shop isolation, protected PDF/image rendering, no-store headers, print-only output, inactive/expired/cancelled/completed access denial, source and artifact deletion, expiry cleanup, public-storage rejection, and homepage/dashboard/search/filter/QR/admin regressions.
+Coverage includes immediate owner account creation and validation, unique store slugs, approval/rejection/suspension transitions, owner authorization, single-store constraints, legacy-role denial, superuser-only administration, QR safety, password reset, paused stores, uploads, customer success, shopkeeper authentication, shop isolation, protected PDF/image rendering, no-store headers, print-only output, inactive/expired/cancelled/completed access denial, source and artifact deletion, expiry cleanup, public-storage rejection, and homepage/dashboard/search/filter/QR/admin regressions.
+
+## Roles and onboarding
+
+- **Customer:** No account. Opens an active shop's QR link, uploads a document, chooses settings, and receives a code.
+- **Shopkeeper:** Registers at /register/, signs in immediately, and submits one store as PENDING_APPROVAL. Only after superuser approval can the shopkeeper access that store's QR, queue, secure preview/print, completion/cancellation, and reports. Cannot access platform Admin or another store.
+- **Superuser:** Signs in through `/login/` and is redirected to `/platform/`. The Platform Dashboard manages shop approval/rejection, suspension/reactivation, shopkeeper metadata, and platform reports. `/admin/` remains available only as a technical interface.
+
+Shop.owner is a nullable OneToOne relationship to Django User, protected against account deletion. Null allows existing platform-managed shops such as Main Library to stay intact; a superuser can assign their shopkeeper in Admin. The database permits at most one owner per store and one store per owner. New registrations always assign ownership server-side.
+
+Email verification remains deferred. Store decisions and password resets still use Django email settings. Staff management, invitation acceptance, and SHOP_ADMIN/SUPERADMIN profile-based permissions have been retired. Existing /staff/ print URLs are compatibility routes for shopkeepers and actual superusers, not a separate business role.
+
+Only ACTIVE, enabled stores accepting requests receive uploads. Pending/rejected/suspended stores cannot receive customer documents. The secure deletion lifecycle remains in effect.
+
+## Audit and analytics
+
+`AuditLog` records the actor, shop, action, safe object identifier, and timestamp for onboarding, approval, preview/print initiation, completion/cancellation/expiry, and file-deletion outcomes. It never stores passwords, document content, storage credentials, or document URLs. Owner analytics query only that owner's shop and use retained `PrintJob` metadata—not document contents.
+
+## Local acceptance sequence
+
+1. Register at http://127.0.0.1:8000/register/ and complete /business/setup/.
+2. Confirm the store shows Pending Approval and cannot receive uploads.
+3. Create a trusted superuser with `python manage.py createsuperuser`, sign in at `/login/`, and approve the pending shop from `/platform/approvals/`.
+4. Sign in as the shopkeeper at /login/; open /business/qr/ and display the poster.
+5. As a customer, upload a PDF through /s/<shop-slug>/.
+6. As the shopkeeper, preview, print, and complete the request from the print queue.
+7. Confirm the document and preview artifacts are deleted and reports remain scoped to the store.
+
+Useful URLs: `/register/`, `/login/`, `/forgot-password/`, `/business/dashboard/`, `/business/qr/`, `/business/analytics/`, `/staff/dashboard/`, `/platform/`, `/platform/shops/`, `/platform/approvals/`, `/platform/reports/`, and `/admin/`.
 
 ## Deployment overview
 

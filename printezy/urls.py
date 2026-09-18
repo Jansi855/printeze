@@ -1,6 +1,9 @@
 from django.contrib import admin
+from django.contrib.auth import views as auth_views
 from django.urls import include, path
 
+from accounts.views import AccountLoginView, StaffLogoutView, ThrottledPasswordResetView
+from business.views import register
 from core import views as core_views
 
 handler403 = "core.views.permission_denied"
@@ -12,6 +15,17 @@ urlpatterns = [
     path("", core_views.home, name="home"),
     path("privacy/", core_views.privacy, name="privacy"),
     path("terms/", core_views.terms, name="terms"),
+    path("for-print-shops/", core_views.for_print_shops, name="for_print_shops"),
+    path("login/", AccountLoginView.as_view(), name="login"),
+    path("logout/", StaffLogoutView.as_view(), name="logout"),
+    path("forgot-password/", ThrottledPasswordResetView.as_view(template_name="registration/password_reset_form.html", email_template_name="registration/password_reset_email.txt"), name="password_reset"),
+    path("forgot-password/done/", auth_views.PasswordResetDoneView.as_view(template_name="registration/password_reset_done.html"), name="password_reset_done"),
+    path("password-reset/", ThrottledPasswordResetView.as_view(template_name="registration/password_reset_form.html", email_template_name="registration/password_reset_email.txt"), name="password_reset_legacy"),
+    path("reset/<uidb64>/<token>/", auth_views.PasswordResetConfirmView.as_view(template_name="registration/password_reset_confirm.html"), name="password_reset_confirm"),
+    path("reset/done/", auth_views.PasswordResetCompleteView.as_view(template_name="registration/password_reset_complete.html"), name="password_reset_complete"),
+    path("register/", register, name="register"),
+    path("platform/", include("business.platform_urls")),
+    path("business/", include("business.urls")),
     path("", include("printing.urls")),
     path("staff/", include("accounts.urls")),
     path("staff/", include("staff_dashboard.urls")),
