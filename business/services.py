@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import secrets
 from datetime import timedelta
 
@@ -11,6 +12,9 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from .models import AuditLog
+
+
+logger = logging.getLogger(__name__)
 
 
 def unique_shop_slug(name):
@@ -43,7 +47,10 @@ def transition_shop(*, actor, shop, target_status, rejection_reason="", upload_u
         raise ValidationError("Unsupported shop status transition.")
     with transaction.atomic():
         locked = Shop.objects.select_for_update().select_related("owner").get(pk=shop.pk)
-        if locked.status not in allowed[target_status]:
+        source_status = locked.status
+        if source_status == target_status:
+            raise ValidationError(f"This store is already {locked.get_status_display().lower()}.")
+        if source_status not in allowed[target_status]:
             raise ValidationError(f"{locked.get_status_display()} stores cannot be changed to {target_status.replace('_', ' ').title()}.")
         reason = (rejection_reason or "").strip()
         if target_status == Shop.Status.REJECTED and not reason:
@@ -58,17 +65,27 @@ def transition_shop(*, actor, shop, target_status, rejection_reason="", upload_u
         action = {
             Shop.Status.REJECTED: "SHOP_REJECTED",
             Shop.Status.SUSPENDED: "SHOP_SUSPENDED",
-            Shop.Status.ACTIVE: "SHOP_REACTIVATED" if shop.status == Shop.Status.SUSPENDED else "SHOP_APPROVED",
+            Shop.Status.ACTIVE: "SHOP_REACTIVATED" if source_status == Shop.Status.SUSPENDED else "SHOP_APPROVED",
         }[target_status]
         audit(action, actor=actor, shop=locked, obj=locked)
-    if locked.owner and target_status in {Shop.Status.ACTIVE, Shop.Status.REJECTED}:
-        if target_status == Shop.Status.ACTIVE:
-            body = f"Your Printezy store {locked.name} has been approved."
-            if upload_url:
-                body += f"\n\nCustomer upload link: {upload_url}"
-            subject = "Your Printezy Store Is Active"
-        else:
-            subject = "Changes needed for your Printezy store"
-            body = f"Your Printezy store {locked.name} was reviewed and requires changes.\n\nReason: {locked.rejection_reason}"
-        send_mail(subject, body, None, [locked.owner.email])
+        if locked.owner and target_status in {Shop.Status.ACTIVE, Shop.Status.REJECTED}:
+            if target_status == Shop.Status.ACTIVE:
+                body = f"Your Printezy store {locked.name} has been approved."
+                if upload_url:
+                    body += f"\n\nCustomer upload link: {upload_url}"
+                subject = "Your Printezy Store Is Active"
+            else:
+                subject = "Changes needed for your Printezy store"
+                body = f"Your Printezy store {locked.name} was reviewed and requires changes.\n\nReason: {locked.rejection_reason}"
+
+            def notify_owner():
+                try:
+                    send_mail(subject, body, None, [locked.owner.email])
+                except Exception:
+                    logger.exception(
+                        "Optional shop status email failed after commit for shop %s.",
+                        locked.uuid,
+                    )
+
+            transaction.on_commit(notify_owner)
     return locked

@@ -105,7 +105,7 @@ def _change_status(request, shop_uuid, target_status, success_message):
 @platform_superuser_required
 @require_POST
 def approve_shop(request, shop_uuid):
-    return _change_status(request, shop_uuid, Shop.Status.ACTIVE, "{shop} is now active.")
+    return _change_status(request, shop_uuid, Shop.Status.ACTIVE, "Store approved successfully.")
 
 
 @platform_superuser_required

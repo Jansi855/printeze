@@ -1,10 +1,12 @@
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from printing.models import PrintJob, Shop
-from .models import BusinessProfile
+from .models import AuditLog, BusinessProfile
 
 User = get_user_model()
 
@@ -112,8 +114,78 @@ class PlatformDashboardTests(TestCase):
         self.assertEqual(self.pending.status, Shop.Status.ACTIVE)
 
         invalid = self.client.post(reverse("platform:approve_shop", args=[self.pending.uuid]), follow=True)
-        self.assertContains(invalid, "cannot be changed")
+        self.assertContains(invalid, "This store is already active.")
         self.assertEqual(self.pending.status, Shop.Status.ACTIVE)
+
+    def test_approval_saves_metadata_audit_and_redirects(self):
+        self.client.force_login(self.root)
+
+        response = self.client.post(reverse("platform:approve_shop", args=[self.pending.uuid]))
+
+        self.assertRedirects(
+            response,
+            reverse("platform:shop_detail", args=[self.pending.uuid]),
+            fetch_redirect_response=False,
+        )
+        self.pending.refresh_from_db()
+        self.assertEqual(self.pending.status, Shop.Status.ACTIVE)
+        self.assertTrue(self.pending.is_active)
+        self.assertTrue(self.pending.accepting_jobs)
+        self.assertEqual(self.pending.reviewed_by, self.root)
+        self.assertIsNotNone(self.pending.reviewed_at)
+        self.assertTrue(
+            AuditLog.objects.filter(
+                actor=self.root,
+                shop=self.pending,
+                action="SHOP_APPROVED",
+                object_uuid=str(self.pending.uuid),
+            ).exists()
+        )
+
+    def test_optional_email_failure_does_not_break_approval(self):
+        self.client.force_login(self.root)
+        with patch("business.services.send_mail", side_effect=OSError("SMTP unavailable")):
+            with self.assertLogs("business.services", level="ERROR") as logs:
+                with self.captureOnCommitCallbacks(execute=True):
+                    response = self.client.post(
+                        reverse("platform:approve_shop", args=[self.pending.uuid]),
+                        follow=True,
+                    )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Store approved successfully.")
+        self.pending.refresh_from_db()
+        self.assertEqual(self.pending.status, Shop.Status.ACTIVE)
+        self.assertTrue(AuditLog.objects.filter(shop=self.pending, action="SHOP_APPROVED").exists())
+        self.assertIn("Optional shop status email failed after commit", logs.output[0])
+
+    def test_required_audit_failure_rolls_back_approval(self):
+        self.client.force_login(self.root)
+        with patch("business.services.audit", side_effect=RuntimeError("audit insert failed")):
+            with self.assertRaises(RuntimeError):
+                self.client.post(reverse("platform:approve_shop", args=[self.pending.uuid]))
+
+        self.pending.refresh_from_db()
+        self.assertEqual(self.pending.status, Shop.Status.PENDING_APPROVAL)
+        self.assertFalse(self.pending.is_active)
+        self.assertFalse(self.pending.accepting_jobs)
+
+    def test_rejected_store_cannot_be_approved(self):
+        self.pending.status = Shop.Status.REJECTED
+        self.pending.rejection_reason = "The address needs correction."
+        self.pending.save(update_fields=["status", "rejection_reason"])
+        self.client.force_login(self.root)
+
+        response = self.client.post(
+            reverse("platform:approve_shop", args=[self.pending.uuid]),
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Rejected stores cannot be changed to Active.")
+        self.pending.refresh_from_db()
+        self.assertEqual(self.pending.status, Shop.Status.REJECTED)
+        self.assertFalse(AuditLog.objects.filter(shop=self.pending, action="SHOP_APPROVED").exists())
 
     def test_rejection_requires_safe_reason(self):
         self.client.force_login(self.root)
@@ -136,6 +208,14 @@ class PlatformDashboardTests(TestCase):
             self.assertEqual(response.status_code, 403)
             self.pending.refresh_from_db()
             self.assertEqual(self.pending.status, Shop.Status.PENDING_APPROVAL)
+
+    def test_anonymous_user_cannot_approve(self):
+        response = self.client.post(reverse("platform:approve_shop", args=[self.pending.uuid]))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response.url)
+        self.pending.refresh_from_db()
+        self.assertEqual(self.pending.status, Shop.Status.PENDING_APPROVAL)
 
     def test_platform_actions_preserve_csrf(self):
         csrf_client = Client(enforce_csrf_checks=True)

@@ -65,3 +65,12 @@ class DeploymentConfigurationTests(SimpleTestCase):
         self.assertIsNone(config["OPTIONS"]["default_acl"])
         self.assertTrue(config["OPTIONS"]["querystring_auth"])
         self.assertFalse(config["OPTIONS"]["file_overwrite"])
+
+    def test_production_exception_logging_uses_console_without_debug(self):
+        request_logger = settings.LOGGING["loggers"]["django.request"]
+        self.assertEqual(request_logger["level"], "ERROR")
+        self.assertEqual(request_logger["handlers"], ["console"])
+        self.assertFalse(request_logger["propagate"])
+        log_format = settings.LOGGING["formatters"]["console"]["format"]
+        for field in ("{levelname}", "{name}", "{module}", "{funcName}", "{message}"):
+            self.assertIn(field, log_format)

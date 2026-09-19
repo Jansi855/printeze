@@ -180,6 +180,33 @@ PASSWORD_RESET_TIMEOUT = 60 * 60 * 24
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "loggers": {"printing": {"handlers": ["console"], "level": "INFO"}},
+    "formatters": {
+        "console": {
+            "format": "{levelname} {asctime} {name} {module}.{funcName}: {message}",
+            "style": "{",
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "console",
+        },
+    },
+    "loggers": {
+        "django.request": {
+            "handlers": ["console"],
+            "level": "ERROR",
+            "propagate": False,
+        },
+        "business": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "printing": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+    },
 }
