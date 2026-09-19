@@ -46,7 +46,7 @@ def transition_shop(*, actor, shop, target_status, rejection_reason="", upload_u
     if target_status not in allowed:
         raise ValidationError("Unsupported shop status transition.")
     with transaction.atomic():
-        locked = Shop.objects.select_for_update().select_related("owner").get(pk=shop.pk)
+        locked = Shop.objects.select_for_update().get(pk=shop.pk)
         source_status = locked.status
         if source_status == target_status:
             raise ValidationError(f"This store is already {locked.get_status_display().lower()}.")

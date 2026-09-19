@@ -1,12 +1,15 @@
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.test import Client, TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
 from printing.models import PrintJob, Shop
 from .models import AuditLog, BusinessProfile
+from .services import transition_shop
 
 User = get_user_model()
 
@@ -141,6 +144,23 @@ class PlatformDashboardTests(TestCase):
                 object_uuid=str(self.pending.uuid),
             ).exists()
         )
+
+    def test_shop_row_lock_does_not_join_nullable_owner(self):
+        with CaptureQueriesContext(connection) as queries:
+            transition_shop(
+                actor=self.root,
+                shop=self.pending,
+                target_status=Shop.Status.ACTIVE,
+            )
+
+        shop_selects = [
+            query["sql"]
+            for query in queries.captured_queries
+            if query["sql"].lstrip().upper().startswith("SELECT")
+            and "printing_shop" in query["sql"]
+        ]
+        self.assertEqual(len(shop_selects), 1)
+        self.assertNotIn("JOIN", shop_selects[0].upper())
 
     def test_optional_email_failure_does_not_break_approval(self):
         self.client.force_login(self.root)
