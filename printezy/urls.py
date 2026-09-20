@@ -9,6 +9,7 @@ from core import views as core_views
 handler403 = "core.views.permission_denied"
 handler404 = "core.views.page_not_found"
 handler500 = "core.views.server_error"
+handler400 = "core.views.bad_request"
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -17,11 +18,14 @@ urlpatterns = [
     path("privacy/", core_views.privacy, name="privacy"),
     path("terms/", core_views.terms, name="terms"),
     path("for-print-shops/", core_views.for_print_shops, name="for_print_shops"),
+    path("contact/", core_views.contact, name="contact"),
+    path("robots.txt", core_views.robots_txt, name="robots_txt"),
+    path("sitemap.xml", core_views.sitemap, name="sitemap"),
     path("login/", AccountLoginView.as_view(), name="login"),
     path("logout/", StaffLogoutView.as_view(), name="logout"),
-    path("forgot-password/", ThrottledPasswordResetView.as_view(template_name="registration/password_reset_form.html", email_template_name="registration/password_reset_email.txt"), name="password_reset"),
+    path("forgot-password/", ThrottledPasswordResetView.as_view(template_name="registration/password_reset_form.html", email_template_name="registration/password_reset_email.txt", subject_template_name="registration/password_reset_subject.txt"), name="password_reset"),
     path("forgot-password/done/", auth_views.PasswordResetDoneView.as_view(template_name="registration/password_reset_done.html"), name="password_reset_done"),
-    path("password-reset/", ThrottledPasswordResetView.as_view(template_name="registration/password_reset_form.html", email_template_name="registration/password_reset_email.txt"), name="password_reset_legacy"),
+    path("password-reset/", ThrottledPasswordResetView.as_view(template_name="registration/password_reset_form.html", email_template_name="registration/password_reset_email.txt", subject_template_name="registration/password_reset_subject.txt"), name="password_reset_legacy"),
     path("reset/<uidb64>/<token>/", auth_views.PasswordResetConfirmView.as_view(template_name="registration/password_reset_confirm.html"), name="password_reset_confirm"),
     path("reset/done/", auth_views.PasswordResetCompleteView.as_view(template_name="registration/password_reset_complete.html"), name="password_reset_complete"),
     path("register/", register, name="register"),

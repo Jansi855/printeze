@@ -1,2 +1,2 @@
-{% extends "staff/base_staff.html" %}{% block title %}Document unavailable · Printezy{% endblock %}
+{% extends "staff/base_staff.html" %}{% block title %}Document unavailable · Printeze{% endblock %}
 {% block content %}<section class="error-page shell"><span>⌁</span><h1>Document deleted</h1><p>{{ reason }}</p><a class="button" href="{% url 'staff_dashboard:job_detail' job.uuid %}">View request metadata</a></section>{% endblock %}

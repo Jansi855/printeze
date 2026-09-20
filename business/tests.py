@@ -1,5 +1,6 @@
 import re
 from datetime import timedelta
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.test import TestCase, override_settings
@@ -267,8 +268,15 @@ class BusinessPlatformTests(TestCase):
 
     def test_password_reset_and_owner_analytics_work(self):
         owner, _shop = self.create_owner_shop()
-        response = self.client.post(reverse("password_reset"), {"email": owner.email})
+        response = self.client.post(reverse("password_reset"), {"email": owner.email}, secure=True)
         self.assertRedirects(response, reverse("password_reset_done"))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].subject, "Reset your Printeze password")
+        self.assertIn("https://", mail.outbox[0].body)
+        self.assertNotIn(settings.SECRET_KEY, mail.outbox[0].body)
+
+        unknown = self.client.post(reverse("password_reset"), {"email": "unknown@example.com"}, secure=True)
+        self.assertRedirects(unknown, reverse("password_reset_done"))
         self.assertEqual(len(mail.outbox), 1)
         self.client.force_login(owner)
         self.assertEqual(self.client.get(reverse("business:analytics")).status_code, 200)

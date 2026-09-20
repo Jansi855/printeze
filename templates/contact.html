@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Contact &amp; Support · Printeze{% endblock %}
+{% block meta_description %}Contact Printeze for print-shop onboarding, account support, and questions about temporary document handling.{% endblock %}
+{% block content %}
+<article class="legal shell">
+  <span class="kicker">CONTACT / SUPPORT</span>
+  <h1>How can we help?</h1>
+  <p class="lead">Get help with shop onboarding, account access, or the Printeze print-request workflow.</p>
+  {% if support_email %}
+    <h2>Email support</h2>
+    <p><a class="text-link" href="mailto:{{ support_email }}">{{ support_email }}</a></p>
+  {% else %}
+    <div class="configuration-note" role="note"><strong>Support contact is being configured.</strong><p>If you are at a participating shop, ask the print operator for help with an active request. Shop owners can use their existing onboarding contact channel.</p></div>
+  {% endif %}
+  <h2>Document requests</h2>
+  <p>For an active print request, contact the operator at the shop whose QR you scanned. Do not send sensitive documents through unrelated contact channels.</p>
+</article>
+{% endblock %}

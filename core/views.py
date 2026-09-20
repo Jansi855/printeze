@@ -1,4 +1,5 @@
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
+from django.urls import reverse
 from django.shortcuts import render
 
 
@@ -22,8 +23,39 @@ def for_print_shops(request):
     return render(request, "for_print_shops.html")
 
 
+def contact(request):
+    return render(request, "contact.html")
+
+
+def robots_txt(request):
+    lines = [
+        "User-agent: *",
+        "Allow: /",
+        "Disallow: /admin/",
+        "Disallow: /platform/",
+        "Disallow: /staff/",
+        "Disallow: /business/",
+        "Disallow: /forgot-password/",
+        "Disallow: /password-reset/",
+        "Disallow: /reset/",
+        "Disallow: /s/",
+        f"Sitemap: https://printeze.in{reverse('sitemap')}",
+    ]
+    return HttpResponse("\n".join(lines) + "\n", content_type="text/plain; charset=utf-8")
+
+
+def sitemap(request):
+    route_names = ("home", "for_print_shops", "privacy", "terms", "contact")
+    urls = [f"https://printeze.in{reverse(name)}" for name in route_names]
+    return render(request, "sitemap.xml", {"urls": urls}, content_type="application/xml")
+
+
 def page_not_found(request, exception):
     return render(request, "errors/404.html", status=404)
+
+
+def bad_request(request, exception):
+    return render(request, "errors/400.html", status=400)
 
 
 def permission_denied(request, exception):

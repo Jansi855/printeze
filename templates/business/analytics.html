@@ -1,5 +1,5 @@
 {% extends "business/base_business.html" %}
-{% block title %}Reports · Printezy{% endblock %}
+{% block title %}Reports · Printeze{% endblock %}
 {% block business_content %}
 <div class="page-heading"><span class="kicker">REPORTS</span><h1>Shop activity</h1><p>Operational metadata only. Customer document contents are never used for reports.</p></div>
 <div class="stats-grid owner-stats"><article><span>Today</span><strong>{{ stats.today }}</strong></article><article><span>This week</span><strong>{{ stats.week }}</strong></article><article><span>Completed</span><strong>{{ stats.completed }}</strong></article><article><span>Expired</span><strong>{{ stats.expired }}</strong></article><article><span>Cancelled</span><strong>{{ stats.cancelled }}</strong></article><article><span>B&amp;W / Colour</span><strong>{{ stats.bw }} / {{ stats.color }}</strong></article></div>

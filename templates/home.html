@@ -1,42 +1,9 @@
 {% extends "base.html" %}
+{% block title %}Printeze — Scan, Upload &amp; Print Documents Privately{% endblock %}
 {% block content %}
-<section class="hero shell">
-  <div class="hero-copy">
-    <span class="eyebrow"><span class="pulse-dot"></span> Private by design</span>
-    <h1>Scan. Upload.<br><span>Print.</span></h1>
-    <p>No WhatsApp document sharing. No customer login. Just one organized print queue and a request code for the counter.</p>
-    <div class="hero-actions"><a class="button" href="#how-it-works">How it works</a><a class="button button-secondary" href="{% url 'register' %}">Register your print shop</a></div>
-    <div class="trust-row"><span>✓ No account needed</span><span>✓ Auto-deleted</span><span>✓ Mobile friendly</span></div>
-  </div>
-  <div class="flow-card" aria-label="Printezy four-step flow">
-    <div class="flow-top"><span>YOUR PRINT JOURNEY</span><span class="secure-chip">● SECURE</span></div>
-    <div class="flow-step active"><span class="flow-icon">⌁</span><div><strong>Scan QR</strong><small>At the print counter</small></div><b>01</b></div>
-    <div class="flow-line"></div>
-    <div class="flow-step"><span class="flow-icon">↑</span><div><strong>Upload</strong><small>Choose file & settings</small></div><b>02</b></div>
-    <div class="flow-line"></div>
-    <div class="flow-step"><span class="flow-icon">▤</span><div><strong>Get code</strong><small>Tell the operator</small></div><b>03</b></div>
-    <div class="flow-line"></div>
-    <div class="flow-step"><span class="flow-icon">✓</span><div><strong>Collect</strong><small>Document removed after printing</small></div><b>04</b></div>
-  </div>
-</section>
-<section class="proof-strip"><div class="shell"><span>NO WHATSAPP LOGIN</span><span>•</span><span>NO EMAIL</span><span>•</span><span>NO APP INSTALL</span><span>•</span><span>NO DOCUMENT CLUTTER</span></div></section>
-<section id="how-it-works" class="section shell journeys"><div class="section-heading"><span class="kicker">HOW IT WORKS</span><h2>Two simple journeys.<br>One organized queue.</h2></div>
-  <div class="journey-block"><div class="journey-heading"><span class="kicker">CUSTOMER</span><h3>Scan → Upload → Code → Collect</h3></div><div class="steps-grid">
-    <article><span>01</span><h3>Scan</h3><p>Scan the Printezy QR at the print counter.</p></article>
-    <article><span>02</span><h3>Upload</h3><p>Choose your document and print preferences.</p></article>
-    <article><span>03</span><h3>Get code</h3><p>Receive your request code and tell it to the operator.</p></article>
-    <article><span>04</span><h3>Collect</h3><p>Collect your print. The temporary document is then removed.</p></article>
-  </div></div>
-  <div class="journey-block"><div class="journey-heading"><span class="kicker">SHOPKEEPER</span><h3>Register → Approve → Receive → Print</h3></div><div class="steps-grid shopkeeper-journey">
-    <article><span>01</span><h3>Register</h3><p>Create your Printezy account and submit your store.</p></article>
-    <article><span>02</span><h3>Get approved</h3><p>Wait for Printezy to approve the store.</p></article>
-    <article><span>03</span><h3>Display QR</h3><p>Place your unique QR at the counter.</p></article>
-    <article><span>04</span><h3>Receive jobs</h3><p>Customer requests appear in your shop queue.</p></article>
-    <article><span>05</span><h3>Print &amp; complete</h3><p>Follow the instructions and complete the request.</p></article>
-    <article><span>06</span><h3>Document removed</h3><p>Printezy deletes the temporary file after completion.</p></article>
-  </div></div>
-</section>
-<section class="privacy-band"><div class="shell privacy-grid"><div class="privacy-visual"><div class="file-token">PDF</div><div class="shred-lines"></div><span>DELETED</span></div><div><span class="kicker kicker-light">PRIVACY, BUILT IN</span><h2>Your document has one job.<br>Then it disappears.</h2><p>Printezy stores your file only long enough to complete the print request. It is deleted after printing or automatically expires if abandoned.</p><div class="privacy-list"><span>✓ Private preview links</span><span>✓ Automatic expiry</span><span>✓ No customer account</span><span>✓ Minimal data collected</span></div><a class="button button-light" href="{% url 'privacy' %}">Read our privacy promise</a></div></div></section>
-<section id="find-shop" class="cta-section shell"><span class="kicker">READY TO PRINT?</span><h2>Scan the QR at your nearest<br>Printezy counter.</h2><p>No QR in front of you? Ask the print operator for their Printezy upload link.</p></section>
-<section class="cta-section shell"><span class="kicker">FOR PRINT SHOPS</span><h2>Turn your counter into an<br>organized digital queue.</h2><p>Keep customer documents out of chat apps and give your staff a focused print workflow.</p><a class="button" href="{% url 'for_print_shops' %}">Explore Printezy for shops</a></section>
+<section class="hero shell"><div class="hero-copy"><span class="eyebrow"><span class="pulse-dot" aria-hidden="true"></span> Private by design</span><h1>Print documents without sharing your phone number.</h1><p>Scan a participating print shop's Printeze QR, upload your document, choose print settings, and receive a short request code for the operator.</p><div class="hero-actions"><a class="button" href="#how-it-works">How It Works</a><a class="button button-secondary" href="{% url 'for_print_shops' %}">For Print Shops</a></div><div class="trust-row"><span>✓ No customer account</span><span>✓ Temporary storage</span><span>✓ Mobile friendly</span></div></div><div class="flow-card" aria-label="Printeze print-request summary"><div class="flow-top"><span>YOUR PRINT JOURNEY</span><span class="secure-chip">● PRIVATE</span></div><div class="flow-step active"><span class="flow-icon" aria-hidden="true">⌁</span><div><strong>Scan QR</strong><small>At a participating print shop</small></div><b>01</b></div><div class="flow-line"></div><div class="flow-step"><span class="flow-icon" aria-hidden="true">↑</span><div><strong>Upload</strong><small>Choose file and settings</small></div><b>02</b></div><div class="flow-line"></div><div class="flow-step"><span class="flow-icon" aria-hidden="true">▤</span><div><strong>Get code</strong><small>Tell the operator</small></div><b>03</b></div></div></section>
+<section class="proof-strip"><div class="shell"><span>NO CUSTOMER ACCOUNT</span><span>•</span><span>NO PHONE-NUMBER SHARING</span><span>•</span><span>NO APP INSTALL</span><span>•</span><span>ORGANIZED REQUEST CODE</span></div></section>
+<section id="how-it-works" class="section shell journeys"><div class="section-heading"><span class="kicker">HOW IT WORKS</span><h2>Scan. Upload. Print. Deleted.</h2></div><div class="journey-block"><div class="journey-heading"><span class="kicker">CUSTOMER</span><h3>One consistent five-step workflow</h3></div><div class="steps-grid workflow-five"><article><span>01</span><h3>Scan</h3><p>Scan the Printeze QR displayed at the print shop.</p></article><article><span>02</span><h3>Upload</h3><p>Upload PDF, JPG, or PNG and select printing preferences.</p></article><article><span>03</span><h3>Get Code</h3><p>Receive a short request code, such as PZ-4821.</p></article><article><span>04</span><h3>Print</h3><p>Give the request code to the operator.</p></article><article><span>05</span><h3>Temporary File Deleted</h3><p>After completion, cancellation, or expiry, the temporary document is removed under platform rules.</p></article></div></div><div class="journey-block"><div class="journey-heading"><span class="kicker">SHOPKEEPER</span><h3>From registration to completion</h3></div><div class="steps-grid workflow-five"><article><span>01</span><h3>Register</h3><p>Create a Printeze shop account.</p></article><article><span>02</span><h3>Get Approved</h3><p>A platform administrator reviews the shop.</p></article><article><span>03</span><h3>Display QR</h3><p>Print and display the unique shop QR.</p></article><article><span>04</span><h3>Receive Requests</h3><p>Customer requests appear in the shop queue.</p></article><article><span>05</span><h3>Print &amp; Complete</h3><p>Print the document and mark the request completed.</p></article></div></div></section>
+<section class="privacy-band"><div class="shell privacy-grid"><div class="privacy-visual"><div class="file-token">PDF</div><span>TIME-LIMITED</span></div><div><span class="kicker kicker-light">PRIVACY, BUILT IN</span><h2>Temporary document handling with clear limits.</h2><p>Documents are temporarily stored for printing and removed after completion, cancellation, or expiry according to Printeze's retention rules.</p><div class="privacy-list"><span>✓ Authorized shop access</span><span>✓ Automatic expiry</span><span>✓ No customer account</span><span>✓ Minimal request data</span></div><a class="button button-light" href="{% url 'privacy' %}">Read the Privacy Policy</a></div></div></section>
+<section class="cta-section shell"><span class="kicker">READY TO PRINT?</span><h2>Scan the QR displayed by a participating Printeze shop.</h2><p>Printeze is QR-first. Ask the operator for the shop's Printeze QR or upload link.</p></section><section class="cta-section shell"><span class="kicker">FOR PRINT SHOPS</span><h2>Turn your counter into an organized digital queue.</h2><p>Keep print requests out of personal chats and give operators a focused workflow.</p><a class="button" href="{% url 'for_print_shops' %}">Explore Printeze for shops</a></section>
 {% endblock %}

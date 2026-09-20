@@ -13,7 +13,7 @@ class NavigationTests(TestCase):
 
     def test_anonymous_navigation(self):
         nav = self.navbar()
-        for name in ("How it works", "For print shops", "Privacy", "Login", "Register your shop"):
+        for name in ("How It Works", "For Print Shops", "Privacy", "Login", "Register Your Shop"):
             self.assertIn(name, nav)
         for name in ("Platform admin", "Dashboard", "Logout"):
             self.assertNotIn(name, nav)
@@ -28,7 +28,7 @@ class NavigationTests(TestCase):
         self.assertIn('href="/business/dashboard/"', nav)
         self.assertIn("Dashboard", nav)
         self.assertIn("Logout", nav)
-        for name in ("Platform admin", "Login", "Register your shop"):
+        for name in ("Platform admin", "Login", "Register Your Shop"):
             self.assertNotIn(name, nav)
 
     def test_superuser_navigation_and_registration_never_redirects_to_admin(self):
@@ -40,7 +40,7 @@ class NavigationTests(TestCase):
         self.assertIn("Shops", nav)
         self.assertIn("Approvals", nav)
         self.assertIn("Logout", nav)
-        for name in ("Login", "Register your shop"):
+        for name in ("Login", "Register Your Shop"):
             self.assertNotIn(name, nav)
         self.assertNotIn('href="/business/dashboard/"', nav)
         response = self.client.get("/register/")
@@ -62,3 +62,55 @@ class NavigationTests(TestCase):
             self.assertEqual(self.client.get(reverse(route)).status_code, 405)
             self.assertRedirects(self.client.post(reverse(route)), reverse("home"))
             self.assertNotIn("_auth_user_id", self.client.session)
+
+
+class PublicLaunchReadinessTests(TestCase):
+    public_routes = ("home", "for_print_shops", "privacy", "terms", "contact")
+
+    def test_public_pages_have_canonical_and_metadata(self):
+        for route in self.public_routes:
+            response = self.client.get(reverse(route))
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, f'<link rel="canonical" href="https://printeze.in{reverse(route)}">', html=True)
+            self.assertContains(response, 'property="og:title"')
+            self.assertContains(response, 'property="og:description"')
+            self.assertContains(response, 'property="og:url"')
+            self.assertContains(response, '<meta name="description"')
+
+    def test_public_brand_has_no_legacy_spelling(self):
+        for route in (*self.public_routes, "login", "register", "password_reset"):
+            content = self.client.get(reverse(route)).content.decode()
+            self.assertNotIn("Printezy", content)
+            self.assertNotIn("PRINTEZY", content)
+
+    def test_home_uses_required_customer_and_shop_workflows(self):
+        response = self.client.get(reverse("home"))
+        for phrase in (
+            "Print documents without sharing your phone number.", "Scan", "Upload", "Get Code",
+            "Temporary File Deleted", "Register", "Get Approved", "Display QR", "Receive Requests",
+            "Print &amp; Complete",
+        ):
+            self.assertContains(response, phrase)
+
+    def test_registration_links_terms_and_privacy(self):
+        response = self.client.get(reverse("register"))
+        self.assertContains(response, f'href="{reverse("terms")}"')
+        self.assertContains(response, f'href="{reverse("privacy")}"')
+        self.assertContains(response, "Registration does not activate a shop automatically")
+
+    def test_robots_excludes_private_and_token_routes(self):
+        response = self.client.get(reverse("robots_txt"))
+        self.assertEqual(response["Content-Type"], "text/plain; charset=utf-8")
+        body = response.content.decode()
+        for path in ("/admin/", "/platform/", "/staff/", "/business/", "/reset/", "/s/"):
+            self.assertIn(f"Disallow: {path}", body)
+        self.assertIn("Sitemap: https://printeze.in/sitemap.xml", body)
+
+    def test_sitemap_contains_only_public_marketing_pages(self):
+        response = self.client.get(reverse("sitemap"))
+        self.assertEqual(response["Content-Type"], "application/xml")
+        body = response.content.decode()
+        for route in self.public_routes:
+            self.assertIn(f"https://printeze.in{reverse(route)}", body)
+        for path in ("/admin/", "/platform/", "/staff/", "/reset/"):
+            self.assertNotIn(path, body)

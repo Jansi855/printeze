@@ -14,9 +14,9 @@ from core.throttling import request_allowed
 def shop_upload(request, shop_slug):
     shop = get_object_or_404(Shop, slug=shop_slug)
     if shop.status in {Shop.Status.DRAFT, Shop.Status.PENDING_APPROVAL}:
-        return render(request, "customer/shop_unavailable.html", {"shop": shop, "message": "This Printezy counter is not active yet."})
+        return render(request, "customer/shop_unavailable.html", {"shop": shop, "message": "This Printeze counter is not active yet."})
     if shop.status in {Shop.Status.REJECTED, Shop.Status.SUSPENDED}:
-        return render(request, "customer/shop_unavailable.html", {"shop": shop, "message": "This Printezy counter is currently unavailable."})
+        return render(request, "customer/shop_unavailable.html", {"shop": shop, "message": "This Printeze counter is currently unavailable."})
     if not shop.is_active:
         raise Http404("Shop is unavailable")
     if not shop.accepting_jobs:

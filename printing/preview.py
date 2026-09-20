@@ -46,7 +46,7 @@ def _watermark(image, job):
     image = image.convert("RGBA")
     overlay = Image.new("RGBA", image.size, (255, 255, 255, 0))
     draw = ImageDraw.Draw(overlay)
-    label = f"PRINTEZY PREVIEW  -  REQUEST {job.request_code}"
+    label = f"PRINTEZE PREVIEW  -  REQUEST {job.request_code}"
     try:
         font = ImageFont.load_default(size=max(16, image.width // 55))
     except TypeError:

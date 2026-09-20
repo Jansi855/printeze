@@ -5,7 +5,7 @@ import qrcode
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
-from django.http import Http404, HttpResponse
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -75,7 +75,7 @@ def jobs_fragment(request):
     jobs = _filtered_jobs(request)[:100]
     latest = jobs.first()
     response = render(request, "staff/_job_rows.html", {"jobs": jobs})
-    response["X-Printezy-Latest"] = str(latest.uuid) if latest else ""
+    response["X-Printeze-Latest"] = str(latest.uuid) if latest else ""
     return response
 
 
@@ -171,14 +171,21 @@ def print_page(request, job_uuid):
         return _unavailable_response(request, job, reason)
     if not job.is_previewable:
         return _unavailable_response(request, job, "This format cannot be printed through the secure browser workflow. Ask the customer to upload a PDF.")
-    try:
-        page_count = get_page_count(job)
-    except PreviewError as exc:
-        return _unavailable_response(request, job, str(exc))
-    page_urls = [reverse("staff_dashboard:print_page_asset", kwargs={"job_uuid": job.uuid, "page_number": page}) for page in range(1, page_count + 1)]
     logger.info("Secure print initiated", extra={"job_uuid": str(job.uuid), "user_id": request.user.pk})
     from business.services import audit
     audit("PRINT_INITIATED", actor=request.user, shop=job.shop, obj=job, metadata={"request_code": job.request_code})
+    if job.file_type == "pdf":
+        try:
+            with job.document.storage.open(job.document.name, "rb") as source:
+                pdf_data = source.read()
+        except Exception:
+            logger.exception("Authorized PDF could not be opened", extra={"job_uuid": str(job.uuid)})
+            return _unavailable_response(request, job, "The PDF is temporarily unavailable.")
+        response = FileResponse(io.BytesIO(pdf_data), content_type="application/pdf")
+        response["Content-Disposition"] = f'inline; filename="request-PZ-{job.request_code}.pdf"'
+        return _secure_response(response)
+    page_count = 1
+    page_urls = [reverse("staff_dashboard:print_page_asset", kwargs={"job_uuid": job.uuid, "page_number": 1})]
     response = render(request, "staff/print_page.html", {"job": job, "page_count": page_count, "page_urls": page_urls})
     return _secure_response(response)
 
@@ -190,6 +197,8 @@ def print_page_asset(request, job_uuid, page_number):
     reason = document_unavailable_reason(job)
     if reason:
         raise Http404("Print content expired or unavailable")
+    if job.file_type == "pdf":
+        raise Http404("PDFs are served only by the authorized print response")
     try:
         data = get_print_page(job, page_number)
     except PreviewError:

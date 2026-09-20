@@ -20,7 +20,7 @@ def jobs_for_user(user):
 
 def document_unavailable_reason(job):
     if job.status == PrintJob.Status.COMPLETED:
-        return "This print request has been completed and the uploaded document has been removed from Printezy storage."
+        return "This print request has been completed and the uploaded document has been removed from Printeze storage."
     if job.status == PrintJob.Status.CANCELLED:
         return "This print request was cancelled and its uploaded document has been removed."
     if job.status == PrintJob.Status.EXPIRED or job.is_expired:

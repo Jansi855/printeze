@@ -24,7 +24,7 @@ class OwnerRegistrationForm(forms.Form):
     phone = forms.CharField(max_length=20)
     password1 = forms.CharField(label="Password", strip=False, widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
     password2 = forms.CharField(label="Confirm password", strip=False, widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
-    accept_terms = forms.BooleanField(label="I agree to the Printezy Terms and Privacy Policy.")
+    accept_terms = forms.BooleanField(label="I agree to the Printeze Terms and Privacy Policy.")
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()

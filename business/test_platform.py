@@ -248,7 +248,7 @@ class PlatformDashboardTests(TestCase):
 
     def test_role_specific_navigation(self):
         anonymous = self.client.get(reverse("home")).content.decode()
-        self.assertIn("Register your shop", anonymous)
+        self.assertIn("Register Your Shop", anonymous)
         self.assertNotIn("Platform Dashboard", anonymous)
         self.client.force_login(self.owner)
         pending_nav = self.client.get(reverse("home")).content.decode()
@@ -266,5 +266,5 @@ class PlatformDashboardTests(TestCase):
         platform_nav = self.client.get(reverse("home")).content.decode()
         for label in ("Platform Dashboard", "Shops", "Approvals", "Reports", "Logout"):
             self.assertIn(label, platform_nav)
-        self.assertNotIn("Register your shop", platform_nav)
+        self.assertNotIn("Register Your Shop", platform_nav)
         self.assertNotIn("admin/", platform_nav)

@@ -1,6 +1,6 @@
-# Printezy
+# Printeze
 
-Printezy is a privacy-focused QR-based print request system. A customer opens a shop-specific link on their phone, uploads a document, chooses print settings, and receives a four-digit request code. Authorised shopkeepers can preview and print the document in the browser, then complete the request so the uploaded file is deleted.
+Printeze is a privacy-focused QR-based print request system. A customer opens a shop-specific link on their phone, uploads a document, chooses print settings, and receives a four-digit request code. Authorised shopkeepers can preview and print the document in the browser, then complete the request so the uploaded file is deleted.
 
 ## Platform features
 
@@ -11,7 +11,7 @@ Printezy is a privacy-focused QR-based print request system. A customer opens a 
 - One shopkeeper account per store and protected dashboard
 - Search, status filters, ordering, statistics, and 7-second queue polling
 - Server-rendered, watermarked PDF/image preview pages behind shopkeeper authorization
-- Print-only rendered document pages with application controls excluded from print output
+- Authorized inline PDF responses and dedicated print-only image pages
 - Protected page routes and private no-store/no-cache responses
 - Immediate file deletion on completion or cancellation
 - Idempotent expiry cleanup command
@@ -104,15 +104,15 @@ Do not commit `.env` or real credentials.
 
 ## Secure preview architecture
 
-Printezy never sends the original PDF to the browser's native PDF viewer. For an active, authorised request, PyMuPDF renders each PDF page on the server. The controlled preview interface receives temporary PNG pages with a subtle request watermark. Image uploads are decoded and re-rendered through Pillow before preview.
+For an active, authorised request, the controlled preview interface receives temporary PNG pages with a subtle request watermark. Image uploads are decoded and re-rendered through Pillow before preview. The original PDF is available only through the separately authorized print route, never a public media URL.
 
-Preview page routes repeat all authorization checks on every request: an authenticated active shopkeeper, shop access to the PrintJob, an active non-expired job, and an existing source file. The rendered page URL becomes unusable as soon as the job completes, is cancelled, expires, or loses its source document. Responses use private `no-store`/`no-cache` headers, `nosniff`, and a restrictive content security policy. There is no public media route, original-file route, or document download endpoint.
+Preview and print routes repeat all authorization checks on every request: an authenticated active shopkeeper, shop access to the PrintJob, an active non-expired job, and an existing source file. The protected URLs become unusable as soon as the job completes, is cancelled, expires, or loses its source document. Responses use private `no-store`/`no-cache` headers, `nosniff`, and a restrictive content security policy. There is no public media route or attachment-style document download endpoint.
 
 Temporary watermarked preview artifacts use private storage keys under `printpreviews/<job-uuid>/`. They are regenerated when needed and removed when a request is completed, cancelled, or expired.
 
 ## Printing workflow
 
-The job detail page prominently shows copies, colour mode, paper, sides, page range, and orientation. The shopkeeper then opens the print-only route. PDFs are rendered into one clean image per source page; image jobs use a dedicated aspect-ratio-preserving print layout. Print CSS removes Printezy navigation, instructions, buttons, and other application UI from physical output.
+The job detail page prominently shows copies, colour mode, paper, sides, page range, and orientation. The shopkeeper then opens the print route. PDFs are returned as an authorized `application/pdf` response with private no-store headers and an inline disposition; image jobs use a dedicated aspect-ratio-preserving print layout. Print CSS removes Printeze navigation, instructions, buttons, and other application UI from physical output.
 
 The application does not claim to force operating-system or printer-driver settings. Shopkeepers must match the customer's preferences in the system print dialog. Opening Preview or Print does not change the job to completed and does not delete any data. After verifying the physical output, the shopkeeper explicitly confirms **Mark as completed**.
 
@@ -122,9 +122,9 @@ The database stores metadata, not file blobs. Uploads use random UUID paths such
 
 The default local filesystem backend is for development. Production can switch to a private S3-compatible object storage backend through Django's storage API without changing print-job business logic. Configure that backend in `FILE_STORAGE_BACKEND` and provide its documented credentials as environment variables.
 
-Completing, cancelling, or expiring a request first removes generated preview artifacts and then the original. The job reaches its terminal status only after deletion succeeds. Printezy removes intentional download paths and minimizes persistent document exposure during the printing workflow.
+Completing, cancelling, or expiring a request first removes generated preview artifacts and then the original. The job reaches its terminal status only after deletion succeeds. Printeze removes intentional download paths and minimizes persistent document exposure during the printing workflow.
 
-Browser security has real limits: screenshots, developer tools, browser internals, operating-system caches, print spool files, screen recording, virtual printers, and determined reproduction of visible information cannot be prevented by a normal web application. Printezy does not claim otherwise and does not rely on disabling right-click or keyboard shortcuts as a security boundary.
+Browser security has real limits: screenshots, developer tools, browser internals, operating-system caches, print spool files, screen recording, virtual printers, and determined reproduction of visible information cannot be prevented by a normal web application. Printeze does not claim otherwise and does not rely on disabling right-click or keyboard shortcuts as a security boundary.
 
 ## Supported formats
 
@@ -180,7 +180,7 @@ Useful URLs: `/register/`, `/login/`, `/forgot-password/`, `/business/dashboard/
 
 ## Deployment overview
 
-Printezy is prepared for a provider-portable showcase deployment. The web app is Django served by Gunicorn; PostgreSQL is configured solely through `DATABASE_URL`; customer documents use private S3-compatible object storage; and public CSS, JavaScript, and images are collected and served by WhiteNoise. Customer documents are not static files and must never be exposed as a public media directory.
+Printeze is prepared for a provider-portable showcase deployment. The web app is Django served by Gunicorn; PostgreSQL is configured solely through `DATABASE_URL`; customer documents use private S3-compatible object storage; and public CSS, JavaScript, and images are collected and served by WhiteNoise. Customer documents are not static files and must never be exposed as a public media directory.
 
 The Linux build command is:
 
@@ -296,3 +296,49 @@ It is the authoritative cleanup process for expired documents and preview artifa
 After the code is pushed, the developer must create: a Render-compatible Django web service, a PostgreSQL database, a private Cloudflare R2 (or another S3-compatible) bucket and least-privilege credentials, and an SMTP account if production email is required. Then supply the environment variables above. This repository contains no real cloud account IDs, credentials, database URLs, or production secrets.
 
 Free showcase tiers may sleep and have cold starts, retention or expiry policies, resource limits, and request/storage quotas. Review the selected providers' current terms before relying on the deployment for production traffic.
+
+## AWS production launch notes
+
+Keep Cloudflare SSL/TLS mode at **Full (strict)** and retain the working origin certificate. Gunicorn must bind only to `127.0.0.1:8000`; do not add port 8000 to the EC2 Security Group. Public inbound traffic should be limited to HTTP 80 and HTTPS 443. Restrict SSH 22 to the administrator's trusted IP or range once access is stable.
+
+If the instance still has an ephemeral public IPv4 address, associate an Elastic IP and then point the Cloudflare A record to it. This infrastructure change is intentionally not performed by Django.
+
+The preferred host is `printeze.in`. Add this separate Nginx server block so `www` redirects permanently while preserving the complete path and query string:
+
+```nginx
+server {
+    listen 80;
+    listen 443 ssl;
+    server_name www.printeze.in;
+
+    # Reuse the existing Full (strict) origin-certificate directives here.
+    return 301 https://printeze.in$request_uri;
+}
+```
+
+The primary HTTPS server block should proxy to `http://127.0.0.1:8000`, pass `Host $host` and `X-Forwarded-Proto $scheme`, and must not expose a public `/media/` location. Nginx must be tested with `sudo nginx -t` before restart. HSTS remains environment-configurable and defaults to disabled; enable it only after HTTPS and subdomain behavior are confirmed.
+
+For the existing AWS server, deploy the reviewed commit with:
+
+```bash
+cd ~/printez
+git status
+git pull origin main
+source .venv/bin/activate
+pip install -r requirements.txt
+python manage.py check
+python manage.py migrate
+python manage.py collectstatic --noinput
+python manage.py test
+sudo systemctl restart printezy
+sudo nginx -t
+sudo systemctl restart nginx
+sudo systemctl status printezy --no-pager
+sudo systemctl status nginx --no-pager
+```
+
+Do not overwrite the production `.env`. Production still needs owner-supplied SMTP credentials, `SUPPORT_EMAIL`, governing-law/legal-review content, Cloudflare DNS verification, Search Console verification, and the infrastructure actions above. An empty `DATABASE_URL` means SQLite; migrating a production SQLite database to PostgreSQL is a separate backup-and-restore project.
+
+## Intentionally retained legacy technical identifiers
+
+The internal Django package remains `printezy` (`printezy.settings`, `printezy.wsgi`, and `printezy.asgi`) to avoid breaking imports and service configuration. Historical migration state and the `printezy_actions` related name are also retained. Internal cache keys, local test prefixes, sample database names, the existing `printezy` systemd unit, and the legacy QR download filename remain compatible technical identifiers; customer-facing branding is **Printeze**.

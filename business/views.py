@@ -79,7 +79,7 @@ def setup(request):
                 ShopOpeningHour.objects.create(shop=shop, day_of_week=day, is_closed=True)
             audit("SHOP_CREATED", actor=request.user, shop=shop, obj=shop)
             audit("SHOP_SUBMITTED", actor=request.user, shop=shop, obj=shop)
-        send_mail("Your Printezy store was submitted", f"{shop.name} has been submitted for approval. We will email you after review.", None, [request.user.email])
+        send_mail("Your Printeze store was submitted", f"{shop.name} has been submitted for approval. We will email you after review.", None, [request.user.email])
         messages.success(request, "Store submitted successfully.")
         return redirect("business:dashboard")
     return render(request, "business/setup.html", {"form": form})
@@ -119,8 +119,8 @@ def submit_shop(request):
         shop.rejection_reason = ""
         shop.save(update_fields=["status", "is_active", "accepting_jobs", "submitted_at", "rejection_reason"])
         audit("SHOP_SUBMITTED", actor=request.user, shop=shop, obj=shop)
-        send_mail("Your Printezy store was submitted", f"{shop.name} has been submitted for approval. We will email you after review.", None, [request.user.email])
-        messages.success(request, "Your store has been submitted to Printezy.")
+        send_mail("Your Printeze store was submitted", f"{shop.name} has been submitted for approval. We will email you after review.", None, [request.user.email])
+        messages.success(request, "Your store has been submitted to Printeze.")
     return redirect("business:dashboard")
 
 

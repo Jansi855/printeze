@@ -25,7 +25,7 @@ def pdf_file(name="document.pdf", pages=2, size_padding=0):
     document = pymupdf.open()
     for page_number in range(1, pages + 1):
         page = document.new_page(width=595, height=842)
-        page.insert_text((72, 90), f"Printezy test page {page_number}", fontsize=20)
+        page.insert_text((72, 90), f"Printeze test page {page_number}", fontsize=20)
     content = document.tobytes() + (b"0" * size_padding)
     document.close()
     return SimpleUploadedFile(name, content, content_type="application/pdf")
@@ -171,21 +171,19 @@ class PrintJobFlowTests(TestCase):
         self.assertEqual(page["Content-Type"], "image/png")
         self.assertNotIn("Content-Disposition", page)
 
-    def test_staff_can_open_clean_multi_page_print_workflow(self):
+    def test_staff_receives_authorized_pdf_as_inline_pdf_response(self):
         job = self.create_job(document=pdf_file(pages=20))
         original_path = job.document.path
         self.client.force_login(self.user)
         response = self.client.get(reverse("staff_dashboard:print_page", args=[job.uuid]))
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.context["page_urls"]), 20)
-        self.assertContains(response, "PRINT REQUEST PZ-4827")
-        self.assertNotContains(response, "iframe")
-        self.assertNotContains(response, "site-header")
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertEqual(response["Content-Disposition"], 'inline; filename="request-PZ-4827.pdf"')
         self.assert_no_store(response)
-        page = self.client.get(response.context["page_urls"][19])
-        self.assertEqual(page.status_code, 200)
-        self.assertEqual(page["Content-Type"], "image/png")
-        self.assertNotIn("Content-Disposition", page)
+        self.assertEqual(
+            self.client.get(reverse("staff_dashboard:print_page_asset", args=[job.uuid, 1])).status_code,
+            404,
+        )
         job.refresh_from_db()
         self.assertEqual(job.status, PrintJob.Status.PENDING)
         self.assertTrue(os.path.exists(original_path))

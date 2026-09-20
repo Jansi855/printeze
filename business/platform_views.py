@@ -17,7 +17,7 @@ def platform_superuser_required(view):
     @login_required(login_url="login")
     def wrapped(request, *args, **kwargs):
         if not request.user.is_active or not request.user.is_superuser:
-            raise PermissionDenied("Platform access requires a Printezy superuser.")
+            raise PermissionDenied("Platform access requires a Printeze superuser.")
         return view(request, *args, **kwargs)
     return wrapped
 

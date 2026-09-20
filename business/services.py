@@ -70,13 +70,13 @@ def transition_shop(*, actor, shop, target_status, rejection_reason="", upload_u
         audit(action, actor=actor, shop=locked, obj=locked)
         if locked.owner and target_status in {Shop.Status.ACTIVE, Shop.Status.REJECTED}:
             if target_status == Shop.Status.ACTIVE:
-                body = f"Your Printezy store {locked.name} has been approved."
+                body = f"Your Printeze store {locked.name} has been approved."
                 if upload_url:
                     body += f"\n\nCustomer upload link: {upload_url}"
-                subject = "Your Printezy Store Is Active"
+                subject = "Your Printeze Store Is Active"
             else:
-                subject = "Changes needed for your Printezy store"
-                body = f"Your Printezy store {locked.name} was reviewed and requires changes.\n\nReason: {locked.rejection_reason}"
+                subject = "Changes needed for your Printeze store"
+                body = f"Your Printeze store {locked.name} was reviewed and requires changes.\n\nReason: {locked.rejection_reason}"
 
             def notify_owner():
                 try:

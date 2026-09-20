@@ -43,3 +43,14 @@ input[type=email],input[type=tel],input[type=time],textarea{width:100%;border:1p
 .dashboard-code-search{display:grid;grid-template-columns:minmax(180px,280px) auto;gap:8px}.dashboard-queue{max-width:1000px}.dashboard-queue article{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:center;padding:16px 0;border-top:1px solid var(--line)}.dashboard-queue article>div{display:flex;flex-direction:column;align-items:flex-start}.dashboard-queue article>div:last-child{align-items:flex-end}.dashboard-queue article small{color:var(--muted)}.queue-all-link{display:inline-flex;margin-top:18px}
 @media(max-width:600px){.dashboard-code-search{grid-template-columns:1fr;width:100%;margin-top:12px}.dashboard-queue .panel-heading{display:block}.dashboard-queue article{grid-template-columns:1fr}.dashboard-queue article>div:last-child{align-items:flex-start}}
 @media(max-width:430px){.review-list>div{grid-template-columns:1fr;gap:3px}.review-actions{grid-template-columns:1fr}}
+
+/* Launch-readiness refinements: keyboard focus, five-step flows, legal notes and mobile footer. */
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #87ad24;outline-offset:3px}
+.workflow-five{grid-template-columns:repeat(5,minmax(0,1fr))}
+.workflow-five article{margin-right:18px;padding-right:18px}
+.centered-actions{justify-content:center}
+.configuration-note{border-left:4px solid var(--lime-dark);background:#f2f5eb;padding:16px 18px;margin-block:20px}
+.configuration-note p{margin-bottom:0}
+.site-footer nav{display:flex;gap:20px;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:900px){.workflow-five{grid-template-columns:repeat(2,minmax(0,1fr))}.workflow-five article:nth-child(even){border-right:0}.site-footer{align-items:flex-start;flex-wrap:wrap;gap:18px}.site-footer nav{width:100%;justify-content:flex-start}}
+@media(max-width:600px){.shell{width:min(100% - 24px,1160px)}.hero{padding-block:42px}.hero h1{font-size:clamp(38px,12vw,52px)}.hero-actions{align-items:stretch;flex-direction:column;gap:12px}.proof-strip .shell{gap:8px;justify-content:center;text-align:center}.workflow-five{grid-template-columns:1fr}.workflow-five article{border-right:0}.site-footer{padding-inline:18px}.site-footer nav{flex-direction:column;gap:10px}.request-code{font-size:clamp(40px,14vw,64px);letter-spacing:.1em}.success-card{padding:28px 18px}}
