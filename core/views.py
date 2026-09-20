@@ -11,6 +11,10 @@ def home(request):
     return render(request, "home.html")
 
 
+def about(request):
+    return render(request, "about.html")
+
+
 def privacy(request):
     return render(request, "privacy.html")
 
@@ -45,7 +49,7 @@ def robots_txt(request):
 
 
 def sitemap(request):
-    route_names = ("home", "for_print_shops", "privacy", "terms", "contact")
+    route_names = ("home", "about", "for_print_shops", "privacy", "terms", "contact")
     urls = [f"https://printeze.in{reverse(name)}" for name in route_names]
     return render(request, "sitemap.xml", {"urls": urls}, content_type="application/xml")
 

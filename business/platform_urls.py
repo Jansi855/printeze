@@ -5,6 +5,7 @@ from . import platform_views as views
 app_name = "platform"
 
 urlpatterns = [
+    path("site-settings/", views.site_settings, name="site_settings"),
     path("", views.dashboard, name="dashboard"),
     path("shops/", views.shops, name="shops"),
     path("approvals/", views.approvals, name="approvals"),

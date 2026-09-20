@@ -27,9 +27,9 @@
     <button class="site-menu" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
     <nav id="site-nav" aria-label="Main navigation">
       {% if not user.is_authenticated %}
-        <a href="{% url 'home' %}#how-it-works">How It Works</a><a href="{% url 'for_print_shops' %}">For Print Shops</a><a href="{% url 'privacy' %}">Privacy</a><a href="{% url 'login' %}">Login</a><a class="button button-small" href="{% url 'register' %}">Register Your Shop</a>
+        <a href="{% url 'home' %}#how-it-works">How It Works</a><a href="{% url 'for_print_shops' %}">For Print Shops</a><a href="{% url 'about' %}">About</a><a href="{% url 'privacy' %}">Privacy</a><a href="{% url 'terms' %}">Terms</a><a href="{% url 'login' %}">Login</a><a class="button button-small" href="{% url 'register' %}">Register Your Shop</a>
       {% elif user.is_superuser %}
-        <a href="{% url 'platform:dashboard' %}">Platform Dashboard</a><a href="{% url 'platform:shops' %}">Shops</a><a href="{% url 'platform:approvals' %}">Approvals</a><a href="{% url 'platform:reports' %}">Reports</a><form class="nav-logout" method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Logout</button></form>
+        <a href="{% url 'platform:dashboard' %}">Platform Dashboard</a><a href="{% url 'platform:shops' %}">Shops</a><a href="{% url 'platform:approvals' %}">Approvals</a><a href="{% url 'platform:reports' %}">Reports</a><a href="{% url 'platform:site_settings' %}">Site Settings</a><form class="nav-logout" method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Logout</button></form>
       {% else %}
         <a href="{% url 'business:dashboard' %}">Dashboard</a>{% if user.owned_shop.status == 'ACTIVE' %}<a href="{% url 'staff_dashboard:dashboard' %}">Queue</a><a href="{% url 'business:qr' %}">QR</a><a href="{% url 'business:analytics' %}">Reports</a>{% endif %}<form class="nav-logout" method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Logout</button></form>
       {% endif %}
@@ -38,7 +38,14 @@
   {% endblock %}
   <main id="main">{% block content %}{% endblock %}</main>
   {% block footer %}
-  <footer class="site-footer"><a class="brand brand-small" href="{% url 'home' %}" aria-label="Printeze home"><span class="brand-mark" aria-hidden="true">P</span><span>Printeze</span></a><p>© {% now "Y" %} Printeze</p><nav aria-label="Footer navigation"><a href="{% url 'home' %}#how-it-works">How It Works</a><a href="{% url 'for_print_shops' %}">For Print Shops</a><a href="{% url 'privacy' %}">Privacy</a><a href="{% url 'terms' %}">Terms</a><a href="{% url 'contact' %}">Contact / Support</a></nav></footer>
+  <footer class="site-footer content-footer">
+    <div class="footer-main">
+      <div class="footer-brand"><a class="brand" href="{% url 'home' %}" aria-label="Printeze home"><span class="brand-mark" aria-hidden="true">P</span><span>Printeze</span></a><p>{{ site_settings.tagline }}</p>{% if support_email %}<a href="mailto:{{ support_email }}">{{ support_email }}</a>{% endif %}{% if support_phone %}<p>{{ support_phone }}</p>{% endif %}</div>
+      <div><h2>Navigation</h2><nav aria-label="Footer navigation"><a href="{% url 'home' %}#how-it-works">How It Works</a><a href="{% url 'for_print_shops' %}">For Print Shops</a><a href="{% url 'about' %}">About</a><a href="{% url 'privacy' %}">Privacy</a><a href="{% url 'terms' %}">Terms</a><a href="{% url 'contact' %}">Contact / Support</a></nav></div>
+      {% with links=site_settings.social_links %}{% if links %}<div><h2>Follow Us</h2><nav aria-label="Social media">{% for label, url in links %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ label }} <span aria-hidden="true">↗</span></a>{% endfor %}</nav></div>{% endif %}{% endwith %}
+    </div>
+    <div class="footer-bottom"><p>© {% now "Y" %} Printeze. All rights reserved.</p><p>Made with <span class="footer-heart" aria-label="love">♥</span> by {% if site_settings.valid_zarait_url %}<a href="{{ site_settings.valid_zarait_url }}" target="_blank" rel="noopener noreferrer">ZaraIT</a>{% else %}ZaraIT{% endif %}</p></div>
+  </footer>
   {% endblock %}
   <script src="{% static 'js/app.js' %}" defer></script><script src="{% static 'js/business.js' %}" defer></script>{% block scripts %}{% endblock %}
 </body>

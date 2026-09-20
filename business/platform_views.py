@@ -6,7 +6,10 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_POST, require_http_methods
+from django.conf import settings
+from core.forms import SiteSettingsForm
+from core.models import SiteSettings
 
 from printing.models import PrintJob, Shop
 from .services import transition_shop
@@ -24,6 +27,22 @@ def platform_superuser_required(view):
 
 def _shop_queryset():
     return Shop.objects.select_related("owner", "owner__business_profile")
+
+
+@platform_superuser_required
+@require_http_methods(["GET", "POST"])
+def site_settings(request):
+    current, _ = SiteSettings.objects.get_or_create(pk=1, defaults={
+        "contact_email": settings.SUPPORT_EMAIL, "terms_governing_law": settings.GOVERNING_LAW,
+    })
+    form = SiteSettingsForm(request.POST if request.method == "POST" else None, instance=current)
+    if request.method == "POST":
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Site settings saved successfully.")
+            return redirect("platform:site_settings")
+        messages.error(request, "Please correct the errors below.")
+    return render(request, "platform/site_settings.html", {"form": form})
 
 
 @platform_superuser_required

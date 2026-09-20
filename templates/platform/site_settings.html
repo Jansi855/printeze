@@ -1,0 +1,16 @@
+{% extends "platform/base_platform.html" %}
+{% block title %}Site Settings | Printeze{% endblock %}
+{% block platform_content %}
+<div class="platform-title"><div><span class="kicker">PUBLIC WEBSITE</span><h1>Site Settings</h1><p>Manage Printeze's public content and contact details. Saved changes appear immediately.</p></div></div>
+<form method="post" class="site-settings-form">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  {% for title, fields in form.sections %}
+  <fieldset class="platform-panel"><legend>{{ title }}</legend>
+    {% if title == "Social Media Links" %}<p class="muted">Enter full http:// or https:// URLs. Blank accounts stay hidden.</p>{% endif %}
+    {% for field in fields %}<div class="form-group">{{ field.label_tag }}{{ field }}{% if field.help_text %}<small id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>{% endif %}{{ field.errors }}</div>{% endfor %}
+  </fieldset>
+  {% endfor %}
+  <button class="button" type="submit">Save Changes</button>
+</form>
+{% endblock %}

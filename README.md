@@ -142,7 +142,15 @@ python manage.py cleanup_expired_print_jobs
 
 It safely deletes files for overdue pending, printing, or failed jobs and marks them expired. It is safe to run repeatedly and tolerates files that are already missing.
 
-## Tests
+## Public website content
+
+Superusers manage public content at **Platform Dashboard → Site Settings** (`/platform/site-settings/`). This edits one database-constrained global record; shopkeepers and anonymous visitors cannot access it. Apply the additive `core/0001_initial` migration with `python manage.py migrate`. It creates only the website settings table and does not change printing data or workflows.
+
+The editor supports the tagline, support email/phone, LinkedIn, Instagram, X/Twitter, YouTube, Facebook, optional ZaraIT URL, About title/preview/body, Terms title/introduction, effective date, and governing-law wording. Public branding stays Printeze. Blank social links are hidden, and ZaraIT stays plain text without a configured URL. Public pages share one settings query per request and use application defaults when no record exists.
+
+`/about/` and the homepage preview use escaped plain text. `/terms/` retains its standard legal sections while allowing custom introductory/business content; `/privacy/` remains separate. About is included in the public sitemap. The owner must supply real social/contact/ZaraIT values, choose a Terms effective date, and arrange professional legal review (including governing law and liability wording) before large-scale commercial launch. Existing environment support/governing-law values are copied when the editor first creates the record; afterwards the database values are authoritative.
+
+## Running tests
 
 ```bash
 python manage.py test

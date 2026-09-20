@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}About Printeze | QR-Based Printing Platform{% endblock %}
+{% block meta_description %}Learn how Printeze helps customers upload print documents through shop-specific QR codes without requiring customer accounts.{% endblock %}
+{% block og_title %}About Printeze | QR-Based Printing Platform{% endblock %}
+{% block og_description %}A simple, shop-specific QR workflow for customers and print shops.{% endblock %}
+{% block content %}
+<article class="legal shell"><span class="kicker">ABOUT PRINTEZE</span><h1>{{ site_settings.about_title }}</h1><p class="lead">{{ site_settings.about_short_text }}</p><div class="editable-content">{{ site_settings.about_content|linebreaks }}</div><a class="button" href="{% url 'home' %}#how-it-works">Explore how it works</a></article>
+{% endblock %}
