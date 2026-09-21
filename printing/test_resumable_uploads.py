@@ -1,0 +1,210 @@
+import io
+import json
+from unittest.mock import patch
+
+from django.core.management import call_command
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from .models import PrintJob, ResumableUpload, Shop
+
+
+S3_SETTINGS = {
+    "FILE_STORAGE_BACKEND": "storages.backends.s3.S3Storage",
+    "AWS_ACCESS_KEY_ID": "test-key",
+    "AWS_SECRET_ACCESS_KEY": "test-secret",
+    "AWS_STORAGE_BUCKET_NAME": "test-bucket",
+    "AWS_S3_ENDPOINT_URL": "https://storage.example.test",
+    "AWS_S3_REGION_NAME": "auto",
+    "AWS_S3_ADDRESSING_STYLE": "path",
+}
+
+
+class FakeS3Client:
+    def __init__(self):
+        self.uploads = {}
+        self.objects = {}
+        self.aborted = []
+        self.cors = None
+        self.counter = 0
+
+    def create_multipart_upload(self, *, Bucket, Key, ContentType):
+        self.counter += 1
+        upload_id = f"upload-{self.counter}"
+        self.uploads[upload_id] = {"key": Key, "content_type": ContentType, "parts": {}}
+        return {"UploadId": upload_id}
+
+    def generate_presigned_url(self, operation, *, Params, ExpiresIn, HttpMethod):
+        return f"https://storage.example.test/{Params['UploadId']}/{Params['PartNumber']}"
+
+    def list_parts(self, *, Bucket, Key, UploadId, PartNumberMarker=None):
+        upload = self.uploads[UploadId]
+        parts = [
+            {"PartNumber": number, "ETag": f'"etag-{number}"', "Size": len(content)}
+            for number, content in sorted(upload["parts"].items())
+            if PartNumberMarker is None or number > PartNumberMarker
+        ]
+        return {"Parts": parts, "IsTruncated": False}
+
+    def complete_multipart_upload(self, *, Bucket, Key, UploadId, MultipartUpload):
+        upload = self.uploads.pop(UploadId)
+        self.objects[Key] = b"".join(upload["parts"][part["PartNumber"]] for part in MultipartUpload["Parts"])
+        return {"ETag": '"complete"'}
+
+    def head_object(self, *, Bucket, Key):
+        return {"ContentLength": len(self.objects[Key])}
+
+    def get_object(self, *, Bucket, Key, Range):
+        return {"Body": io.BytesIO(self.objects[Key][:8])}
+
+    def abort_multipart_upload(self, *, Bucket, Key, UploadId):
+        self.uploads.pop(UploadId, None)
+        self.aborted.append(UploadId)
+
+    def delete_object(self, *, Bucket, Key):
+        self.objects.pop(Key, None)
+
+    def put_bucket_cors(self, *, Bucket, CORSConfiguration):
+        self.cors = CORSConfiguration
+
+
+@override_settings(**S3_SETTINGS)
+class ResumableUploadTests(TestCase):
+    def setUp(self):
+        self.shop = Shop.objects.create(name="Reliable Prints", slug="reliable-prints")
+        self.s3 = FakeS3Client()
+        self.client_patch = patch("printing.resumable.get_s3_client", return_value=self.s3)
+        self.client_patch.start()
+        self.addCleanup(self.client_patch.stop)
+        self.client.get(reverse("printing:shop_upload", args=[self.shop.slug]))
+        self.token = self.client.session["upload_tokens"][-1]
+
+    def payload(self, *, name="document.pdf", size=12, content_type="application/pdf"):
+        return {
+            "submission_token": self.token,
+            "customer_name": "Ravi Tiwari",
+            "color_mode": "BW",
+            "copies": "2",
+            "paper_size": "A4",
+            "print_side": "SINGLE",
+            "page_choice": "all",
+            "page_range": "",
+            "orientation": "AUTO",
+            "files": [{"name": name, "size": size, "type": content_type, "last_modified": 1}],
+        }
+
+    def start(self, payload=None, **extra):
+        return self.client.post(
+            reverse("printing:resumable_start", args=[self.shop.slug]),
+            data=json.dumps(payload or self.payload()),
+            content_type="application/json",
+            **extra,
+        )
+
+    def put_parts(self, content):
+        upload_file = ResumableUpload.objects.get().files.get()
+        upload = self.s3.uploads[upload_file.multipart_upload_id]
+        for number, start in enumerate(range(0, len(content), upload_file.part_size), start=1):
+            upload["parts"][number] = content[start:start + upload_file.part_size]
+        return upload_file
+
+    def test_page_enables_resumable_uploads_only_for_s3_storage(self):
+        response = self.client.get(reverse("printing:shop_upload", args=[self.shop.slug]))
+        self.assertContains(response, "data-resumable-init-url")
+        with override_settings(FILE_STORAGE_BACKEND="django.core.files.storage.FileSystemStorage"):
+            response = self.client.get(reverse("printing:shop_upload", args=[self.shop.slug]))
+        self.assertNotContains(response, "data-resumable-init-url")
+
+    def test_start_validates_metadata_and_returns_signed_part_urls(self):
+        size = 5 * 1024 * 1024 + 8
+        response = self.start(self.payload(size=size))
+        self.assertEqual(response.status_code, 201)
+        data = response.json()
+        self.assertEqual(len(data["files"][0]["parts"]), 2)
+        self.assertEqual(data["files"][0]["parts"][0]["start"], 0)
+        self.assertEqual(data["files"][0]["parts"][1]["end"], size)
+        self.assertEqual(ResumableUpload.objects.get().session_key_hash.__len__(), 64)
+
+    def test_retried_start_request_reuses_the_existing_storage_upload(self):
+        first = self.start().json()
+        second_response = self.start()
+        self.assertEqual(second_response.status_code, 201)
+        self.assertEqual(second_response.json()["id"], first["id"])
+        self.assertEqual(ResumableUpload.objects.count(), 1)
+        self.assertEqual(self.s3.counter, 1)
+
+    def test_resume_uses_session_cookie_not_client_ip_and_skips_saved_parts(self):
+        content = b"%PDF-" + (b"x" * (5 * 1024 * 1024))
+        started = self.start(self.payload(size=len(content)), REMOTE_ADDR="192.0.2.1").json()
+        upload_file = ResumableUpload.objects.get().files.get()
+        self.s3.uploads[upload_file.multipart_upload_id]["parts"][1] = content[:upload_file.part_size]
+        response = self.client.post(started["parts_url"], data="{}", content_type="application/json", REMOTE_ADDR="198.51.100.8")
+        self.assertEqual(response.status_code, 200)
+        file_data = response.json()["files"][0]
+        self.assertEqual(file_data["uploaded_parts"], [1])
+        self.assertEqual([part["number"] for part in file_data["parts"]], [2])
+
+    def test_complete_verifies_object_creates_job_and_is_idempotent(self):
+        content = b"%PDF-1.7 test"
+        started = self.start(self.payload(size=len(content))).json()
+        upload_file = self.put_parts(content)
+        response = self.client.post(started["complete_url"], data="{}", content_type="application/json")
+        self.assertEqual(response.status_code, 200)
+        job = PrintJob.objects.get()
+        self.assertEqual(job.uuid, upload_file.job_uuid)
+        self.assertEqual(job.document.name, upload_file.object_key)
+        self.assertEqual(job.customer_name, "Ravi Tiwari")
+        self.assertNotIn(self.token, self.client.session["upload_tokens"])
+        repeated = self.client.post(started["complete_url"], data="{}", content_type="application/json")
+        self.assertEqual(repeated.status_code, 200)
+        self.assertEqual(PrintJob.objects.count(), 1)
+
+    def test_incomplete_upload_can_be_retried_without_creating_a_job(self):
+        size = 5 * 1024 * 1024 + 8
+        started = self.start(self.payload(size=size)).json()
+        response = self.client.post(started["complete_url"], data="{}", content_type="application/json")
+        self.assertEqual(response.status_code, 409)
+        self.assertTrue(response.json()["incomplete"])
+        self.assertFalse(PrintJob.objects.exists())
+        self.assertEqual(ResumableUpload.objects.get().status, ResumableUpload.Status.UPLOADING)
+
+    def test_invalid_final_signature_is_deleted_and_rejected(self):
+        content = b"not-a-real-pdf"
+        started = self.start(self.payload(size=len(content))).json()
+        upload_file = self.put_parts(content)
+        response = self.client.post(started["complete_url"], data="{}", content_type="application/json")
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(PrintJob.objects.exists())
+        self.assertNotIn(upload_file.object_key, self.s3.objects)
+        self.assertEqual(ResumableUpload.objects.get().status, ResumableUpload.Status.FAILED)
+
+    def test_another_browser_session_cannot_resume_upload(self):
+        started = self.start().json()
+        self.client.cookies.clear()
+        response = self.client.post(started["parts_url"], data="{}", content_type="application/json")
+        self.assertEqual(response.status_code, 404)
+
+    def test_start_rejects_too_many_files_and_bad_extension(self):
+        payload = self.payload(name="payload.exe", content_type="application/octet-stream")
+        response = self.start(payload)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Upload a PDF", response.json()["fields"]["files"][0])
+        self.assertFalse(ResumableUpload.objects.exists())
+
+    def test_start_returns_field_errors_for_invalid_print_preferences(self):
+        payload = self.payload()
+        payload["copies"] = "99"
+        response = self.start(payload)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("copies", response.json()["fields"])
+        self.assertFalse(ResumableUpload.objects.exists())
+
+    @override_settings(
+        SITE_URL="https://printeze.in/path",
+        CSRF_TRUSTED_ORIGINS=["https://www.printeze.in", "https://printeze.in"],
+    )
+    def test_cors_command_allows_only_browser_part_uploads_from_site_origins(self):
+        call_command("configure_upload_cors", verbosity=0)
+        rule = self.s3.cors["CORSRules"][0]
+        self.assertEqual(rule["AllowedMethods"], ["PUT"])
+        self.assertEqual(rule["AllowedOrigins"], ["https://printeze.in", "https://www.printeze.in"])

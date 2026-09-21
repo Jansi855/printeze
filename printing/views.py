@@ -1,13 +1,62 @@
+import json
+import logging
 import secrets
 
-from django.http import Http404
+from botocore.exceptions import ClientError
+from django import forms
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from .forms import PrintJobForm
-from .models import PrintJob, Shop
+from .models import PrintJob, ResumableUpload, Shop
+from .resumable import (
+    IncompleteUpload,
+    ResumableUploadError,
+    abort_upload,
+    complete_upload,
+    create_upload,
+    owned_upload,
+    resumable_uploads_enabled,
+    resume_upload,
+)
 from .services import UploadFailed, create_print_jobs
 from core.throttling import request_allowed
+
+logger = logging.getLogger("printing")
+
+
+def _active_shop(shop_slug):
+    shop = get_object_or_404(Shop, slug=shop_slug)
+    if not shop.is_active or shop.status != Shop.Status.ACTIVE or not shop.accepting_jobs:
+        raise Http404("Shop is unavailable")
+    return shop
+
+
+def _json_body(request):
+    try:
+        data = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise forms.ValidationError("Invalid request body.")
+    if not isinstance(data, dict):
+        raise forms.ValidationError("Invalid request body.")
+    return data
+
+
+def _validation_response(exc):
+    if hasattr(exc, "message_dict"):
+        errors = exc.message_dict
+    else:
+        errors = {"__all__": exc.messages}
+    return JsonResponse({"error": "Please correct the upload details.", "fields": errors}, status=400)
+
+
+def _owned_upload_or_404(request, shop, upload_uuid):
+    try:
+        return owned_upload(request=request, shop=shop, upload_uuid=upload_uuid)
+    except ResumableUpload.DoesNotExist as exc:
+        raise Http404("Upload session not found") from exc
 
 
 @require_http_methods(["GET", "POST"])
@@ -35,15 +84,84 @@ def shop_upload(request, shop_slug):
         tokens = request.session.get("upload_tokens", [])
         if token not in tokens:
             form.add_error(None, "This form was already submitted or expired. Refresh the page and try again.")
-            return render(request, "customer/upload.html", {"shop": shop, "form": form})
+            return render(request, "customer/upload.html", {"shop": shop, "form": form, "resumable_uploads": resumable_uploads_enabled()})
         try:
             jobs = create_print_jobs(form=form, shop=shop)
         except UploadFailed:
             form.add_error(None, "We couldn't save your files. Please select them again and retry.")
-            return render(request, "customer/upload.html", {"shop": shop, "form": form}, status=503)
+            return render(request, "customer/upload.html", {"shop": shop, "form": form, "resumable_uploads": resumable_uploads_enabled()}, status=503)
         request.session["upload_tokens"] = [item for item in tokens if item != token]
         return redirect("printing:success", job_uuid=jobs[0].uuid)
-    return render(request, "customer/upload.html", {"shop": shop, "form": form})
+    return render(request, "customer/upload.html", {"shop": shop, "form": form, "resumable_uploads": resumable_uploads_enabled()})
+
+
+@require_http_methods(["POST"])
+def resumable_start(request, shop_slug):
+    if not resumable_uploads_enabled():
+        return JsonResponse({"error": "Resumable uploads are not configured."}, status=404)
+    shop = _active_shop(shop_slug)
+    if not request_allowed(request, f"resumable-upload:{shop.pk}", limit=30, window_seconds=600):
+        return JsonResponse({"error": "Too many upload attempts. Please wait a few minutes and try again."}, status=429)
+    try:
+        payload = create_upload(shop=shop, request=request, data=_json_body(request))
+    except forms.ValidationError as exc:
+        return _validation_response(exc)
+    except IncompleteUpload as exc:
+        return JsonResponse({"error": str(exc)}, status=409)
+    except (ClientError, ResumableUploadError):
+        logger.exception("Could not start resumable upload", extra={"shop_id": shop.pk})
+        return JsonResponse({"error": "Object storage is temporarily unavailable. Please retry."}, status=503)
+    return JsonResponse(payload, status=201)
+
+
+@require_http_methods(["POST"])
+def resumable_parts(request, shop_slug, upload_uuid):
+    if not resumable_uploads_enabled():
+        raise Http404("Resumable uploads are not configured")
+    shop = _active_shop(shop_slug)
+    upload = _owned_upload_or_404(request, shop, upload_uuid)
+    try:
+        payload = resume_upload(upload)
+    except IncompleteUpload as exc:
+        return JsonResponse({"error": str(exc)}, status=409)
+    except (ClientError, ResumableUploadError):
+        logger.exception("Could not resume multipart upload", extra={"upload_uuid": str(upload.uuid)})
+        return JsonResponse({"error": "The upload could not be resumed. Start a new upload."}, status=410)
+    return JsonResponse(payload)
+
+
+@require_http_methods(["POST"])
+def resumable_complete(request, shop_slug, upload_uuid):
+    if not resumable_uploads_enabled():
+        raise Http404("Resumable uploads are not configured")
+    shop = _active_shop(shop_slug)
+    upload = _owned_upload_or_404(request, shop, upload_uuid)
+    try:
+        job = complete_upload(upload)
+    except IncompleteUpload as exc:
+        return JsonResponse({"error": str(exc), "incomplete": True}, status=409)
+    except (ClientError, ResumableUploadError, forms.ValidationError):
+        logger.exception("Could not complete multipart upload", extra={"upload_uuid": str(upload.uuid)})
+        return JsonResponse({"error": "The upload could not be verified. Please retry."}, status=503)
+    tokens = request.session.get("upload_tokens", [])
+    request.session["upload_tokens"] = [item for item in tokens if item != upload.submission_token]
+    return JsonResponse({"redirect_url": reverse("printing:success", args=[job.uuid])})
+
+
+@require_http_methods(["POST"])
+def resumable_abort(request, shop_slug, upload_uuid):
+    if not resumable_uploads_enabled():
+        raise Http404("Resumable uploads are not configured")
+    shop = _active_shop(shop_slug)
+    upload = _owned_upload_or_404(request, shop, upload_uuid)
+    try:
+        abort_upload(upload)
+    except IncompleteUpload as exc:
+        return JsonResponse({"error": str(exc)}, status=409)
+    except ClientError:
+        logger.exception("Could not abort multipart upload", extra={"upload_uuid": str(upload.uuid)})
+        return JsonResponse({"error": "The upload could not be cancelled."}, status=503)
+    return HttpResponse(status=204)
 
 
 def request_success(request, job_uuid):

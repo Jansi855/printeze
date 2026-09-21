@@ -1,12 +1,12 @@
-{% extends "base.html" %}{% block title %}Print at {{ shop.name }} · Printeze{% endblock %}{% block body_class %}upload-body{% endblock %}
+{% extends "base.html" %}{% load static %}{% block title %}Print at {{ shop.name }} · Printeze{% endblock %}{% block body_class %}upload-body{% endblock %}
 {% block header %}<header class="compact-header"><a class="brand" href="{% url 'home' %}"><span class="brand-mark" aria-hidden="true">P</span><span>Printeze</span></a><span class="shop-pill">{{ shop.name }}</span></header>{% endblock %}
 {% block content %}
 <div class="upload-shell">
   <div class="upload-intro"><span class="eyebrow"><span class="pulse-dot"></span> Printing at {{ shop.name }}</span><h1>Print your documents</h1><p>{% if shop.city %}{{ shop.city }} · {% endif %}Choose your files and print settings. The same settings apply to every file. We’ll give you a code for each file to tell the counter.</p></div>
-  <form method="post" enctype="multipart/form-data" class="upload-card" id="upload-form" novalidate>{% csrf_token %}{{ form.submission_token }}
+  <form method="post" enctype="multipart/form-data" class="upload-card" id="upload-form" novalidate{% if resumable_uploads %} data-resumable-init-url="{% url 'printing:resumable_start' shop.slug %}" data-upload-storage-key="printeze-upload-{{ shop.uuid }}"{% endif %}>{% csrf_token %}{{ form.submission_token }}
     {% if form.non_field_errors %}<div class="alert alert-error">{{ form.non_field_errors }}</div>{% endif %}
     <div class="form-group"><label for="{{ form.customer_name.id_for_label }}">Your name <span>*</span></label>{{ form.customer_name }}{% for error in form.customer_name.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
-    <div class="form-group"><label for="{{ form.document.id_for_label }}">Documents <span>*</span></label><label class="file-drop" for="{{ form.document.id_for_label }}"><span class="upload-symbol">↑</span><strong>Upload Files</strong><small>PDF, JPG, PNG, DOC or DOCX · max {{ form.max_upload_size_mb }} MB per file</small><span id="file-name" class="file-selected" aria-live="polite">No files selected</span></label>{{ form.document }}<ul id="selected-files" class="selected-files" aria-label="Selected files"></ul>{% if form.is_bound %}<small class="field-error">Please select your files again before retrying.</small>{% endif %}{% for error in form.document.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
+    <div class="form-group"><label for="{{ form.document.id_for_label }}">Documents <span>*</span></label><label class="file-drop" for="{{ form.document.id_for_label }}"><span class="upload-symbol">↑</span><strong>Upload Files</strong><small>PDF, JPG, PNG, DOC or DOCX · max {{ form.max_upload_size_mb }} MB each · up to {{ form.max_upload_files }} files</small><span id="file-name" class="file-selected" aria-live="polite">No files selected</span></label>{{ form.document }}<ul id="selected-files" class="selected-files" aria-label="Selected files"></ul>{% if form.is_bound %}<small class="field-error">Please select your files again before retrying.</small>{% endif %}{% for error in form.document.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
     <fieldset class="form-group"><legend>Print type</legend><div class="choice-cards">{% for radio in form.color_mode %}<label class="choice-card">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>{% endfor %}</div></fieldset>
     <div class="form-grid">
       <div class="form-group"><label for="{{ form.copies.id_for_label }}">Copies</label><div class="stepper"><button type="button" data-step="-1" aria-label="Decrease copies">−</button>{{ form.copies }}<button type="button" data-step="1" aria-label="Increase copies">+</button></div>{% for error in form.copies.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
@@ -33,7 +33,9 @@
       <div><dt>Orientation</dt><dd id="review-orientation"></dd></div>
     </dl>
     <div class="review-actions"><button class="button button-secondary" id="edit-request" type="button">Edit</button><button class="button" id="submit-button" type="submit" form="upload-form"><span class="button-label">Submit print request</span><span aria-hidden="true">→</span></button></div>
+    <div class="upload-progress" id="upload-progress" hidden aria-live="polite"><progress id="upload-progress-bar" max="100" value="0"></progress><p id="upload-progress-status">Preparing upload…</p><p class="field-error" id="upload-progress-error" hidden></p></div>
     <p class="privacy-note">⌁ Your files are temporarily stored for printing and removed after completion or expiry.</p>
   </section>
 </div>
 {% endblock %}{% block footer %}<footer class="mini-footer">Powered by <strong>Printeze</strong> · <a href="{% url 'privacy' %}">Privacy</a></footer>{% endblock %}
+{% block scripts %}{% if resumable_uploads %}<script src="{% static 'js/resumable-upload.js' %}" defer></script>{% endif %}{% endblock %}

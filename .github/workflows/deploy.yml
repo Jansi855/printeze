@@ -39,7 +39,7 @@ jobs:
         run: python manage.py test
 
       - name: Run browser JavaScript tests
-        run: node --test business/location_frontend.test.cjs printing/upload_frontend.test.cjs
+        run: node --test business/location_frontend.test.cjs printing/upload_frontend.test.cjs printing/resumable_upload_frontend.test.cjs
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/prod'

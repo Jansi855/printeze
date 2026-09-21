@@ -1,4 +1,4 @@
-import uuid
+import uuid as uuidlib
 from pathlib import Path
 
 from django.conf import settings
@@ -26,7 +26,7 @@ class Shop(models.Model):
         COLLEGE_PRINT_CENTER = "COLLEGE_PRINT_CENTER", "College print center"
         OTHER = "OTHER", "Other"
 
-    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    uuid = models.UUIDField(default=uuidlib.uuid4, unique=True, editable=False)
     name = models.CharField(max_length=120)
     owner = models.OneToOneField(User, on_delete=models.PROTECT, null=True, blank=True, related_name="owned_shop")
     slug = models.SlugField(max_length=120, unique=True)
@@ -72,7 +72,7 @@ class StaffProfile(models.Model):
         SHOP_ADMIN = "SHOP_ADMIN", "Shop admin"
         STAFF = "STAFF", "Staff"
 
-    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    uuid = models.UUIDField(default=uuidlib.uuid4, unique=True, editable=False)
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="staff_profile")
     shop = models.ForeignKey(Shop, on_delete=models.PROTECT, null=True, blank=True, related_name="staff_profiles")
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.STAFF)
@@ -113,7 +113,7 @@ class PrintJob(models.Model):
         PORTRAIT = "PORTRAIT", "Portrait"
         LANDSCAPE = "LANDSCAPE", "Landscape"
 
-    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    uuid = models.UUIDField(default=uuidlib.uuid4, unique=True, editable=False)
     request_code = models.CharField(max_length=4, db_index=True)
     upload_batch = models.UUIDField(null=True, blank=True, editable=False, db_index=True)
     customer_name = models.CharField(max_length=100)
@@ -160,3 +160,51 @@ class PrintJob(models.Model):
     @property
     def is_expired(self):
         return self.expires_at <= timezone.now()
+
+
+class ResumableUpload(models.Model):
+    class Status(models.TextChoices):
+        UPLOADING = "UPLOADING", "Uploading"
+        COMPLETING = "COMPLETING", "Completing"
+        COMPLETED = "COMPLETED", "Completed"
+        ABORTED = "ABORTED", "Aborted"
+        FAILED = "FAILED", "Failed"
+
+    uuid = models.UUIDField(default=uuidlib.uuid4, unique=True, editable=False)
+    shop = models.ForeignKey(Shop, on_delete=models.CASCADE, related_name="resumable_uploads")
+    session_key_hash = models.CharField(max_length=64, db_index=True)
+    submission_token = models.CharField(max_length=64)
+    upload_batch = models.UUIDField(default=uuidlib.uuid4, editable=False, db_index=True)
+    preferences = models.JSONField()
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.UPLOADING, db_index=True)
+    first_job = models.ForeignKey(PrintJob, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    error_message = models.CharField(max_length=255, blank=True)
+    expires_at = models.DateTimeField(db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["shop", "session_key_hash", "status"])]
+
+
+class ResumableUploadFile(models.Model):
+    class Status(models.TextChoices):
+        UPLOADING = "UPLOADING", "Uploading"
+        COMPLETED = "COMPLETED", "Completed"
+        ABORTED = "ABORTED", "Aborted"
+
+    uuid = models.UUIDField(default=uuidlib.uuid4, unique=True, editable=False)
+    upload = models.ForeignKey(ResumableUpload, on_delete=models.CASCADE, related_name="files")
+    job_uuid = models.UUIDField(default=uuidlib.uuid4, unique=True, editable=False)
+    original_filename = models.CharField(max_length=255)
+    content_type = models.CharField(max_length=150)
+    file_size = models.PositiveBigIntegerField()
+    object_key = models.CharField(max_length=500, unique=True)
+    multipart_upload_id = models.TextField()
+    part_size = models.PositiveIntegerField()
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.UPLOADING, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]

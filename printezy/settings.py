@@ -69,6 +69,7 @@ def default_storage_config(backend):
         "bucket_name": required["AWS_STORAGE_BUCKET_NAME"],
         "endpoint_url": required["AWS_S3_ENDPOINT_URL"],
         "region_name": os.getenv("AWS_S3_REGION_NAME", "auto").strip() or "auto",
+        "addressing_style": os.getenv("AWS_S3_ADDRESSING_STYLE", "path").strip() or "path",
         "default_acl": None,
         "querystring_auth": True,
         "file_overwrite": False,
@@ -144,6 +145,12 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 FILE_STORAGE_BACKEND = os.getenv(
     "FILE_STORAGE_BACKEND", "django.core.files.storage.FileSystemStorage"
 ).strip()
+AWS_ACCESS_KEY_ID = os.getenv("AWS_ACCESS_KEY_ID", "").strip()
+AWS_SECRET_ACCESS_KEY = os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
+AWS_STORAGE_BUCKET_NAME = os.getenv("AWS_STORAGE_BUCKET_NAME", "").strip()
+AWS_S3_ENDPOINT_URL = os.getenv("AWS_S3_ENDPOINT_URL", "").strip()
+AWS_S3_REGION_NAME = os.getenv("AWS_S3_REGION_NAME", "auto").strip() or "auto"
+AWS_S3_ADDRESSING_STYLE = os.getenv("AWS_S3_ADDRESSING_STYLE", "path").strip() or "path"
 STORAGES = {
     "default": default_storage_config(FILE_STORAGE_BACKEND),
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
@@ -156,6 +163,7 @@ LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "staff_dashboard:dashboard"
 LOGOUT_REDIRECT_URL = "home"
 MAX_UPLOAD_SIZE_MB = env_int("MAX_UPLOAD_SIZE_MB", 20, minimum=1)
+MAX_UPLOAD_FILES = env_int("MAX_UPLOAD_FILES", 10, minimum=1)
 PRINT_JOB_EXPIRY_MINUTES = env_int("PRINT_JOB_EXPIRY_MINUTES", 60, minimum=1)
 SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", False)
 SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE", False)

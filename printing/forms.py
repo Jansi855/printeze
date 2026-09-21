@@ -16,6 +16,43 @@ ALLOWED_MIME_TYPES = {
 }
 
 
+def validate_upload_metadata(*, filename, size, content_type, shop=None):
+    if not filename:
+        raise forms.ValidationError("Choose a document to print.")
+    if not isinstance(size, int) or size <= 0:
+        raise forms.ValidationError("The selected file is empty.")
+    max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    if size > max_bytes:
+        raise forms.ValidationError(f"File must be {settings.MAX_UPLOAD_SIZE_MB} MB or smaller.")
+    extension = Path(filename).suffix.lower()
+    if extension not in ALLOWED_EXTENSIONS:
+        raise forms.ValidationError("Upload a PDF, JPG, PNG, DOC, or DOCX file.")
+    if shop and extension in {".pdf", ".doc", ".docx"} and not shop.supports_pdf:
+        raise forms.ValidationError("This shop is not accepting document files.")
+    if shop and extension in {".jpg", ".jpeg", ".png"} and not shop.supports_images:
+        raise forms.ValidationError("This shop is not accepting image files.")
+    normalized_type = (content_type or "").lower()
+    guessed_type = mimetypes.guess_type(filename)[0]
+    if normalized_type not in ALLOWED_MIME_TYPES or guessed_type not in ALLOWED_MIME_TYPES:
+        raise forms.ValidationError("The file type does not match a supported document format.")
+    return extension
+
+
+def validate_document_signature(filename, header):
+    extension = Path(filename).suffix.lower()
+    signatures = {
+        ".pdf": (b"%PDF-", "This does not appear to be a valid PDF."),
+        ".jpg": (b"\xff\xd8\xff", "This does not appear to be a valid JPEG image."),
+        ".jpeg": (b"\xff\xd8\xff", "This does not appear to be a valid JPEG image."),
+        ".png": (b"\x89PNG\r\n\x1a\n", "This does not appear to be a valid PNG image."),
+        ".docx": (b"PK\x03\x04", "This does not appear to be a valid DOCX document."),
+        ".doc": (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "This does not appear to be a valid DOC document."),
+    }
+    signature, message = signatures[extension]
+    if not header.startswith(signature):
+        raise forms.ValidationError(message)
+
+
 class MultipleFileInput(forms.FileInput):
     allow_multiple_selected = True
 
@@ -56,11 +93,14 @@ class PrintJobForm(forms.ModelForm):
             "orientation": forms.Select,
         }
 
-    def __init__(self, *args, shop=None, **kwargs):
+    def __init__(self, *args, shop=None, files_required=True, **kwargs):
         super().__init__(*args, **kwargs)
         self.shop = shop
+        self.files_required = files_required
         self.documents = []
         self.max_upload_size_mb = settings.MAX_UPLOAD_SIZE_MB
+        self.max_upload_files = settings.MAX_UPLOAD_FILES
+        self.fields["document"].required = files_required
         if not shop:
             return
         self.fields["color_mode"].choices = [choice for choice in PrintJob.ColorMode.choices if (choice[0] == PrintJob.ColorMode.BW and shop.supports_bw) or (choice[0] == PrintJob.ColorMode.COLOR and shop.supports_color)]
@@ -77,7 +117,13 @@ class PrintJobForm(forms.ModelForm):
         return " ".join(self.cleaned_data["customer_name"].split())
 
     def clean_document(self):
-        documents = self.cleaned_data["document"]
+        documents = [document for document in (self.cleaned_data.get("document") or []) if document]
+        if not documents:
+            if self.files_required:
+                raise forms.ValidationError("Choose a document to print.")
+            return None
+        if len(documents) > settings.MAX_UPLOAD_FILES:
+            raise forms.ValidationError(f"Choose no more than {settings.MAX_UPLOAD_FILES} files at once.")
         errors = []
         for uploaded in documents:
             try:
@@ -94,47 +140,15 @@ class PrintJobForm(forms.ModelForm):
     def validate_document(self, uploaded):
         if not uploaded:
             raise forms.ValidationError("Choose a document to print.")
-        if uploaded.size == 0:
-            raise forms.ValidationError("The selected file is empty.")
-        max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
-        if uploaded.size > max_bytes:
-            raise forms.ValidationError(f"File must be {settings.MAX_UPLOAD_SIZE_MB} MB or smaller.")
-        extension = Path(uploaded.name).suffix.lower()
-        if extension not in ALLOWED_EXTENSIONS:
-            raise forms.ValidationError("Upload a PDF, JPG, PNG, DOC, or DOCX file.")
-        if self.shop and extension in {".pdf", ".doc", ".docx"} and not self.shop.supports_pdf:
-            raise forms.ValidationError("This shop is not accepting document files.")
-        if self.shop and extension in {".jpg", ".jpeg", ".png"} and not self.shop.supports_images:
-            raise forms.ValidationError("This shop is not accepting image files.")
-        content_type = (getattr(uploaded, "content_type", "") or "").lower()
-        guessed_type = mimetypes.guess_type(uploaded.name)[0]
-        if content_type not in ALLOWED_MIME_TYPES or guessed_type not in ALLOWED_MIME_TYPES:
-            raise forms.ValidationError("The file type does not match a supported document format.")
-        if extension == ".pdf":
-            header = uploaded.read(5)
-            uploaded.seek(0)
-            if header != b"%PDF-":
-                raise forms.ValidationError("This does not appear to be a valid PDF.")
-        elif extension in {".jpg", ".jpeg"}:
-            header = uploaded.read(3)
-            uploaded.seek(0)
-            if header != b"\xff\xd8\xff":
-                raise forms.ValidationError("This does not appear to be a valid JPEG image.")
-        elif extension == ".png":
-            header = uploaded.read(8)
-            uploaded.seek(0)
-            if header != b"\x89PNG\r\n\x1a\n":
-                raise forms.ValidationError("This does not appear to be a valid PNG image.")
-        elif extension == ".docx":
-            header = uploaded.read(4)
-            uploaded.seek(0)
-            if header != b"PK\x03\x04":
-                raise forms.ValidationError("This does not appear to be a valid DOCX document.")
-        elif extension == ".doc":
-            header = uploaded.read(8)
-            uploaded.seek(0)
-            if header != b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
-                raise forms.ValidationError("This does not appear to be a valid DOC document.")
+        validate_upload_metadata(
+            filename=uploaded.name,
+            size=uploaded.size,
+            content_type=getattr(uploaded, "content_type", ""),
+            shop=self.shop,
+        )
+        header = uploaded.read(8)
+        uploaded.seek(0)
+        validate_document_signature(uploaded.name, header)
         return uploaded
 
     def clean_copies(self):

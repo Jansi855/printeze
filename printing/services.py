@@ -62,6 +62,33 @@ def create_print_jobs(*, form, shop):
     return jobs
 
 
+def create_print_jobs_from_storage(*, upload):
+    """Create jobs for a verified resumable upload without copying its objects."""
+    jobs = []
+    expires_at = timezone.now() + timedelta(minutes=settings.PRINT_JOB_EXPIRY_MINUTES)
+    for uploaded_file in upload.files.all():
+        job = PrintJob(
+            uuid=uploaded_file.job_uuid,
+            **upload.preferences,
+            shop=upload.shop,
+            upload_batch=upload.upload_batch,
+            request_code=generate_request_code(),
+            document=uploaded_file.object_key,
+            original_filename=uploaded_file.original_filename,
+            file_type=Path(uploaded_file.original_filename).suffix.lower().lstrip("."),
+            file_size=uploaded_file.file_size,
+            expires_at=expires_at,
+        )
+        job.save()
+        jobs.append(job)
+    for job in jobs:
+        logger.info(
+            "Resumable print file verified and job created",
+            extra={"job_uuid": str(job.uuid), "shop_id": upload.shop_id},
+        )
+    return jobs
+
+
 def delete_print_file(job):
     if not job.document:
         logger.info("Print file already absent", extra={"job_uuid": str(job.uuid)})
