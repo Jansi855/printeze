@@ -37,3 +37,33 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 });
+
+document.addEventListener("DOMContentLoaded", () => {
+  const form = document.getElementById("signup-form");
+  if (!form) return;
+  const consent = document.getElementById("signup-consent");
+  const checkbox = form.elements.accept_terms;
+  const errors = document.getElementById("consent-errors");
+  const showError = () => {
+    consent.classList.add("consent-invalid");
+    checkbox.setAttribute("aria-invalid", "true");
+    errors.textContent = "You must accept the Terms and Privacy Policy to continue.";
+    checkbox.focus({ preventScroll: true });
+    consent.scrollIntoView({ block: "center", behavior: "auto" });
+  };
+  form.addEventListener("submit", event => {
+    if (!checkbox.checked) { event.preventDefault(); showError(); }
+  });
+  checkbox.addEventListener("invalid", event => {
+    event.preventDefault();
+    showError();
+  });
+  checkbox.addEventListener("change", () => {
+    if (checkbox.checked) {
+      consent.classList.remove("consent-invalid");
+      checkbox.removeAttribute("aria-invalid");
+      errors.textContent = "";
+    }
+  });
+  if (consent.classList.contains("consent-invalid")) showError();
+});

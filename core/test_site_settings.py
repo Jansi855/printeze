@@ -55,7 +55,7 @@ class SiteSettingsTests(TestCase):
             SiteSettings.objects.create(id=2)
 
     def test_urls_require_valid_full_http_or_https_and_allow_blank(self):
-        for field in ("linkedin_url", "instagram_url", "x_url", "youtube_url", "facebook_url", "zarait_url"):
+        for field in ("linkedin_url", "instagram_url", "x_url", "youtube_url", "facebook_url"):
             for value in ("linkedin", "myinstagram", "#", "javascript:alert(1)", "ftp://example.com", "www.example.com"):
                 with self.subTest(field=field, value=value):
                     form = SiteSettingsForm(self.payload(**{field: value}))
@@ -75,25 +75,27 @@ class SiteSettingsTests(TestCase):
     def test_public_defaults_without_record_and_single_query(self):
         response = self.client.get(reverse("home"))
         self.assertContains(response, "Scan. Upload. Print. Deleted.")
-        self.assertContains(response, "ZaraIT")
         self.assertNotContains(response, 'aria-label="Social media"')
-        self.assertNotContains(response, ">Follow Us<")
+        self.assertContains(response, ">Follow Us<")
+        self.assertNotContains(response, "ZaraIT")
         self.assertEqual(SiteSettings.objects.count(), 0)
         request = RequestFactory().get("/")
         with self.assertNumQueries(1):
             public_site(request)
             public_site(request)
 
-    def test_footer_links_brand_credit_and_dynamic_year(self):
+    def test_footer_links_brand_credit_features_and_dynamic_year(self):
         from django.utils import timezone
-        SiteSettings.objects.create(instagram_url="https://www.instagram.com/example/", zarait_url="https://example.com/zarait")
+        SiteSettings.objects.create(instagram_url="https://www.instagram.com/example/")
         response = self.client.get(reverse("home"))
-        for expected in ('href="/about/"', 'href="/terms/"', 'href="https://www.instagram.com/example/"',
-                         'href="https://example.com/zarait"', 'rel="noopener noreferrer"',
-                         'aria-hidden="true">P</span>', "Made with", "♥", "ZaraIT",
+        for expected in ('href="/about/"', 'href="/privacy/"', 'href="/terms/"', 'href="/contact/"',
+                         'href="https://www.instagram.com/example/"', 'rel="noopener noreferrer"',
+                         'aria-hidden="true">P</span>', "Secure", "Private", "Fast", "Auto-delete",
+                         "Navigation", "For Print Shops", "Stay in the Loop", "Made with ❤️ by Printeze",
                          f"© {timezone.now().year} Printeze. All rights reserved."):
             self.assertContains(response, expected)
         self.assertNotContains(response, ">LinkedIn")
+        self.assertNotContains(response, "ZaraIT")
 
     def test_all_networks_render_and_unsafe_database_urls_are_hidden(self):
         current = SiteSettings.objects.create(**{name: "https://example.com/" + name for name in
@@ -101,9 +103,18 @@ class SiteSettingsTests(TestCase):
         response = self.client.get(reverse("home"))
         for label in ("LinkedIn", "Instagram", "X / Twitter", "YouTube", "Facebook"):
             self.assertContains(response, label)
-        current.linkedin_url = current.zarait_url = "javascript:alert(1)"
+        current.linkedin_url = "javascript:alert(1)"
         current.save()
         self.assertNotContains(self.client.get(reverse("home")), 'href="javascript:')
+
+    def test_shared_footer_renders_on_key_public_pages(self):
+        for route in ("home", "about", "privacy", "terms", "contact", "login", "register", "for_print_shops"):
+            with self.subTest(route=route):
+                response = self.client.get(reverse(route))
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, 'class="site-footer premium-footer"')
+                self.assertContains(response, "Made with ❤️ by Printeze")
+                self.assertNotContains(response, "ZaraIT")
 
     def test_about_terms_and_home_escape_editable_content(self):
         attack = '<script>alert("stored")</script>'

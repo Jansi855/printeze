@@ -2,4 +2,27 @@
 {% block title %}Register Your Shop · Printeze{% endblock %}
 {% block meta_description %}Create a Printeze shop account and submit your print shop for administrator approval.{% endblock %}
 {% block robots %}noindex,follow{% endblock %}
-{% block content %}<section class="auth-page shell"><div><span class="kicker">BECOME A PRINTEZE PARTNER</span><h1>Create your owner account.</h1><p>Create your account, add your store details, and submit the store for approval. Registration does not activate a shop automatically.</p><ol class="onboarding-steps"><li class="active">Account</li><li>Shop details</li><li>Approval</li><li>Start printing</li></ol></div>{% if already_signed_in %}<section class="form-card"><h2>Shopkeeper registration</h2><p>You are signed in as {{ user.email|default:user.username }}. Log out to create a new shopkeeper account.</p><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="button" type="submit">Logout</button></form></section>{% else %}<form method="post" class="form-card" novalidate>{% csrf_token %}<h2>Owner registration</h2>{% if form.non_field_errors %}<div class="alert alert-error">{{ form.non_field_errors }}</div>{% endif %}{% for field in form %}<div class="form-group{% if field.name == 'accept_terms' %} checkbox-group{% endif %}">{% if field.name == 'accept_terms' %}{{ field }}<label for="{{ field.id_for_label }}">I agree to the Printeze <a class="text-link" href="{% url 'terms' %}">Terms</a> and <a class="text-link" href="{% url 'privacy' %}">Privacy Policy</a>.</label>{% else %}{{ field.label_tag }}{{ field }}{% endif %}{% if field.help_text %}<small>{{ field.help_text|safe }}</small>{% endif %}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>{% endfor %}<button class="button button-wide" type="submit">Create account →</button><p class="form-foot">Already registered? <a href="{% url 'login' %}">Sign in</a></p></form>{% endif %}</section>{% endblock %}
+{% block content %}
+<section class="auth-page shell signup-page">
+  <div><span class="kicker">BECOME A PRINTEZE PARTNER</span><h1>Create your owner account.</h1>
+    <p>Create your account, add your store details, and submit the store for approval. Registration does not activate a shop automatically.</p>
+    <ol class="onboarding-steps"><li class="active">Account</li><li>Shop details</li><li>Approval</li><li>Start printing</li></ol>
+  </div>
+  {% if already_signed_in %}
+  <section class="form-card"><h2>Shopkeeper registration</h2><p>You are signed in as {{ user.email|default:user.username }}. Log out to create a new shopkeeper account.</p><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="button" type="submit">Logout</button></form></section>
+  {% else %}
+  <form method="post" class="form-card" id="signup-form" novalidate>
+    {% csrf_token %}<h2>Owner registration</h2>
+    {% if form.non_field_errors %}<div class="alert alert-error">{{ form.non_field_errors }}</div>{% endif %}
+    {% for field in form %}{% if field.name != 'accept_terms' %}
+    <div class="form-group">{{ field.label_tag }}{{ field }}{% if field.help_text %}<small>{{ field.help_text|safe }}</small>{% endif %}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
+    {% endif %}{% endfor %}
+    <div class="consent-field{% if form.accept_terms.errors %} consent-invalid{% endif %}" id="signup-consent">
+      <div class="consent-row">{{ form.accept_terms }}<label for="{{ form.accept_terms.id_for_label }}">I agree to the Printeze <a class="text-link" href="{% url 'terms' %}" target="_blank" rel="noopener noreferrer">Terms</a> and <a class="text-link" href="{% url 'privacy' %}" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</label></div>
+      <div id="consent-errors" class="field-error" aria-live="polite">{% for error in form.accept_terms.errors %}<span>{{ error }}</span>{% endfor %}</div>
+      <small id="consent-hint" class="consent-hint">Terms and Privacy Policy open in new tabs. Your signup stays here.</small>
+    </div>
+    <button class="button button-wide" type="submit">Create account →</button>
+    <p class="form-foot">Already registered? <a href="{% url 'login' %}">Sign in</a></p>
+  </form>{% endif %}
+</section>{% endblock %}

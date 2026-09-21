@@ -38,14 +38,7 @@
   {% endblock %}
   <main id="main">{% block content %}{% endblock %}</main>
   {% block footer %}
-  <footer class="site-footer content-footer">
-    <div class="footer-main">
-      <div class="footer-brand"><a class="brand" href="{% url 'home' %}" aria-label="Printeze home"><span class="brand-mark" aria-hidden="true">P</span><span>Printeze</span></a><p>{{ site_settings.tagline }}</p>{% if support_email %}<a href="mailto:{{ support_email }}">{{ support_email }}</a>{% endif %}{% if support_phone %}<p>{{ support_phone }}</p>{% endif %}</div>
-      <div><h2>Navigation</h2><nav aria-label="Footer navigation"><a href="{% url 'home' %}#how-it-works">How It Works</a><a href="{% url 'for_print_shops' %}">For Print Shops</a><a href="{% url 'about' %}">About</a><a href="{% url 'privacy' %}">Privacy</a><a href="{% url 'terms' %}">Terms</a><a href="{% url 'contact' %}">Contact / Support</a></nav></div>
-      {% with links=site_settings.social_links %}{% if links %}<div><h2>Follow Us</h2><nav aria-label="Social media">{% for label, url in links %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ label }} <span aria-hidden="true">↗</span></a>{% endfor %}</nav></div>{% endif %}{% endwith %}
-    </div>
-    <div class="footer-bottom"><p>© {% now "Y" %} Printeze. All rights reserved.</p><p>Made with <span class="footer-heart" aria-label="love">♥</span> by {% if site_settings.valid_zarait_url %}<a href="{{ site_settings.valid_zarait_url }}" target="_blank" rel="noopener noreferrer">ZaraIT</a>{% else %}ZaraIT{% endif %}</p></div>
-  </footer>
+  {% include "includes/footer.html" %}
   {% endblock %}
   <script src="{% static 'js/app.js' %}" defer></script><script src="{% static 'js/business.js' %}" defer></script>{% block scripts %}{% endblock %}
 </body>

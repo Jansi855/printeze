@@ -1,12 +1,15 @@
 <section class="shop-location" aria-labelledby="location-heading" data-location-endpoint="{% url 'reverse_location' %}">
   <h2 id="location-heading">Shop Location</h2>
-  <p>Location is used to register your print shop and support future location-based Printeze features. Only use detection while at your shop. Your coordinates will be sent to OpenStreetMap/Nominatim to find the address. You can review and edit it before submitting.</p>
-  <button class="button" type="button" id="detect-location" hidden>📍 Use My Current Location</button>
-  <p id="location-status" role="status" aria-live="polite">Enter your address manually below.</p>
-  <p>Address lookup: © <a class="text-link" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>.</p>
+  <p>Use your current location or enter your shop address manually. <a class="text-link" href="{% url 'privacy' %}#shop-location" target="_blank" rel="noopener noreferrer">Location privacy</a></p>
+  <div class="location-address-box">
+    {{ form.address.label_tag }}{{ form.address }}
+    {% for error in form.address.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
+    <button class="button button-secondary" type="button" id="detect-location" aria-label="Use my current location to fill shop address" aria-describedby="location-status" hidden>📍 Use current location</button>
+  </div>
+  <p id="location-status" class="location-status" role="status" aria-live="polite"></p>
   <div class="settings-grid">{% for field in form.location_fields %}
-    {% if field.is_hidden %}{{ field }}{% for error in field.errors %}<p class="field-error">{{ field.label }}: {{ error }}</p>{% endfor %}
+    {% if field.name == 'address' %}
+    {% elif field.is_hidden %}{{ field }}{% if field.errors %}<p class="field-error">Please try detecting your location again or enter the address manually.</p>{% endif %}
     {% else %}<div class="form-group">{{ field.label_tag }}{{ field }}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>{% endif %}
   {% endfor %}</div>
-  <p>Detected coordinates: <span id="location-coordinates">{% if form.latitude.value != None and form.longitude.value != None %}{{ form.latitude.value }}, {{ form.longitude.value }}{% else %}Not provided{% endif %}</span></p>
 </section>

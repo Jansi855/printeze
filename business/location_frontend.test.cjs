@@ -25,17 +25,17 @@ test('location requested only on click, normalized fields editable, coordinates 
   const ui=setup(); assert.equal(ui.requests(),0); ui.click();assert.equal(ui.button.disabled,true);
   await ui.success(); assert.equal(ui.elements.city.value,'Detected city');assert.equal(ui.elements.latitude.value,'28.000000');
   ui.elements.city.value='Corrected city';assert.equal(ui.elements.latitude.value,'28.000000');assert.equal(ui.button.disabled,false);
-  assert.match(ui.status.textContent,/20 m accuracy/);
+  assert.match(ui.status.textContent,/Location found/);
 });
 test('denied, unavailable and timed out locations leave manual entry usable',()=>{
-  for(const [code,message] of [[1,/denied/],[2,/couldn't detect/],[3,/too long/]]) {
+  for(const [code,message] of [[1,/Enter the address manually/],[2,/Enter the address manually/],[3,/Enter the address manually/]]) {
     const ui=setup();ui.elements.city.value='Manual city';ui.click();ui.failure(code);
     assert.match(ui.status.textContent,message);assert.equal(ui.elements.city.value,'Manual city');assert.equal(ui.button.disabled,false);
   }
 });
 test('provider error keeps detected coordinates and manually entered address', async()=>{
   const ui=setup({success:false,error:'Try manually'});ui.elements.address.value='Manual road';ui.click();await ui.success();
-  assert.equal(ui.elements.address.value,'Manual road');assert.equal(ui.elements.longitude.value,'77.000000');assert.equal(ui.status.textContent,'Try manually');
+  assert.equal(ui.elements.address.value,'Manual road');assert.equal(ui.elements.longitude.value,'77.000000');assert.match(ui.status.textContent,/Enter the address manually/);
 });
 test('autofill does not overwrite edits made while lookup is pending',async()=>{
   const ui=setup();ui.click();ui.elements.city.value='Typed while waiting';await ui.success();assert.equal(ui.elements.city.value,'Typed while waiting');

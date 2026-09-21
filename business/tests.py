@@ -60,6 +60,38 @@ class BusinessPlatformTests(TestCase):
         self.assertEqual(shop.opening_hours.count(), 7)
         self.assertEqual(shop.owner, user)
 
+    def test_signup_consent_error_and_policy_navigation(self):
+        data = {"full_name": "Anita Owner", "email": "new@example.com", "phone": "+919876543210",
+                "password1": self.password, "password2": self.password}
+        response = self.client.post(reverse("register"), data)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(list(response.context["form"].errors), ["accept_terms"])
+        self.assertContains(response, "You must accept the Terms and Privacy Policy to continue.")
+        self.assertContains(response, 'value="Anita Owner"')
+        self.assertNotContains(response, f'value="{self.password}"')
+        html = response.content.decode()
+        consent = html[html.index('id="signup-consent"'):]
+        self.assertLess(consent.index('class="consent-row"'), consent.index('id="consent-errors"'))
+        for route in ("terms", "privacy"):
+            self.assertContains(response, f'href="{reverse(route)}" target="_blank" rel="noopener noreferrer"')
+            policy = self.client.get(reverse(route))
+            self.assertContains(policy, f'href="{reverse("register")}">← Back to Sign Up</a>')
+        self.assertFalse(User.objects.filter(email=data["email"]).exists())
+        data["accept_terms"] = "on"
+        self.assertRedirects(self.client.post(reverse("register"), data), reverse("business:setup"))
+
+    def test_setup_has_simple_optional_location_inside_address_box(self):
+        self.register_owner()
+        response = self.client.get(reverse("business:setup"))
+        html = response.content.decode()
+        self.assertContains(response, 'class="location-address-box"')
+        self.assertRegex(html, r'(?s)class="location-address-box".*?name="address".*?id="detect-location".*?</div>')
+        for name in ("locality", "city", "district", "state", "pin_code", "country"):
+            self.assertContains(response, f'name="{name}"')
+        for text in ("Nominatim", "OpenStreetMap", "Detected coordinates", 'id="location-coordinates"'):
+            self.assertNotContains(response, text)
+        self.setup_shop()
+
     def test_duplicate_invalid_weak_password_and_terms_are_rejected(self):
         User.objects.create_user("owner@example.com", email="owner@example.com")
         response = self.register("OWNER@example.com")
@@ -67,7 +99,7 @@ class BusinessPlatformTests(TestCase):
         response = self.client.post(reverse("register"), {"full_name": "A", "email": "bad", "phone": "12", "password1": "123", "password2": "123"})
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Enter a valid email")
-        self.assertContains(response, "This field is required")
+        self.assertContains(response, "You must accept the Terms and Privacy Policy to continue.")
 
     def test_duplicate_shop_names_get_unique_slugs(self):
         Shop.objects.create(name="ABC Print Center", slug="abc-print-center")
