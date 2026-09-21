@@ -140,7 +140,7 @@ class PrintJob(models.Model):
         indexes = [models.Index(fields=["shop", "status", "-created_at"])]
 
     def __str__(self):
-        return f"PZ-{self.request_code} · {self.original_filename}"
+        return f"{self.request_code} · {self.original_filename}"
 
     @property
     def pages_display(self):

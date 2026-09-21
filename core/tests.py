@@ -86,7 +86,7 @@ class PublicLaunchReadinessTests(TestCase):
     def test_home_uses_required_customer_and_shop_workflows(self):
         response = self.client.get(reverse("home"))
         for phrase in (
-            "Print documents without sharing your phone number.", "Scan", "Upload", "Get Code",
+            "Print documents without sharing your phone number.", "Scan", "Upload", "Get OTP",
             "Temporary File Deleted", "Register", "Get Approved", "Display QR", "Receive Requests",
             "Print &amp; Complete",
         ):

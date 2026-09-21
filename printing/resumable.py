@@ -323,7 +323,7 @@ def resume_upload(upload):
     if upload.status == ResumableUpload.Status.COMPLETED:
         return {
             **upload_payload(upload),
-            "redirect_url": reverse("printing:success", args=[upload.first_job.uuid]),
+            "redirect_url": reverse("printing:otp", args=[upload.first_job.uuid]),
         }
     if upload.status not in {ResumableUpload.Status.UPLOADING, ResumableUpload.Status.COMPLETING}:
         raise ResumableUploadError("This upload session can no longer be resumed.")

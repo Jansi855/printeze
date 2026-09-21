@@ -46,9 +46,7 @@ def _filtered_jobs(request):
     sort = request.GET.get("sort", "newest")
     if query:
         code_query = query.upper()
-        if code_query.startswith("PZ-"):
-            code_query = code_query[3:].strip()
-        elif code_query.startswith("#"):
+        if code_query.startswith("#"):
             code_query = code_query[1:].strip()
         jobs = jobs.filter(Q(request_code__icontains=code_query) | Q(customer_name__icontains=query) | Q(original_filename__icontains=query))
     if status in PrintJob.Status.values:
@@ -107,7 +105,7 @@ def jobs_updates(request):
         for job in candidates:
             new_jobs.append({
                 "id": str(job.uuid),
-                "request_code": f"PZ-{job.request_code}",
+                "request_code": job.request_code,
                 "filename": job.original_filename,
                 "summary": f"{job.get_paper_size_display()} • {job.get_color_mode_display()} • {job.copies} cop{'y' if job.copies == 1 else 'ies'}",
                 "source": "QR",
@@ -227,7 +225,7 @@ def print_page(request, job_uuid):
             logger.exception("Authorized PDF could not be opened", extra={"job_uuid": str(job.uuid)})
             return _unavailable_response(request, job, "The PDF is temporarily unavailable.")
         response = FileResponse(io.BytesIO(pdf_data), content_type="application/pdf")
-        response["Content-Disposition"] = f'inline; filename="request-PZ-{job.request_code}.pdf"'
+        response["Content-Disposition"] = f'inline; filename="request-{job.request_code}.pdf"'
         return _secure_response(response)
     page_count = 1
     page_urls = [reverse("staff_dashboard:print_page_asset", kwargs={"job_uuid": job.uuid, "page_number": 1})]

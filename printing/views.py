@@ -67,6 +67,14 @@ def _validation_response(exc):
     return JsonResponse({"error": "Please correct the upload details.", "fields": errors}, status=400)
 
 
+def _form_validation_response(form):
+    errors = {
+        field: [entry["message"] for entry in entries]
+        for field, entries in form.errors.get_json_data().items()
+    }
+    return JsonResponse({"error": "Please correct the upload details.", "fields": errors}, status=400)
+
+
 def _owned_upload_or_404(request, shop, upload_uuid):
     try:
         return owned_upload(request=request, shop=shop, upload_uuid=upload_uuid)
@@ -110,9 +118,31 @@ def shop_upload(request, shop_slug):
             form.add_error(None, "We couldn't save your files. Please select them again and retry.")
             return render(request, "customer/upload.html", {"shop": shop, "form": form, "resumable_uploads": resumable_uploads_enabled()}, status=503)
         request.session["upload_tokens"] = [item for item in tokens if item != token]
-        response = redirect("printing:success", job_uuid=jobs[0].uuid)
+        response = redirect("printing:otp", job_uuid=jobs[0].uuid)
         return _remember_customer_name(response, request, form.cleaned_data["customer_name"])
     return render(request, "customer/upload.html", {"shop": shop, "form": form, "resumable_uploads": resumable_uploads_enabled()})
+
+
+@require_http_methods(["POST"])
+def submit_request(request, shop_slug):
+    """Accept the JavaScript upload client and return its OTP destination."""
+    shop = _active_shop(shop_slug)
+    if not request_allowed(request, f"customer-upload:{shop.pk}", limit=60, window_seconds=600):
+        return JsonResponse({"error": "Too many upload attempts. Please wait a few minutes and try again."}, status=429)
+    form = PrintJobForm(request.POST, request.FILES, shop=shop)
+    if not form.is_valid():
+        return _form_validation_response(form)
+    token = form.cleaned_data["submission_token"]
+    tokens = request.session.get("upload_tokens", [])
+    if token not in tokens:
+        return JsonResponse({"error": "This request was already submitted or expired. Refresh the page and try again."}, status=409)
+    try:
+        jobs = create_print_jobs(form=form, shop=shop)
+    except UploadFailed:
+        return JsonResponse({"error": "We couldn't save your files. Please select them again and retry."}, status=503)
+    request.session["upload_tokens"] = [item for item in tokens if item != token]
+    response = JsonResponse({"redirect_url": reverse("printing:otp", args=[jobs[0].uuid])}, status=201)
+    return _remember_customer_name(response, request, form.cleaned_data["customer_name"])
 
 
 @require_http_methods(["POST"])
@@ -168,7 +198,7 @@ def resumable_complete(request, shop_slug, upload_uuid):
         return JsonResponse({"error": "The upload could not be verified. Please retry."}, status=503)
     tokens = request.session.get("upload_tokens", [])
     request.session["upload_tokens"] = [item for item in tokens if item != upload.submission_token]
-    return JsonResponse({"redirect_url": reverse("printing:success", args=[job.uuid])})
+    return JsonResponse({"redirect_url": reverse("printing:otp", args=[job.uuid])})
 
 
 @require_http_methods(["POST"])
@@ -187,7 +217,7 @@ def resumable_abort(request, shop_slug, upload_uuid):
     return HttpResponse(status=204)
 
 
-def request_success(request, job_uuid):
+def request_otp(request, job_uuid):
     job = get_object_or_404(PrintJob, uuid=job_uuid)
     jobs = list(PrintJob.objects.filter(upload_batch=job.upload_batch, shop=job.shop).order_by("created_at", "pk")) if job.upload_batch else [job]
-    return render(request, "customer/success.html", {"job": job, "jobs": jobs})
+    return render(request, "customer/otp.html", {"job": job, "jobs": jobs})

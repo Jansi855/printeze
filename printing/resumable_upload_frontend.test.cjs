@@ -10,10 +10,7 @@ function loadUploader(online = true) {
     setTimeout,
     navigator: { onLine: online },
     sessionStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
-    FormData: class {
-      constructor(form) { this.values = form.values; }
-      forEach(callback) { this.values.forEach(([key, value]) => callback(value, key)); }
-    },
+    FormData: class { append() {} },
   };
   vm.runInNewContext(source, {
     window,
@@ -47,13 +44,14 @@ test('queue limits concurrent part uploads to two workers', async () => {
 
 test('resume signature includes print settings and exact file fingerprints', () => {
   const uploader = loadUploader();
-  const form = { values: [
-    ['csrfmiddlewaretoken', 'secret'],
-    ['submission_token', 'once'],
-    ['customer_name', 'Ravi'],
-    ['copies', '2'],
-    ['document', { name: 'ignored-native-file' }],
-  ] };
+  const controls = [
+    { name: 'csrfmiddlewaretoken', value: 'secret' },
+    { name: 'submission_token', value: 'once' },
+    { name: 'customer_name', value: 'Ravi' },
+    { name: 'copies', value: '2' },
+    { name: 'document', value: { name: 'ignored-native-file' } },
+  ];
+  const form = { querySelectorAll() { return controls; } };
   const first = uploader.formPayload(form, [{
     name: 'notes.pdf', size: 120, type: 'application/pdf', lastModified: 10,
   }]);
@@ -75,4 +73,12 @@ test('a refreshed form token does not prevent resuming the same files and settin
 test('offline state is detected explicitly so active uploads can pause', () => {
   assert.equal(loadUploader().isOffline(), false);
   assert.equal(loadUploader(false).isOffline(), true);
+});
+
+test('slow connections are detected from browser network hints', () => {
+  const uploader = loadUploader();
+  assert.equal(uploader.connectionIsSlow({ effectiveType: '2g', downlink: 2, rtt: 100 }), true);
+  assert.equal(uploader.connectionIsSlow({ effectiveType: '4g', downlink: 0.8, rtt: 100 }), true);
+  assert.equal(uploader.connectionIsSlow({ effectiveType: '4g', downlink: 10, rtt: 700 }), true);
+  assert.equal(uploader.connectionIsSlow({ effectiveType: '4g', downlink: 10, rtt: 50 }), false);
 });

@@ -1,5 +1,6 @@
 document.addEventListener("DOMContentLoaded", () => {
-  const fileInput = document.querySelector('#upload-form input[name="document"]');
+  const uploadRequest = document.querySelector("#upload-request");
+  const fileInput = uploadRequest?.querySelector('input[name="document"]');
   const fileName = document.querySelector("#file-name");
   const fileList = document.querySelector("#selected-files");
   let selectedFiles = [];
@@ -63,23 +64,30 @@ document.addEventListener("DOMContentLoaded", () => {
   pageRadios.forEach(radio => radio.addEventListener("change", syncPages));
   syncPages();
 
-  const uploadForm = document.querySelector("#upload-form");
   const review = document.querySelector("#print-review");
   const reviewButton = document.querySelector("#review-button");
   const editButton = document.querySelector("#edit-request");
+  const namedFields = name => Array.from(uploadRequest?.querySelectorAll("[name]") || []).filter(field => field.name === name);
+  const requestIsValid = () => {
+    for (const field of uploadRequest?.querySelectorAll("input, select, textarea") || []) {
+      if (typeof field.reportValidity === "function" && !field.reportValidity()) return false;
+    }
+    return true;
+  };
   const fieldValue = name => {
-    const field = uploadForm?.elements[name];
+    const fields = namedFields(name);
+    const field = fields[0];
     if (!field) return "";
-    if (field instanceof RadioNodeList) {
-      const checked = [...field].find(item => item.checked);
+    if (fields.length > 1 || field.type === "radio") {
+      const checked = fields.find(item => item.checked);
       return checked?.parentElement?.innerText.trim() || checked?.value || "";
     }
     return field.options ? field.options[field.selectedIndex]?.text || field.value : field.value;
   };
 
-  if (uploadForm && review && reviewButton && editButton) {
+  if (uploadRequest && review && reviewButton && editButton) {
     reviewButton.addEventListener("click", () => {
-      if (!uploadForm.reportValidity()) return;
+      if (!requestIsValid()) return;
       const files = Array.from(fileInput?.files || []);
       if (!files.length) {
         fileInput?.setCustomValidity("Choose a document to print.");
@@ -99,32 +107,16 @@ document.addEventListener("DOMContentLoaded", () => {
         "review-orientation": fieldValue("orientation"),
       };
       Object.entries(values).forEach(([id, value]) => { document.getElementById(id).textContent = value; });
-      uploadForm.hidden = true;
+      uploadRequest.hidden = true;
       review.hidden = false;
       review.scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
     editButton.addEventListener("click", () => {
       review.hidden = true;
-      uploadForm.hidden = false;
-      uploadForm.scrollIntoView({ behavior: "smooth", block: "start" });
+      uploadRequest.hidden = false;
+      uploadRequest.scrollIntoView({ behavior: "smooth", block: "start" });
     });
-
-    // The resumable uploader owns its submit state and retry lifecycle.
-    if (!uploadForm.dataset?.resumableInitUrl) {
-      let submitting = false;
-      uploadForm.addEventListener("submit", event => {
-        if (submitting || !uploadForm.reportValidity()) {
-          event.preventDefault();
-          return;
-        }
-        submitting = true;
-        editButton.disabled = true;
-        const button = document.querySelector("#submit-button");
-        button.disabled = true;
-        button.querySelector(".button-label").textContent = "Uploading your files…";
-      });
-    }
   }
 
   document.querySelectorAll("form[data-confirm]").forEach(form => form.addEventListener("submit", event => {

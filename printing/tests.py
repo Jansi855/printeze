@@ -146,7 +146,8 @@ class PrintJobFlowTests(TestCase):
                     with job.document.open("rb") as stored:
                         self.assertEqual(stored.read(), contents[job.original_filename])
                     self.assertContains(receipt, job.original_filename)
-                    self.assertContains(receipt, f"PZ-{job.request_code}")
+                    self.assertContains(receipt, job.request_code)
+                    self.assertNotContains(receipt, f"PZ-{job.request_code}")
                     self.assertNotContains(receipt, job.document.name)
 
     def test_every_file_is_validated_before_any_job_is_created(self):
@@ -220,7 +221,7 @@ class PrintJobFlowTests(TestCase):
     def test_legacy_receipt_does_not_include_other_unbatched_jobs(self):
         job = self.create_job()
         other = self.create_job(document=pdf_file("other.pdf"))
-        response = self.client.get(reverse("printing:success", args=[job.uuid]))
+        response = self.client.get(reverse("printing:otp", args=[job.uuid]))
         self.assertEqual(response.context["jobs"], [job])
         self.assertNotContains(response, other.original_filename)
 
@@ -229,6 +230,24 @@ class PrintJobFlowTests(TestCase):
         self.assertContains(response, 'name="document"')
         self.assertContains(response, "multiple")
         self.assertContains(response, 'id="selected-files"')
+        self.assertContains(response, 'id="upload-request"')
+        self.assertContains(response, f'data-submit-url="{reverse("printing:submit_request", args=[self.shop.slug])}"')
+        self.assertNotContains(response, '<form method="post" enctype="multipart/form-data"')
+
+    def test_custom_upload_endpoint_returns_the_otp_page(self):
+        payload = self.upload_payload()
+        response = self.client.post(
+            reverse("printing:submit_request", args=[self.shop.slug]),
+            payload,
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 201)
+        job = PrintJob.objects.get()
+        self.assertEqual(response.json()["redirect_url"], reverse("printing:otp", args=[job.uuid]))
+        otp = self.client.get(response.json()["redirect_url"])
+        self.assertContains(otp, "YOUR PRINT OTP")
+        self.assertContains(otp, job.request_code)
+        self.assertNotContains(otp, "PZ-")
 
     def test_stale_upload_post_redirects_to_a_fresh_form_instead_of_raw_csrf_error(self):
         csrf_client = Client(enforce_csrf_checks=True)
@@ -313,7 +332,7 @@ class PrintJobFlowTests(TestCase):
         response = self.client.get(reverse("staff_dashboard:print_page", args=[job.uuid]))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Content-Type"], "application/pdf")
-        self.assertEqual(response["Content-Disposition"], 'inline; filename="request-PZ-4827.pdf"')
+        self.assertEqual(response["Content-Disposition"], 'inline; filename="request-4827.pdf"')
         self.assert_no_store(response)
         self.assertEqual(
             self.client.get(reverse("staff_dashboard:print_page_asset", args=[job.uuid, 1])).status_code,
@@ -476,14 +495,16 @@ class PrintJobFlowTests(TestCase):
             "orientation": PrintJob.Orientation.PORTRAIT,
         })
         job = PrintJob.objects.get(shop=shop)
-        self.assertRedirects(submitted, reverse("printing:success", args=[job.uuid]))
+        self.assertRedirects(submitted, reverse("printing:otp", args=[job.uuid]))
         success = self.client.get(submitted.url)
-        self.assertContains(success, f"PZ-{job.request_code}")
-        self.assertContains(success, "Tell this code to the print operator")
+        self.assertContains(success, job.request_code)
+        self.assertNotContains(success, "PZ-")
+        self.assertContains(success, "Tell this OTP to the print operator")
 
         self.client.force_login(owner)
-        queue = self.client.get(reverse("staff_dashboard:dashboard"), {"q": f"PZ-{job.request_code}"})
-        self.assertContains(queue, f"PZ-{job.request_code}")
+        queue = self.client.get(reverse("staff_dashboard:dashboard"), {"q": job.request_code})
+        self.assertContains(queue, job.request_code)
+        self.assertNotContains(queue, "PZ-")
         fragment = self.client.get(reverse("staff_dashboard:jobs_fragment"), {"q": job.request_code})
         self.assertContains(fragment, ">Open<")
         for action in (">Preview<", ">Print<", ">Complete<", ">Cancel<"):

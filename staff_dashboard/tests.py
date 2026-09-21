@@ -59,6 +59,7 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         self.assertEqual(response.status_code, 200)
         payload = response.json()
         self.assertEqual([job["id"] for job in payload["new_jobs"]], [str(own.uuid)])
+        self.assertEqual(payload["new_jobs"][0]["request_code"], "1001")
         self.assertNotContains(response, str(other.uuid))
         self.assertNotContains(response, "beta.pdf")
         self.assertEqual(payload["pending_count"], 1)

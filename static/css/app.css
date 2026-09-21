@@ -70,10 +70,10 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 @media(max-width:600px){.shell{width:min(100% - 24px,1160px)}.hero{padding-block:42px}.hero h1{font-size:clamp(38px,12vw,52px)}.hero-actions{align-items:stretch;flex-direction:column;gap:12px}.proof-strip .shell{gap:8px;justify-content:center;text-align:center}.workflow-five{grid-template-columns:1fr}.workflow-five article{border-right:0}.site-footer{padding-inline:18px}.site-footer nav{flex-direction:column;gap:10px}.request-code{font-size:clamp(40px,14vw,64px);letter-spacing:.1em}.success-card{padding:28px 18px}}
 
 /* Customer upload selection and batch receipt only. */
-#upload-form .selected-files{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:8px}
-#upload-form .selected-files li{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--line);border-radius:9px;padding:8px 10px}
-#upload-form .selected-files li>span{min-width:0;overflow-wrap:anywhere;font-size:13px}
-#upload-form .selected-files button{flex-shrink:0;min-width:44px;min-height:44px}
+#upload-request .selected-files{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:8px}
+#upload-request .selected-files li{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--line);border-radius:9px;padding:8px 10px}
+#upload-request .selected-files li>span{min-width:0;overflow-wrap:anywhere;font-size:13px}
+#upload-request .selected-files button{flex-shrink:0;min-width:44px;min-height:44px}
 #print-review #review-document{white-space:pre-line;overflow-wrap:anywhere}
 .upload-progress{margin-top:18px;padding:16px;border:1px solid var(--line);border-radius:12px;background:#f7f9f4;transition:border-color .2s ease,background-color .2s ease}
 .upload-progress-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;font-size:13px}
@@ -84,6 +84,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .upload-progress[data-state="paused"] .upload-progress-heading strong::before{content:"";display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:#c38a00}
 .upload-progress[data-state="complete"]{border-color:#9bc7aa;background:#eff9f2}
 .upload-progress .field-error{color:var(--danger)}
+.network-status{margin:16px 0 0;padding:11px 13px;border:1px solid #d8b868;border-radius:10px;background:#fff8e6;color:#705300;font-size:13px;font-weight:700;line-height:1.5}
 @media(max-width:600px){.upload-shell{width:min(100% - 20px,680px);margin-block:22px}.upload-intro p{font-size:14px}.file-drop{padding:20px 12px!important}.review-actions{grid-template-columns:1fr}.review-actions .button{min-height:50px}.upload-progress{padding:13px}.mini-footer{padding:18px 12px}}
 .success-card .uploaded-file-code{border-top:1px solid var(--line);padding-block:12px}
 .success-card .uploaded-file-code p{overflow-wrap:anywhere;margin-bottom:0}

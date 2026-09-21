@@ -166,6 +166,7 @@ class ResumableUploadTests(TestCase):
         response = self.client.post(started["complete_url"], data="{}", content_type="application/json")
         self.assertEqual(response.status_code, 200)
         job = PrintJob.objects.get()
+        self.assertEqual(response.json()["redirect_url"], reverse("printing:otp", args=[job.uuid]))
         self.assertEqual(job.uuid, upload_file.job_uuid)
         self.assertEqual(job.document.name, upload_file.object_key)
         self.assertEqual(job.customer_name, "Ravi Tiwari")
