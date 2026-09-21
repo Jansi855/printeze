@@ -3,14 +3,14 @@ from urllib.parse import urlparse
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
-from printing.resumable import configure_bucket_cors, resumable_uploads_enabled
+from printing.resumable import configure_bucket_cors
 
 
 class Command(BaseCommand):
     help = "Allow browser multipart PUT requests from this site's configured HTTPS origins."
 
     def handle(self, *args, **options):
-        if not resumable_uploads_enabled():
+        if settings.FILE_STORAGE_BACKEND not in settings.S3_STORAGE_BACKENDS:
             raise CommandError("Private S3-compatible storage is not configured.")
         candidates = [settings.SITE_URL, *settings.CSRF_TRUSTED_ORIGINS]
         origins = []

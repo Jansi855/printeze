@@ -17,6 +17,7 @@ S3_SETTINGS = {
     "AWS_S3_ENDPOINT_URL": "https://storage.example.test",
     "AWS_S3_REGION_NAME": "auto",
     "AWS_S3_ADDRESSING_STYLE": "path",
+    "RESUMABLE_UPLOADS_ENABLED": True,
 }
 
 

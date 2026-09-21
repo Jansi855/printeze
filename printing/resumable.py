@@ -31,7 +31,7 @@ class IncompleteUpload(ResumableUploadError):
 
 
 def resumable_uploads_enabled():
-    return settings.FILE_STORAGE_BACKEND in settings.S3_STORAGE_BACKENDS
+    return settings.RESUMABLE_UPLOADS_ENABLED and settings.FILE_STORAGE_BACKEND in settings.S3_STORAGE_BACKENDS
 
 
 def session_key_hash(request):

@@ -109,6 +109,7 @@ Copy `.env.example` to `.env`. Important settings include:
 - `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_STORAGE_BUCKET_NAME`, `AWS_S3_ENDPOINT_URL`, `AWS_S3_REGION_NAME`, and `AWS_S3_ADDRESSING_STYLE`: supplied by the chosen private S3-compatible storage provider.
 - `MAX_UPLOAD_SIZE_MB`: defaults to 20.
 - `MAX_UPLOAD_FILES`: defaults to 10 files in one request.
+- `RESUMABLE_UPLOADS_ENABLED`: defaults to `False`; enable it only after bucket CORS is configured.
 - `PRINT_JOB_EXPIRY_MINUTES`: defaults to 60.
 - `DEFAULT_FROM_EMAIL`: sender used by approval, invitation, and password-reset messages.
 - `EMAIL_BACKEND`: defaults to Django's console backend for local development.
@@ -135,7 +136,7 @@ The application does not claim to force operating-system or printer-driver setti
 
 The database stores metadata, not file blobs. Uploads use random UUID paths such as `printjobs/<uuid>/document.pdf`; the original filename is retained only for display. Files are never exposed through a public media route. Authenticated, shop-authorised shopkeepers receive short-lived URLs only for rendered preview or print pages, never the original object.
 
-The default local filesystem backend is for development. Production can switch to a private S3-compatible object storage backend through Django's storage API without changing print-job business logic. Configure that backend in `FILE_STORAGE_BACKEND` and provide its documented credentials as environment variables. When S3 storage is configured, customer uploads use resumable 5 MiB multipart transfers directly from the browser. Run `python manage.py configure_upload_cors` once after setting `SITE_URL` and `CSRF_TRUSTED_ORIGINS`; the storage credential needs permission to update bucket CORS. The original form upload remains the local-development fallback.
+The default local filesystem backend is for development. Production can switch to a private S3-compatible object storage backend through Django's storage API without changing print-job business logic. Configure that backend in `FILE_STORAGE_BACKEND` and provide its documented credentials as environment variables. Run `python manage.py configure_upload_cors` once after setting `SITE_URL` and `CSRF_TRUSTED_ORIGINS`; the storage credential needs permission to update bucket CORS. Then set `RESUMABLE_UPLOADS_ENABLED=True` to use resumable 5 MiB multipart transfers directly from the browser. Until both steps are complete, the original server upload remains active.
 
 Completing, cancelling, or expiring a request first removes generated preview artifacts and then the original. The job reaches its terminal status only after deletion succeeds. Printeze removes intentional download paths and minimizes persistent document exposure during the printing workflow.
 
@@ -238,6 +239,7 @@ AWS_S3_REGION_NAME=auto
 AWS_S3_ADDRESSING_STYLE=path
 MAX_UPLOAD_SIZE_MB=20
 MAX_UPLOAD_FILES=10
+RESUMABLE_UPLOADS_ENABLED=False
 PRINT_JOB_EXPIRY_MINUTES=60
 SECURE_SSL_REDIRECT=False
 SESSION_COOKIE_SECURE=False
@@ -278,6 +280,7 @@ AWS_S3_REGION_NAME=auto
 AWS_S3_ADDRESSING_STYLE=path
 MAX_UPLOAD_SIZE_MB=20
 MAX_UPLOAD_FILES=10
+RESUMABLE_UPLOADS_ENABLED=True
 PRINT_JOB_EXPIRY_MINUTES=60
 SECURE_SSL_REDIRECT=True
 SESSION_COOKIE_SECURE=True
