@@ -76,8 +76,9 @@ class DeploymentConfigurationTests(SimpleTestCase):
             self.assertIn(field, log_format)
 
     def test_local_gunicorn_can_serve_source_static_assets(self):
-        self.assertEqual(settings.WHITENOISE_USE_FINDERS, settings.DEBUG)
-        self.assertEqual(settings.WHITENOISE_AUTOREFRESH, settings.DEBUG)
+        configured_debug = env_bool("DJANGO_DEBUG", True)
+        self.assertEqual(settings.WHITENOISE_USE_FINDERS, configured_debug)
+        self.assertEqual(settings.WHITENOISE_AUTOREFRESH, configured_debug)
 
     def test_deployment_manages_upload_limits_and_413_recovery(self):
         nginx_config = (settings.BASE_DIR / "deploy/nginx/printezy.conf").read_text()
