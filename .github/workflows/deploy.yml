@@ -1,0 +1,77 @@
+name: CI and deploy
+
+on:
+  pull_request:
+  push:
+    branches: [main, prod]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+
+      - name: Check Django configuration and migrations
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+
+      - name: Run tests
+        run: python manage.py test
+
+      - name: Run location JavaScript tests
+        run: node --test business/location_frontend.test.cjs
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/prod'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - name: Deploy and verify
+        uses: appleboy/ssh-action@2ead5e36573f08b82fbfce1504f1a4b05a647c6f # v1.2.2
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+          fingerprint: SHA256:O1h2LK3OAT8lApE3wQ29sDoNdd0+B5A4I8FnirbIcVo
+          command_timeout: 15m
+          envs: RELEASE_SHA
+          script: |
+            set -euo pipefail
+            cd /home/ec2-user/printez
+            test -z "$(git status --porcelain)"
+            git fetch origin refs/heads/prod:refs/remotes/origin/prod
+            git cat-file -e "$RELEASE_SHA^{commit}"
+            if git show-ref --verify --quiet refs/heads/prod; then
+              git switch prod
+              git merge --ff-only "$RELEASE_SHA"
+            else
+              git switch --create prod "$RELEASE_SHA"
+              git branch --set-upstream-to=origin/prod prod
+            fi
+            test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+            APP_DIR=/home/ec2-user/printez SERVICE_NAME=printezy.service RELEASE_SHA="$RELEASE_SHA" \
+              bash scripts/deploy.sh /home/ec2-user/printez

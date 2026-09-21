@@ -340,23 +340,38 @@ server {
 
 The primary HTTPS server block should proxy to `http://127.0.0.1:8000`, pass `Host $host` and `X-Forwarded-Proto $scheme`, and must not expose a public `/media/` location. Nginx must be tested with `sudo nginx -t` before restart. HSTS remains environment-configurable and defaults to disabled; enable it only after HTTPS and subdomain behavior are confirmed.
 
-For the existing AWS server, deploy the reviewed commit with:
+Deployments to the existing AWS server are handled by
+`.github/workflows/deploy.yml`. Pull requests and pushes to `main` or `prod`
+run the Django and browser-side tests. Only a successful push to `prod` uses
+`appleboy/ssh-action` to fetch that exact commit on EC2, apply migrations,
+collect static assets, restart `printezy.service`, and check the private
+`/health/` endpoint. The server checkout must have read-only SSH access to the
+private GitHub repository.
+
+Create a protected GitHub environment named `production` and add these
+environment secrets:
+
+- `EC2_HOST`: the instance hostname or Elastic IP.
+- `EC2_USER`: normally `ec2-user` on Amazon Linux.
+- `EC2_SSH_PRIVATE_KEY`: a dedicated private deploy key whose public key is in
+  the deploy user's `~/.ssh/authorized_keys`.
+
+The EC2 ED25519 host fingerprint is pinned in the workflow through Appleboy's
+`fingerprint` input, so a separate `EC2_KNOWN_HOSTS` secret is not required.
+
+The deployment preserves `.env`, `.venv`, `media/`, `staticfiles/`, and the
+geocoding cache on EC2. The deploy user needs passwordless `sudo` access only
+for `nginx -t` and restarting/checking the `printezy` systemd service. The
+workflow serializes production deployments so two releases cannot overlap;
+the server script also takes a host-side lock. Deployment stops if the server
+checkout is dirty or the requested release is not a fast-forward.
+
+For an emergency manual deployment, first upload the reviewed source to a
+staging directory on the host, then run:
 
 ```bash
-cd ~/printez
-git status
-git pull origin main
-source .venv/bin/activate
-pip install -r requirements.txt
-python manage.py check
-python manage.py migrate
-python manage.py collectstatic --noinput
-python manage.py test
-sudo systemctl restart printezy
-sudo nginx -t
-sudo systemctl restart nginx
-sudo systemctl status printezy --no-pager
-sudo systemctl status nginx --no-pager
+APP_DIR=/home/ec2-user/printez \
+  bash /path/to/staged-release/scripts/deploy.sh /path/to/staged-release
 ```
 
 Do not overwrite the production `.env`. Production still needs owner-supplied SMTP credentials, `SUPPORT_EMAIL`, governing-law/legal-review content, Cloudflare DNS verification, Search Console verification, and the infrastructure actions above. An empty `DATABASE_URL` means SQLite; migrating a production SQLite database to PostgreSQL is a separate backup-and-restore project.
