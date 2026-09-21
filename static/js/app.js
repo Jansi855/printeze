@@ -126,7 +126,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const rows = document.querySelector("#job-rows");
   if (rows) {
     let latest = rows.querySelector("tr[data-job-id]")?.dataset.jobId || "";
-    setInterval(async () => {
+    const refreshRows = async () => {
       if (document.hidden) return;
       try {
         const params = new URLSearchParams(window.location.search);
@@ -143,7 +143,10 @@ document.addEventListener("DOMContentLoaded", () => {
       } catch (error) {
         // The next polling interval will retry.
       }
-    }, 7000);
+    };
+    window.setTimeout(refreshRows, 0);
+    window.setInterval(refreshRows, 7000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshRows(); });
   }
 
   const previewImage = document.querySelector("#preview-page-image");

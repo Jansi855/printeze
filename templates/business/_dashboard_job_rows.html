@@ -1,0 +1,8 @@
+{% for job in recent_jobs %}
+<article>
+  <div class="dashboard-request-main"><a class="code-link" href="{% url 'staff_dashboard:job_detail' job.uuid %}">{{ job.request_code }}</a><div><strong>{{ job.customer_name }}</strong><small>{{ job.original_filename }} · {{ job.get_color_mode_display }} · {{ job.paper_size }} · {{ job.get_print_side_display }} · {{ job.copies }} cop{{ job.copies|pluralize:"y,ies" }}</small></div></div>
+  <div class="dashboard-request-meta"><span class="status status-{{ job.status|lower }}">{{ job.get_status_display }}</span><small>{{ job.created_at|timesince }} ago</small><a class="row-open" href="{% url 'staff_dashboard:job_detail' job.uuid %}">Open</a></div>
+</article>
+{% empty %}
+<div class="empty-state"><strong>No print requests yet.</strong><p>Your customer requests will appear here after they scan your QR.</p></div>
+{% endfor %}

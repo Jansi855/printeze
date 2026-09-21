@@ -1,28 +1,12 @@
 document.addEventListener("DOMContentLoaded", () => {
   const navbar = document.querySelector("[data-dashboard-navbar]");
-  const loader = document.querySelector("[data-dashboard-loader]");
-  const page = document.querySelector(".dashboard-page-enter");
   const menuButton = document.querySelector(".dashboard-menu-button");
   const navigation = document.querySelector("#dashboard-navigation");
-
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    loader?.classList.add("is-hidden");
-    page?.classList.add("is-ready");
-  }));
 
   menuButton?.addEventListener("click", () => {
     const open = navigation.classList.toggle("is-open");
     menuButton.setAttribute("aria-expanded", String(open));
   });
-
-  document.querySelectorAll("[data-dashboard-link]").forEach(link => link.addEventListener("click", event => {
-    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || link.target === "_blank") return;
-    loader?.classList.remove("is-hidden");
-  }));
-  document.querySelectorAll("[data-loader-action]").forEach(link => link.addEventListener("click", () => {
-    loader?.classList.remove("is-hidden");
-    window.setTimeout(() => loader?.classList.add("is-hidden"), 900);
-  }));
 
   const popovers = [...document.querySelectorAll(".dashboard-popover")];
   popovers.forEach(popover => popover.addEventListener("toggle", () => {
@@ -39,6 +23,30 @@ document.addEventListener("DOMContentLoaded", () => {
       menuButton?.setAttribute("aria-expanded", "false");
     }
   });
+
+  const recentQueue = document.querySelector("[data-dashboard-recent-url]");
+  let recentQueueHtml = recentQueue?.innerHTML || "";
+  const refreshRecentQueue = async () => {
+    if (!recentQueue || document.visibilityState === "hidden") return;
+    try {
+      const response = await fetch(recentQueue.dataset.dashboardRecentUrl, {
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+        credentials: "same-origin",
+      });
+      if (!response.ok) return;
+      const html = await response.text();
+      if (html !== recentQueueHtml) {
+        recentQueue.innerHTML = html;
+        recentQueueHtml = html;
+      }
+    } catch (_) {
+      // Keep the current queue visible; the next poll retries automatically.
+    }
+  };
+  if (recentQueue) {
+    window.setTimeout(refreshRecentQueue, 0);
+    window.setInterval(refreshRecentQueue, 7000);
+  }
 
   if (!navbar?.dataset.updatesUrl || !navbar.dataset.shopId) return;
 

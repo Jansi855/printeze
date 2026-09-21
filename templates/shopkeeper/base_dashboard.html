@@ -8,9 +8,8 @@
   {% endwith %}
 {% endblock %}
 {% block content %}
-  {% include "shopkeeper/includes/page_loader.html" %}
   {% include "shopkeeper/includes/notifications.html" %}
-  <div class="dashboard-shell dashboard-page-enter">
+  <div class="dashboard-shell">
     {% block shopkeeper_content %}{% endblock %}
   </div>
 {% endblock %}

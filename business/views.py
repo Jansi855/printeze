@@ -118,6 +118,16 @@ def dashboard(request):
 
 
 @login_required(login_url="login")
+@require_GET
+def dashboard_jobs_fragment(request):
+    shop = _owner_shop(request)
+    jobs = shop.print_jobs.filter(status__in=[PrintJob.Status.PENDING, PrintJob.Status.PRINTING])[:8]
+    response = render(request, "business/_dashboard_job_rows.html", {"recent_jobs": jobs})
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+@login_required(login_url="login")
 @require_POST
 def submit_shop(request):
     shop = _owner_shop(request)

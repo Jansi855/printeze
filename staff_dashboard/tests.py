@@ -86,6 +86,28 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         update = self.client.get(f"{endpoint}?{urlencode({'since': initial['cursor']})}").json()
         self.assertEqual([item["id"] for item in update["new_jobs"]], [str(job.uuid)])
 
+    def test_dashboard_recent_jobs_fragment_is_live_and_shop_scoped(self):
+        endpoint = reverse("business:dashboard_jobs_fragment")
+        self.assertEqual(self.client.get(endpoint).status_code, 302)
+        own = self.make_job(self.shop_a, "1001", "alpha.pdf")
+        other = self.make_job(self.shop_b, "2002", "beta.pdf")
+
+        self.client.force_login(self.owner_a)
+        dashboard = self.client.get(reverse("business:dashboard"))
+        self.assertContains(dashboard, f'data-dashboard-recent-url="{endpoint}"')
+        fragment = self.client.get(endpoint)
+        self.assertContains(fragment, own.request_code)
+        self.assertContains(fragment, "alpha.pdf")
+        self.assertNotContains(fragment, other.request_code)
+        self.assertNotContains(fragment, "beta.pdf")
+        self.assertEqual(fragment["Cache-Control"], "private, no-store")
+
+    def test_dashboard_has_no_blocking_page_loader(self):
+        self.client.force_login(self.owner_a)
+        page = self.client.get(reverse("business:dashboard"))
+        self.assertNotContains(page, "data-dashboard-loader")
+        self.assertNotContains(page, "dashboard-page-enter")
+
     def test_qr_page_and_high_resolution_poster_belong_to_authenticated_shop(self):
         self.client.force_login(self.owner_a)
         page = self.client.get(reverse("business:qr"))
