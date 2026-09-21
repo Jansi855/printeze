@@ -1,4 +1,5 @@
 .env
+.geocoding-cache/
 .env.*
 !.env.example
 .venv/

@@ -1,0 +1,8 @@
+{% load l10n %}
+<section class="platform-panel detail-section"><h2>Registered location</h2>
+<p>{{ shop.address }}<br>{{ shop.locality }}{% if shop.district %}, {{ shop.district }}{% endif %}<br>{{ shop.city }} {{ shop.state }} {{ shop.pin_code }}<br>{{ shop.country }}</p>
+{% if shop.latitude != None and shop.longitude != None %}
+<p>Latitude: {{ shop.latitude|unlocalize }}<br>Longitude: {{ shop.longitude|unlocalize }}</p>
+<a class="text-link" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat={{ shop.latitude|unlocalize }}&amp;mlon={{ shop.longitude|unlocalize }}#map=17/{{ shop.latitude|unlocalize }}/{{ shop.longitude|unlocalize }}">View on Map — OpenStreetMap</a>
+{% else %}<p>No coordinates provided. Manual addresses are supported.</p>{% endif %}
+</section>

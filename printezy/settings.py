@@ -7,6 +7,9 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
+NOMINATIM_URL = os.getenv("NOMINATIM_URL", "https://nominatim.openstreetmap.org/reverse")
+NOMINATIM_USER_AGENT = os.getenv("NOMINATIM_USER_AGENT", "Printeze/1.0 (https://printeze.in)")
+GEOCODING_CACHE_DIR = Path(os.getenv("GEOCODING_CACHE_DIR", str(BASE_DIR / ".geocoding-cache")))
 
 
 def env_bool(name, default=False):

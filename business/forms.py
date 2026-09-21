@@ -48,10 +48,34 @@ class OwnerRegistrationForm(forms.Form):
         return data
 
 
-class ShopSetupForm(forms.ModelForm):
+class ShopLocationForm(forms.ModelForm):
+    location_names = ("address", "locality", "city", "district", "state", "pin_code", "country", "latitude", "longitude")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in ("latitude", "longitude"):
+            self.fields[name].widget = forms.HiddenInput()
+        self.fields["locality"].label = "Area / Locality"
+        self.fields["address"].label = "Shop Address"
+        self.fields["pin_code"].label = "PIN Code"
+
+    def location_fields(self):
+        return [self[name] for name in self.location_names]
+
+    def shop_fields(self):
+        return [field for field in self if field.name not in self.location_names]
+
+    def clean(self):
+        data = super().clean()
+        if (data.get("latitude") is None) != (data.get("longitude") is None):
+            raise ValidationError("Provide both location coordinates, or leave both empty.")
+        return data
+
+
+class ShopSetupForm(ShopLocationForm):
     class Meta:
         model = Shop
-        fields = ["name", "address", "city", "state", "pin_code", "phone", "shop_type", "description",
+        fields = ["name", "address", "locality", "city", "district", "state", "pin_code", "country", "latitude", "longitude", "phone", "shop_type", "description",
                   "supports_bw", "supports_color", "supports_a4", "supports_a3", "supports_single_sided", "supports_double_sided"]
         labels = {"phone": "Contact number"}
         widgets = {"description": forms.Textarea(attrs={"rows": 3}), "address": forms.Textarea(attrs={"rows": 3})}
@@ -66,10 +90,10 @@ class ShopSetupForm(forms.ModelForm):
         return value
 
 
-class ShopSettingsForm(forms.ModelForm):
+class ShopSettingsForm(ShopLocationForm):
     class Meta:
         model = Shop
-        fields = ["name", "address", "city", "state", "pin_code", "phone", "alternate_contact", "description", "accepting_jobs",
+        fields = ["name", "address", "locality", "city", "district", "state", "pin_code", "country", "latitude", "longitude", "phone", "alternate_contact", "description", "accepting_jobs",
                   "supports_bw", "supports_color", "supports_a4", "supports_a3", "supports_single_sided", "supports_double_sided", "supports_pdf", "supports_images"]
         widgets = {"description": forms.Textarea(attrs={"rows": 3}), "address": forms.Textarea(attrs={"rows": 3})}
 

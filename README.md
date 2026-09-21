@@ -1,5 +1,19 @@
 # Printeze
 
+## Shop location registration
+
+Shop setup and owner settings now support optional current-location address autofill. Existing `address`, `city`, `state`, and `pin_code` fields are reused. Migration `printing/0007_shop_location` adds optional `locality`, `district`, `country` (default India), and nullable six-decimal `latitude`/`longitude`. Existing shops do not need coordinates. Setup still creates a pending shop; settings changes retain the existing approval status.
+
+Only a click on **Use My Current Location** requests browser permission. HTTPS (or localhost) is required. Coordinates are sent with a CSRF-protected authenticated POST to `/api/location/reverse/`; this endpoint returns an address and never updates a shop. The form stores coordinates only when submitted. Coordinates survive manual address edits. Owners can access their own location, and superusers can review it with an explicit OpenStreetMap link. Customer pages do not expose coordinates. Location is self-reported, not proof of identity or shop existence.
+
+`business/geocoding.py` normalizes Nominatim responses: locality uses neighbourhood/suburb/quarter/residential; city uses city/town/municipality/village; district uses county/state_district/district. Missing components do not block manual entry. Provider failures/timeouts, denied browser permission, unavailable GPS, and JavaScript-disabled browsers all retain manual registration.
+
+Nominatim is a donated, limited public service. Follow its [usage policy](https://operations.osmfoundation.org/policies/nominatim/): user-triggered light use only, application-identifying User-Agent, attribution, caching, and an application-wide maximum of one request per second. Lookups have a six-second timeout, 24-hour bounded result cache, per-user request throttling, and a cross-process nonblocking file lock with a persistent request interval. Busy requests fail gracefully instead of queuing workers. No account details or shop names are sent to the provider. Do not use detection from a private/confidential location.
+
+Optional environment settings: `NOMINATIM_URL`, `NOMINATIM_USER_AGENT`, `GEOCODING_CACHE_DIR`. Defaults point to Nominatim and identify Printeze. The cache directory defaults to `.geocoding-cache` beside the application and must be private, writable, persistent, and shared by all Gunicorn workers on the same EC2 host. Do not serve it through Nginx/static/media. For multiple application hosts, centralize lookup/rate limiting or change provider before scaling; separate directories or hosts do not share this gate. Provider switching requires an environment update and service restart, not registration changes.
+
+Deploy this feature with `python manage.py migrate` and `python manage.py collectstatic --noinput` before restarting the app. No additional Python dependencies are required. Actual device permission/GPS behavior and physical-location accuracy should be checked on Android Chrome, iPhone Safari, desktop Chrome, and Edge during rollout.
+
 Printeze is a privacy-focused QR-based print request system. A customer opens a shop-specific link on their phone, uploads a document, chooses print settings, and receives a four-digit request code. Authorised shopkeepers can preview and print the document in the browser, then complete the request so the uploaded file is deleted.
 
 ## Platform features

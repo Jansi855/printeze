@@ -4,6 +4,7 @@ from django.urls import include, path
 
 from accounts.views import AccountLoginView, StaffLogoutView, ThrottledPasswordResetView
 from business.views import register
+from business.location_views import reverse_location
 from core import views as core_views
 
 handler403 = "core.views.permission_denied"
@@ -12,6 +13,7 @@ handler500 = "core.views.server_error"
 handler400 = "core.views.bad_request"
 
 urlpatterns = [
+    path("api/location/reverse/", reverse_location, name="reverse_location"),
     path("admin/", admin.site.urls),
     path("health/", core_views.health, name="health"),
     path("", core_views.home, name="home"),

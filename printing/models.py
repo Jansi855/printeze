@@ -4,6 +4,7 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import models
+from django.core.validators import MinValueValidator, MaxValueValidator
 from django.utils import timezone
 
 User = get_user_model()
@@ -30,6 +31,11 @@ class Shop(models.Model):
     owner = models.OneToOneField(User, on_delete=models.PROTECT, null=True, blank=True, related_name="owned_shop")
     slug = models.SlugField(max_length=120, unique=True)
     address = models.TextField(blank=True)
+    locality = models.CharField(max_length=120, blank=True)
+    district = models.CharField(max_length=120, blank=True)
+    country = models.CharField(max_length=80, blank=True, default="India")
+    latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True, validators=[MinValueValidator(-90), MaxValueValidator(90)])
+    longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True, validators=[MinValueValidator(-180), MaxValueValidator(180)])
     is_active = models.BooleanField(default=True)
     status = models.CharField(max_length=24, choices=Status.choices, default=Status.ACTIVE, db_index=True)
     city = models.CharField(max_length=80, blank=True)
