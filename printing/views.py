@@ -6,7 +6,7 @@ from django.views.decorators.http import require_http_methods
 
 from .forms import PrintJobForm
 from .models import PrintJob, Shop
-from .services import create_print_job
+from .services import UploadFailed, create_print_jobs
 from core.throttling import request_allowed
 
 
@@ -36,12 +36,17 @@ def shop_upload(request, shop_slug):
         if token not in tokens:
             form.add_error(None, "This form was already submitted or expired. Refresh the page and try again.")
             return render(request, "customer/upload.html", {"shop": shop, "form": form})
-        job = create_print_job(form=form, shop=shop)
+        try:
+            jobs = create_print_jobs(form=form, shop=shop)
+        except UploadFailed:
+            form.add_error(None, "We couldn't save your files. Please select them again and retry.")
+            return render(request, "customer/upload.html", {"shop": shop, "form": form}, status=503)
         request.session["upload_tokens"] = [item for item in tokens if item != token]
-        return redirect("printing:success", job_uuid=job.uuid)
+        return redirect("printing:success", job_uuid=jobs[0].uuid)
     return render(request, "customer/upload.html", {"shop": shop, "form": form})
 
 
 def request_success(request, job_uuid):
     job = get_object_or_404(PrintJob, uuid=job_uuid)
-    return render(request, "customer/success.html", {"job": job})
+    jobs = list(PrintJob.objects.filter(upload_batch=job.upload_batch, shop=job.shop).order_by("created_at", "pk")) if job.upload_batch else [job]
+    return render(request, "customer/success.html", {"job": job, "jobs": jobs})

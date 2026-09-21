@@ -115,6 +115,7 @@ class PrintJob(models.Model):
 
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     request_code = models.CharField(max_length=4, db_index=True)
+    upload_batch = models.UUIDField(null=True, blank=True, editable=False, db_index=True)
     customer_name = models.CharField(max_length=100)
     shop = models.ForeignKey(Shop, on_delete=models.PROTECT, related_name="print_jobs", db_index=True)
     original_filename = models.CharField(max_length=255)

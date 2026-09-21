@@ -68,3 +68,13 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .site-footer nav{display:flex;gap:20px;flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:900px){.workflow-five{grid-template-columns:repeat(2,minmax(0,1fr))}.workflow-five article:nth-child(even){border-right:0}.site-footer{align-items:flex-start;flex-wrap:wrap;gap:18px}.site-footer nav{width:100%;justify-content:flex-start}}
 @media(max-width:600px){.shell{width:min(100% - 24px,1160px)}.hero{padding-block:42px}.hero h1{font-size:clamp(38px,12vw,52px)}.hero-actions{align-items:stretch;flex-direction:column;gap:12px}.proof-strip .shell{gap:8px;justify-content:center;text-align:center}.workflow-five{grid-template-columns:1fr}.workflow-five article{border-right:0}.site-footer{padding-inline:18px}.site-footer nav{flex-direction:column;gap:10px}.request-code{font-size:clamp(40px,14vw,64px);letter-spacing:.1em}.success-card{padding:28px 18px}}
+
+/* Customer upload selection and batch receipt only. */
+#upload-form .selected-files{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:8px}
+#upload-form .selected-files li{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--line);border-radius:9px;padding:8px 10px}
+#upload-form .selected-files li>span{min-width:0;overflow-wrap:anywhere;font-size:13px}
+#upload-form .selected-files button{flex-shrink:0;min-width:44px;min-height:44px}
+#print-review #review-document{white-space:pre-line;overflow-wrap:anywhere}
+.success-card .uploaded-file-code{border-top:1px solid var(--line);padding-block:12px}
+.success-card .uploaded-file-code p{overflow-wrap:anywhere;margin-bottom:0}
+.success-card .uploaded-file-code .request-code{font-size:clamp(28px,9vw,64px);letter-spacing:.06em;white-space:nowrap}

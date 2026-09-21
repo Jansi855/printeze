@@ -4,6 +4,7 @@ import re
 import shutil
 import tempfile
 from datetime import timedelta
+from unittest.mock import patch
 
 import pymupdf
 from PIL import Image
@@ -107,6 +108,114 @@ class PrintJobFlowTests(TestCase):
         response = self.client.post(reverse("printing:shop_upload", args=[self.shop.slug]), self.upload_payload(png_file()))
         self.assertEqual(response.status_code, 302)
         self.assertEqual(PrintJob.objects.get().file_type, "png")
+
+    def test_multiple_uploads_preserve_settings_storage_and_batch_receipt(self):
+        for count in (2, 5):
+            with self.subTest(count=count):
+                files = [pdf_file(f"part-{i}.pdf") for i in range(count - 1)] + [png_file()]
+                contents = {file.name: file.read() for file in files}
+                for file in files:
+                    file.seek(0)
+                payload = self.upload_payload(files)
+                payload.update(page_choice="custom", page_range="1", color_mode="COLOR", orientation="LANDSCAPE")
+                response = self.client.post(reverse("printing:shop_upload", args=[self.shop.slug]), payload)
+                self.assertEqual(response.status_code, 302)
+                receipt = self.client.get(response.url)
+                jobs = receipt.context["jobs"]
+                self.assertEqual(len(jobs), count)
+                self.assertEqual(len({job.upload_batch for job in jobs}), 1)
+                self.assertIsNotNone(jobs[0].upload_batch)
+                self.assertEqual(len({job.request_code for job in jobs}), count)
+                for job in jobs:
+                    self.assertEqual(job.shop, self.shop)
+                    self.assertEqual(job.customer_name, "Ravi Tiwari")
+                    self.assertEqual((job.copies, job.page_range, job.color_mode, job.orientation), (2, "1", "COLOR", "LANDSCAPE"))
+                    with job.document.open("rb") as stored:
+                        self.assertEqual(stored.read(), contents[job.original_filename])
+                    self.assertContains(receipt, job.original_filename)
+                    self.assertContains(receipt, f"PZ-{job.request_code}")
+                    self.assertNotContains(receipt, job.document.name)
+
+    def test_every_file_is_validated_before_any_job_is_created(self):
+        invalid_files = [
+            ("bad.exe", b"MZ", "application/octet-stream", "Upload a PDF"),
+            ("bad.pdf", b"not a pdf", "application/pdf", "valid PDF"),
+            ("bad.png", b"not a png", "image/png", "valid PNG"),
+            ("bad.jpg", b"not a jpeg", "image/jpeg", "valid JPEG"),
+            ("bad.doc", b"not a doc", "application/msword", "valid DOC"),
+            ("bad.docx", b"not a zip", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "valid DOCX"),
+            ("bad.pdf", b"%PDF-1.7", "application/octet-stream", "file type"),
+            ("empty.pdf", b"", "application/pdf", "empty"),
+        ]
+        for name, data, mime, message in invalid_files:
+            for position in (0, 1):
+                with self.subTest(name=name, position=position):
+                    files = [pdf_file()]
+                    files.insert(position, SimpleUploadedFile(name, data, content_type=mime))
+                    payload = self.upload_payload(files)
+                    response = self.client.post(reverse("printing:shop_upload", args=[self.shop.slug]), payload)
+                    self.assertContains(response, name)
+                    self.assertContains(response, message)
+                    self.assertFalse(PrintJob.objects.exists())
+                    self.assertIn(payload["submission_token"], self.client.session["upload_tokens"])
+
+    @override_settings(MAX_UPLOAD_SIZE_MB=1)
+    def test_each_file_size_and_shop_capability_are_enforced(self):
+        payload = self.upload_payload([pdf_file(), pdf_file("big.pdf", size_padding=1024 * 1024)])
+        response = self.client.post(reverse("printing:shop_upload", args=[self.shop.slug]), payload)
+        self.assertContains(response, "big.pdf: File must be 1 MB or smaller")
+        self.assertFalse(PrintJob.objects.exists())
+        self.shop.supports_images = False
+        self.shop.save()
+        payload = self.upload_payload([pdf_file(), png_file()])
+        response = self.client.post(reverse("printing:shop_upload", args=[self.shop.slug]), payload)
+        self.assertContains(response, "not accepting image files")
+        self.assertFalse(PrintJob.objects.exists())
+
+    def test_upload_requires_at_least_one_file(self):
+        payload = self.upload_payload()
+        payload.pop("document")
+        response = self.client.post(reverse("printing:shop_upload", args=[self.shop.slug]), payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["form"].errors["document"])
+        self.assertFalse(PrintJob.objects.exists())
+
+    def test_repeated_batch_submission_is_rejected(self):
+        payload = self.upload_payload([pdf_file(), png_file()])
+        self.assertEqual(self.client.post(reverse("printing:shop_upload", args=[self.shop.slug]), payload).status_code, 302)
+        payload["document"] = [pdf_file(), png_file()]
+        response = self.client.post(reverse("printing:shop_upload", args=[self.shop.slug]), payload)
+        self.assertContains(response, "already submitted or expired")
+        self.assertEqual(PrintJob.objects.count(), 2)
+
+    def test_failed_batch_rolls_back_database_and_private_storage(self):
+        from .test_storage_portability import PATHLESS_STORAGES, PathlessMemoryStorage
+        PathlessMemoryStorage.files.clear()
+        original_save = PrintJob.save
+        def fail_second_save(job, *args, **kwargs):
+            original_save(job, *args, **kwargs)
+            if job.original_filename == "second.pdf":
+                raise OSError("Simulated database/storage failure after file save")
+        with override_settings(STORAGES=PATHLESS_STORAGES), patch.object(PrintJob, "save", fail_second_save):
+            payload = self.upload_payload([pdf_file(), pdf_file("second.pdf")])
+            response = self.client.post(reverse("printing:shop_upload", args=[self.shop.slug]), payload)
+        self.assertContains(response, "select them again and retry", status_code=503)
+        self.assertFalse(PrintJob.objects.exists())
+        self.assertFalse(PathlessMemoryStorage.files)
+        self.assertIn(payload["submission_token"], self.client.session["upload_tokens"])
+
+    def test_legacy_receipt_does_not_include_other_unbatched_jobs(self):
+        job = self.create_job()
+        other = self.create_job(document=pdf_file("other.pdf"))
+        response = self.client.get(reverse("printing:success", args=[job.uuid]))
+        self.assertEqual(response.context["jobs"], [job])
+        self.assertNotContains(response, other.original_filename)
+
+    def test_upload_page_retains_route_and_supports_multiple_files(self):
+        response = self.client.get(reverse("printing:shop_upload", args=[self.shop.slug]))
+        self.assertContains(response, 'name="document"')
+        self.assertContains(response, "multiple")
+        self.assertContains(response, 'id="selected-files"')
 
     def test_repeated_submission_token_cannot_create_a_duplicate(self):
         payload = self.upload_payload()

@@ -2,11 +2,11 @@
 {% block header %}<header class="compact-header"><a class="brand" href="{% url 'home' %}"><span class="brand-mark" aria-hidden="true">P</span><span>Printeze</span></a><span class="shop-pill">{{ shop.name }}</span></header>{% endblock %}
 {% block content %}
 <div class="upload-shell">
-  <div class="upload-intro"><span class="eyebrow"><span class="pulse-dot"></span> Printing at {{ shop.name }}</span><h1>Print your document</h1><p>{% if shop.city %}{{ shop.city }} · {% endif %}Choose your file and print settings. We’ll give you a code to tell the counter.</p></div>
+  <div class="upload-intro"><span class="eyebrow"><span class="pulse-dot"></span> Printing at {{ shop.name }}</span><h1>Print your documents</h1><p>{% if shop.city %}{{ shop.city }} · {% endif %}Choose your files and print settings. The same settings apply to every file. We’ll give you a code for each file to tell the counter.</p></div>
   <form method="post" enctype="multipart/form-data" class="upload-card" id="upload-form" novalidate>{% csrf_token %}{{ form.submission_token }}
     {% if form.non_field_errors %}<div class="alert alert-error">{{ form.non_field_errors }}</div>{% endif %}
     <div class="form-group"><label for="{{ form.customer_name.id_for_label }}">Your name <span>*</span></label>{{ form.customer_name }}{% for error in form.customer_name.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
-    <div class="form-group"><label for="{{ form.document.id_for_label }}">Document <span>*</span></label><label class="file-drop" for="{{ form.document.id_for_label }}"><span class="upload-symbol">↑</span><strong>Choose a file</strong><small>PDF, JPG, PNG, DOC or DOCX · max 20 MB</small><span id="file-name" class="file-selected">No file selected</span></label>{{ form.document }}{% for error in form.document.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
+    <div class="form-group"><label for="{{ form.document.id_for_label }}">Documents <span>*</span></label><label class="file-drop" for="{{ form.document.id_for_label }}"><span class="upload-symbol">↑</span><strong>Upload Files</strong><small>PDF, JPG, PNG, DOC or DOCX · max {{ form.max_upload_size_mb }} MB per file</small><span id="file-name" class="file-selected" aria-live="polite">No files selected</span></label>{{ form.document }}<ul id="selected-files" class="selected-files" aria-label="Selected files"></ul>{% if form.is_bound %}<small class="field-error">Please select your files again before retrying.</small>{% endif %}{% for error in form.document.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
     <fieldset class="form-group"><legend>Print type</legend><div class="choice-cards">{% for radio in form.color_mode %}<label class="choice-card">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>{% endfor %}</div></fieldset>
     <div class="form-grid">
       <div class="form-group"><label for="{{ form.copies.id_for_label }}">Copies</label><div class="stepper"><button type="button" data-step="-1" aria-label="Decrease copies">−</button>{{ form.copies }}<button type="button" data-step="1" aria-label="Increase copies">+</button></div>{% for error in form.copies.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
@@ -17,13 +17,13 @@
     <fieldset class="form-group"><legend>Pages</legend><div class="inline-radios">{% for radio in form.page_choice %}<label>{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>{% endfor %}</div><div id="page-range-wrap" class="page-range">{{ form.page_range }}{% for error in form.page_range.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div></fieldset>
     <button class="button button-wide" id="review-button" type="button"><span>Review print request</span><span aria-hidden="true">→</span></button>
     <noscript><button class="button button-wide" type="submit">Submit print request →</button></noscript>
-    <p class="privacy-note">⌁ Your document is temporarily stored for printing and is automatically deleted after completion or expiry.</p>
+    <p class="privacy-note">You’ll receive a separate request code for each file.</p><p class="privacy-note">⌁ Your files are temporarily stored for printing and are automatically deleted after completion or expiry.</p>
   </form>
   <section class="upload-card review-card" id="print-review" aria-labelledby="review-title" hidden>
     <span class="kicker">REVIEW YOUR PRINT</span><h2 id="review-title">Check before sending</h2>
     <dl class="review-list">
       <div><dt>Printing at</dt><dd id="review-shop">{{ shop.name }}</dd></div>
-      <div><dt>Document</dt><dd id="review-document"></dd></div>
+      <div><dt>Documents</dt><dd id="review-document"></dd></div>
       <div><dt>Customer</dt><dd id="review-customer"></dd></div>
       <div><dt>Printing</dt><dd id="review-colour"></dd></div>
       <div><dt>Paper</dt><dd id="review-paper"></dd></div>
@@ -33,7 +33,7 @@
       <div><dt>Orientation</dt><dd id="review-orientation"></dd></div>
     </dl>
     <div class="review-actions"><button class="button button-secondary" id="edit-request" type="button">Edit</button><button class="button" id="submit-button" type="submit" form="upload-form"><span class="button-label">Submit print request</span><span aria-hidden="true">→</span></button></div>
-    <p class="privacy-note">⌁ Your document is temporarily stored for printing and removed after completion or expiry.</p>
+    <p class="privacy-note">⌁ Your files are temporarily stored for printing and removed after completion or expiry.</p>
   </section>
 </div>
 {% endblock %}{% block footer %}<footer class="mini-footer">Powered by <strong>Printeze</strong> · <a href="{% url 'privacy' %}">Privacy</a></footer>{% endblock %}

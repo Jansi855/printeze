@@ -38,8 +38,8 @@ jobs:
       - name: Run tests
         run: python manage.py test
 
-      - name: Run location JavaScript tests
-        run: node --test business/location_frontend.test.cjs
+      - name: Run browser JavaScript tests
+        run: node --test business/location_frontend.test.cjs printing/upload_frontend.test.cjs
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/prod'

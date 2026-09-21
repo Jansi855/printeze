@@ -16,7 +16,30 @@ ALLOWED_MIME_TYPES = {
 }
 
 
+class MultipleFileInput(forms.FileInput):
+    allow_multiple_selected = True
+
+
+class MultipleFileField(forms.FileField):
+    widget = MultipleFileInput
+
+    def clean(self, data, initial=None):
+        uploads = data if isinstance(data, (list, tuple)) else [data]
+        if not uploads:
+            uploads = [None]
+        cleaned, errors = [], []
+        for upload in uploads:
+            try:
+                cleaned.append(super().clean(upload, initial))
+            except forms.ValidationError as exc:
+                errors.extend(f"{getattr(upload, 'name', 'Document')}: {message}" for message in exc.messages)
+        if errors:
+            raise forms.ValidationError(errors)
+        return cleaned
+
+
 class PrintJobForm(forms.ModelForm):
+    document = MultipleFileField(max_length=500, widget=MultipleFileInput(attrs={"accept": ".pdf,.jpg,.jpeg,.png,.doc,.docx"}))
     submission_token = forms.CharField(widget=forms.HiddenInput)
     page_choice = forms.ChoiceField(choices=(("all", "All pages"), ("custom", "Custom range")), initial="all", widget=forms.RadioSelect)
 
@@ -25,7 +48,6 @@ class PrintJobForm(forms.ModelForm):
         fields = ["customer_name", "document", "color_mode", "copies", "paper_size", "print_side", "page_choice", "page_range", "orientation"]
         widgets = {
             "customer_name": forms.TextInput(attrs={"placeholder": "e.g. Ravi Tiwari", "autocomplete": "name"}),
-            "document": forms.FileInput(attrs={"accept": ".pdf,.jpg,.jpeg,.png,.doc,.docx"}),
             "color_mode": forms.RadioSelect,
             "copies": forms.NumberInput(attrs={"min": 1, "max": 20, "inputmode": "numeric"}),
             "paper_size": forms.Select,
@@ -37,6 +59,8 @@ class PrintJobForm(forms.ModelForm):
     def __init__(self, *args, shop=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.shop = shop
+        self.documents = []
+        self.max_upload_size_mb = settings.MAX_UPLOAD_SIZE_MB
         if not shop:
             return
         self.fields["color_mode"].choices = [choice for choice in PrintJob.ColorMode.choices if (choice[0] == PrintJob.ColorMode.BW and shop.supports_bw) or (choice[0] == PrintJob.ColorMode.COLOR and shop.supports_color)]
@@ -53,7 +77,21 @@ class PrintJobForm(forms.ModelForm):
         return " ".join(self.cleaned_data["customer_name"].split())
 
     def clean_document(self):
-        uploaded = self.cleaned_data.get("document")
+        documents = self.cleaned_data["document"]
+        errors = []
+        for uploaded in documents:
+            try:
+                self.validate_document(uploaded)
+            except forms.ValidationError as exc:
+                errors.extend(f"{uploaded.name}: {message}" for message in exc.messages)
+        if errors:
+            raise forms.ValidationError(errors)
+        self.documents = documents
+        # ModelForm still validates one document per PrintJob. The service creates
+        # a separate job for every validated file in documents.
+        return documents[0]
+
+    def validate_document(self, uploaded):
         if not uploaded:
             raise forms.ValidationError("Choose a document to print.")
         if uploaded.size == 0:

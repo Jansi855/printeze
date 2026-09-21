@@ -1,5 +1,6 @@
 import logging
 import secrets
+import uuid
 from datetime import timedelta
 from pathlib import Path
 
@@ -21,18 +22,44 @@ def generate_request_code():
     raise RuntimeError("Could not allocate a request code. Please try again.")
 
 
-def create_print_job(*, form, shop):
-    with transaction.atomic():
-        job = form.save(commit=False)
-        job.shop = shop
-        job.request_code = generate_request_code()
-        job.original_filename = Path(form.cleaned_data["document"].name).name[:255]
-        job.file_type = Path(job.original_filename).suffix.lower().lstrip(".")
-        job.file_size = form.cleaned_data["document"].size
-        job.expires_at = timezone.now() + timedelta(minutes=settings.PRINT_JOB_EXPIRY_MINUTES)
-        job.save()
-    logger.info("Print file uploaded and job created", extra={"job_uuid": str(job.uuid), "shop_id": shop.pk})
-    return job
+class UploadFailed(Exception):
+    pass
+
+
+def create_print_jobs(*, form, shop):
+    """Save the validated selection together, retaining each job's file lifecycle."""
+    batch = uuid.uuid4()
+    jobs = []
+    preferences = {name: form.cleaned_data[name] for name in (
+        "customer_name", "color_mode", "copies", "paper_size", "print_side",
+        "page_range", "orientation",
+    )}
+    expires_at = timezone.now() + timedelta(minutes=settings.PRINT_JOB_EXPIRY_MINUTES)
+    try:
+        with transaction.atomic():
+            for uploaded in form.documents:
+                filename = Path(uploaded.name).name[:255]
+                job = PrintJob(
+                    **preferences, shop=shop, upload_batch=batch,
+                    request_code=generate_request_code(), document=uploaded,
+                    original_filename=filename, file_type=Path(filename).suffix.lower().lstrip("."),
+                    file_size=uploaded.size, expires_at=expires_at,
+                )
+                jobs.append(job)
+                job.save()
+    except Exception as exc:
+        # Database rollback does not roll back private storage writes.
+        for job in jobs:
+            if job.document and job.document._committed:
+                try:
+                    job.document.storage.delete(job.document.name)
+                except Exception:
+                    logger.exception("Failed to remove rolled-back upload", extra={"job_uuid": str(job.uuid)})
+        logger.exception("Print upload batch failed", extra={"shop_id": shop.pk})
+        raise UploadFailed from exc
+    for job in jobs:
+        logger.info("Print file uploaded and job created", extra={"job_uuid": str(job.uuid), "shop_id": shop.pk})
+    return jobs
 
 
 def delete_print_file(job):
