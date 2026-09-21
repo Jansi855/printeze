@@ -10,6 +10,7 @@ urlpatterns = [
     path("settings/", views.settings_view, name="settings"),
     path("qr/", views.qr_page, name="qr"),
     path("qr/image/", views.qr_image, name="qr_image"),
+    path("qr/poster.png", views.qr_poster_image, name="qr_poster_image"),
     path("qr/poster/", views.qr_poster, name="qr_poster"),
     path("analytics/", views.analytics, name="analytics"),
     path("activity/", views.activity, name="activity"),

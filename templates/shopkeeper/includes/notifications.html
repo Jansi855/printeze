@@ -1,0 +1,11 @@
+<div class="notification-toasts" data-notification-toasts aria-live="polite" aria-atomic="false"></div>
+<template id="notification-item-template">
+  <article class="notification-item"><span class="notification-item-icon" aria-hidden="true">P</span><div><a data-notification-link></a><p data-notification-file></p><small data-notification-meta></small></div></article>
+</template>
+<template id="notification-toast-template">
+  <article class="request-toast">
+    <div class="request-toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z"/></svg></div>
+    <div class="request-toast-copy"><strong>New print request</strong><a data-toast-link></a><p data-toast-file></p><small data-toast-meta></small><a class="request-toast-action" data-toast-action>View Request <span aria-hidden="true">→</span></a></div>
+    <button class="toast-close" type="button" aria-label="Dismiss notification">×</button>
+  </article>
+</template>

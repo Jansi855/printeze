@@ -1,0 +1,51 @@
+<header class="dashboard-navbar" data-dashboard-navbar{% if shop %} data-shop-id="{{ shop.uuid }}" data-updates-url="{% url 'staff_dashboard:jobs_updates' %}"{% endif %}>
+  <div class="dashboard-navbar-inner">
+    <a class="brand brand-inverse dashboard-brand" href="{% url 'business:dashboard' %}" aria-label="Printeze dashboard" data-dashboard-link>
+      <span class="brand-mark" aria-hidden="true">P</span><span>Printeze</span>
+    </a>
+    <button class="dashboard-menu-button" type="button" aria-expanded="false" aria-controls="dashboard-navigation">
+      <span class="visually-hidden">Open dashboard menu</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <nav id="dashboard-navigation" class="dashboard-navigation" aria-label="Shopkeeper navigation">
+      <div class="dashboard-nav-links">
+        <a href="{% url 'business:dashboard' %}" data-dashboard-link {% if request.resolver_match.namespace == 'business' and request.resolver_match.url_name == 'dashboard' %}class="active" aria-current="page"{% endif %}>Dashboard</a>
+        {% if shop.status == 'ACTIVE' %}
+          <a href="{% url 'staff_dashboard:dashboard' %}" data-dashboard-link {% if request.resolver_match.namespace == 'staff_dashboard' and request.resolver_match.url_name != 'qr' and request.resolver_match.url_name != 'shop_qr' %}class="active" aria-current="page"{% endif %}>Queue</a>
+          <a href="{% url 'business:qr' %}" data-dashboard-link {% if request.resolver_match.namespace == 'business' and request.resolver_match.url_name == 'qr' or request.resolver_match.namespace == 'staff_dashboard' and request.resolver_match.url_name == 'qr' %}class="active" aria-current="page"{% endif %}>QR</a>
+          <a href="{% url 'business:analytics' %}" data-dashboard-link {% if request.resolver_match.namespace == 'business' and request.resolver_match.url_name == 'analytics' %}class="active" aria-current="page"{% endif %}>Reports</a>
+        {% else %}
+          <a href="{% url 'business:settings' %}" data-dashboard-link {% if request.resolver_match.namespace == 'business' and request.resolver_match.url_name == 'settings' %}class="active" aria-current="page"{% endif %}>Shop Settings</a>
+        {% endif %}
+      </div>
+      <div class="dashboard-nav-actions">
+        {% if shop.status == 'ACTIVE' %}
+          <details class="dashboard-popover notification-popover">
+            <summary class="notification-button" aria-label="Open notifications">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg>
+              <span class="notification-badge" data-notification-badge hidden>0</span>
+            </summary>
+            <div class="dashboard-popover-panel notification-panel">
+              <div class="popover-heading"><div><span class="kicker">LIVE UPDATES</span><h2>Notifications</h2></div><button type="button" class="sound-toggle" data-sound-toggle aria-pressed="true">Sound on</button></div>
+              <div class="notification-list" data-notification-list><p class="notification-empty">New print requests will appear here.</p></div>
+              <a class="notification-queue-link" href="{% url 'staff_dashboard:dashboard' %}" data-dashboard-link>View Queue <span aria-hidden="true">→</span></a>
+            </div>
+          </details>
+        {% endif %}
+        <details class="dashboard-popover profile-popover">
+          <summary class="profile-button" aria-label="Open profile menu">
+            <span class="profile-avatar" aria-hidden="true">{% firstof user.first_name|slice:':1'|upper user.username|slice:':1'|upper shop.name|slice:':1'|upper 'P' %}</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+          </summary>
+          <div class="dashboard-popover-panel profile-panel">
+            <strong>{{ shop.name|default:"Printeze shop" }}</strong>
+            <span>{{ user.get_full_name|default:user.get_username }}</span>
+            {% if shop %}<a href="{% url 'business:account' %}" data-dashboard-link>Account</a><a href="{% url 'business:settings' %}" data-dashboard-link>Shop Settings</a>{% endif %}
+            <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Logout</button></form>
+          </div>
+        </details>
+        <form class="dashboard-logout" method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Logout</button></form>
+      </div>
+    </nav>
+  </div>
+</header>

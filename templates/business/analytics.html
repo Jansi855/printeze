@@ -1,7 +1,7 @@
 {% extends "business/base_business.html" %}
 {% block title %}Reports · Printeze{% endblock %}
 {% block business_content %}
-<div class="page-heading"><span class="kicker">REPORTS</span><h1>Shop activity</h1><p>Operational metadata only. Customer document contents are never used for reports.</p></div>
+<div class="dashboard-title"><div><span class="kicker">REPORTS</span><h1>Printing activity</h1><p>View completed and historical requests. Customer document contents are never used for reports.</p></div></div>
 <div class="stats-grid owner-stats"><article><span>Today</span><strong>{{ stats.today }}</strong></article><article><span>This week</span><strong>{{ stats.week }}</strong></article><article><span>Completed</span><strong>{{ stats.completed }}</strong></article><article><span>Expired</span><strong>{{ stats.expired }}</strong></article><article><span>Cancelled</span><strong>{{ stats.cancelled }}</strong></article><article><span>B&amp;W / Colour</span><strong>{{ stats.bw }} / {{ stats.color }}</strong></article></div>
 <section class="panel"><h2>Last seven days</h2>{% if daily %}<div class="bar-list">{% for row in daily %}<div><span>{{ row.day }}</span><meter min="0" max="20" value="{{ row.total }}">{{ row.total }}</meter><strong>{{ row.total }}</strong></div>{% endfor %}</div>{% else %}<div class="empty-state"><strong>No printing activity yet.</strong></div>{% endif %}</section>
 {% endblock %}

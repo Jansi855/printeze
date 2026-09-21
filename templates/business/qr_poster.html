@@ -1,1 +1,15 @@
-{% load static %}<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>QR poster · {{ shop.name }}</title><link rel="stylesheet" href="{% static 'css/app.css' %}"></head><body class="poster-body"><main class="qr-poster"><span class="brand"><span class="brand-mark" aria-hidden="true">P</span> Printeze</span><h1>NEED A PRINTOUT?</h1><img src="{% url 'business:qr_image' %}" alt="Scan to upload to {{ shop.name }}"><h2>Scan here</h2><ol><li>Upload your file</li><li>Tell us your code</li><li>Collect your print</li></ol><strong>{{ shop.name }}</strong><p>Scan • Upload • Print</p><button class="button no-print" onclick="window.print()">Print poster</button></main></body></html>
+{% load static %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QR poster · {{ shop.name }}</title><link rel="stylesheet" href="{% static 'css/app.css' %}"></head>
+<body class="poster-body">
+  <main class="qr-poster">
+    <span class="brand qr-poster-brand"><span class="brand-mark" aria-hidden="true">P</span><span>Printeze</span></span>
+    <span class="kicker">CUSTOMER UPLOAD QR</span>
+    <h1>{{ shop.name }}</h1>
+    <div class="qr-poster-code"><img src="{% url 'business:qr_image' %}" alt="Scan to upload to {{ shop.name }}"></div>
+    <h2>Scan to upload your document</h2>
+    <p class="qr-poster-url">{% url 'printing:shop_upload' shop.slug %}</p>
+    <p class="qr-poster-tagline">Scan. Upload. Print. Deleted.</p>
+    <p class="qr-poster-note">A simple, private way to send files for printing.</p>
+    <button class="button no-print" type="button" onclick="window.print()">Print Poster</button>
+  </main>
+</body></html>

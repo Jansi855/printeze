@@ -2,6 +2,7 @@ import io
 from datetime import timedelta
 
 import qrcode
+from PIL import Image, ImageDraw, ImageFont
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.decorators import login_required
@@ -157,12 +158,15 @@ def qr_page(request):
 
 def _qr_response(request, shop, download=False):
     upload_url = request.build_absolute_uri(reverse("printing:shop_upload", args=[shop.slug]))
-    image = qrcode.make(upload_url)
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_Q, box_size=14, border=4)
+    qr.add_data(upload_url)
+    qr.make(fit=True)
+    image = qr.make_image(fill_color="#102019", back_color="white")
     output = io.BytesIO()
     image.save(output, format="PNG")
     response = HttpResponse(output.getvalue(), content_type="image/png")
     disposition = "attachment" if download else "inline"
-    response["Content-Disposition"] = f'{disposition}; filename="printezy-{shop.slug}-qr.png"'
+    response["Content-Disposition"] = f'{disposition}; filename="printeze-{shop.slug}-qr.png"'
     return response
 
 
@@ -172,6 +176,55 @@ def qr_image(request):
     if shop.status != Shop.Status.ACTIVE:
         raise Http404("QR unavailable")
     return _qr_response(request, shop, request.GET.get("download") == "1")
+
+
+def _poster_font(size, bold=False):
+    filenames = ("DejaVuSans-Bold.ttf", "Arial Bold.ttf") if bold else ("DejaVuSans.ttf", "Arial.ttf")
+    for filename in filenames:
+        try:
+            return ImageFont.truetype(filename, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
+def _centered_text(draw, xy_y, text, font, fill, canvas_width=1400):
+    box = draw.textbbox((0, 0), text, font=font)
+    draw.text(((canvas_width - (box[2] - box[0])) / 2, xy_y), text, font=font, fill=fill)
+
+
+@login_required(login_url="login")
+def qr_poster_image(request):
+    shop = _owner_shop(request)
+    if shop.status != Shop.Status.ACTIVE:
+        raise Http404("QR unavailable")
+    upload_url = request.build_absolute_uri(reverse("printing:shop_upload", args=[shop.slug]))
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_Q, box_size=18, border=4)
+    qr.add_data(upload_url)
+    qr.make(fit=True)
+    qr_image = qr.make_image(fill_color="#102019", back_color="white").convert("RGB")
+    qr_image = qr_image.resize((760, 760), Image.Resampling.NEAREST)
+
+    poster = Image.new("RGB", (1400, 1800), "#F8FAF5")
+    draw = ImageDraw.Draw(poster)
+    draw.rounded_rectangle((70, 70, 1330, 1730), radius=38, fill="white", outline="#DCE7D7", width=4)
+    draw.rounded_rectangle((120, 120, 210, 210), radius=20, fill="#102019")
+    logo_font = _poster_font(54, bold=True)
+    draw.text((147, 132), "P", font=logo_font, fill="#C9F45C")
+    draw.text((240, 135), "Printeze", font=_poster_font(54, bold=True), fill="#17251F")
+    _centered_text(draw, 300, shop.name.upper(), _poster_font(64, bold=True), "#17251F")
+    _centered_text(draw, 390, "CUSTOMER UPLOAD QR", _poster_font(28, bold=True), "#5F7067")
+    poster.paste(qr_image, (320, 500))
+    _centered_text(draw, 1315, "Scan to upload your document", _poster_font(42, bold=True), "#17251F")
+    _centered_text(draw, 1385, upload_url, _poster_font(24), "#657069")
+    draw.line((200, 1490, 1200, 1490), fill="#DCE7D7", width=3)
+    _centered_text(draw, 1540, "Scan. Upload. Print. Deleted.", _poster_font(31, bold=True), "#2F6B4F")
+    _centered_text(draw, 1610, "A simple, private way to send files for printing.", _poster_font(24), "#657069")
+    output = io.BytesIO()
+    poster.save(output, format="PNG", optimize=True)
+    response = HttpResponse(output.getvalue(), content_type="image/png")
+    response["Content-Disposition"] = f'attachment; filename="printeze-{shop.slug}-qr-poster.png"'
+    return response
 
 
 @login_required(login_url="login")

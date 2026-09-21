@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load static %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block body_class %}dashboard-body{% endblock %}
+{% block header %}
+  {% with nav_shop=shop|default:user.owned_shop %}
+    {% include "shopkeeper/includes/navbar.html" with shop=nav_shop %}
+  {% endwith %}
+{% endblock %}
+{% block content %}
+  {% include "shopkeeper/includes/page_loader.html" %}
+  {% include "shopkeeper/includes/notifications.html" %}
+  <div class="dashboard-shell dashboard-page-enter">
+    {% block shopkeeper_content %}{% endblock %}
+  </div>
+{% endblock %}
+{% block footer %}{% endblock %}
+{% block scripts %}
+  <script src="{% static 'js/shopkeeper.js' %}" defer></script>
+  {% block dashboard_scripts %}{% endblock %}
+{% endblock %}

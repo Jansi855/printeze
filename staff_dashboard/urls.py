@@ -6,6 +6,7 @@ urlpatterns = [
     path("dashboard/", views.dashboard, name="dashboard"),
     path("jobs/", views.dashboard, name="jobs"),
     path("jobs/fragment/", views.jobs_fragment, name="jobs_fragment"),
+    path("jobs/updates/", views.jobs_updates, name="jobs_updates"),
     path("job/<uuid:job_uuid>/", views.job_detail, name="job_detail"),
     path("job/<uuid:job_uuid>/printing/", views.mark_printing, name="mark_printing"),
     path("job/<uuid:job_uuid>/complete/", views.complete_job, name="complete_job"),

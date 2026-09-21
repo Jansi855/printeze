@@ -1,1 +1,31 @@
-{% extends "business/base_business.html" %}{% block title %}Shop QR · Printeze{% endblock %}{% block business_content %}<div class="page-heading"><span class="kicker">QR CODE</span><h1>Bring customers to {{ shop.name }}</h1><p>This QR contains only your public shop upload URL—never credentials or document links.</p></div><section class="qr-owner panel"><img src="{% url 'business:qr_image' %}" alt="QR code for {{ shop.name }} customer upload"><div><label for="upload-url">Customer upload URL</label><input id="upload-url" value="{{ upload_url }}" readonly><div class="quick-actions"><button class="button" type="button" data-copy-target="upload-url">Copy customer URL</button><a class="button button-secondary" href="{% url 'business:qr_image' %}?download=1">Download QR</a><a class="button button-secondary" href="{% url 'business:qr_poster' %}" target="_blank">Print QR poster</a></div></div></section>{% endblock %}
+{% extends "business/base_business.html" %}
+{% block title %}Customer upload QR · Printeze{% endblock %}
+{% block business_content %}
+<div class="dashboard-title">
+  <div><span class="kicker">SHOP QR</span><h1>Customer upload QR</h1><p>Share this QR at your counter so customers can send print documents directly to {{ shop.name }}.</p></div>
+  <span class="status status-active">Active</span>
+</div>
+<div class="qr-experience">
+  <section class="qr-preview-shell" aria-label="Branded QR poster preview">
+    <div class="qr-preview-card">
+      <span class="brand qr-preview-brand"><span class="brand-mark" aria-hidden="true">P</span><span>Printeze</span></span>
+      <div class="qr-shop-label"><span>Customer upload</span><h2>{{ shop.name }}</h2></div>
+      <div class="qr-image-frame"><img src="{% url 'business:qr_image' %}" alt="QR code for {{ shop.name }} customer upload"></div>
+      <strong>Scan to upload your document</strong>
+      <small>{{ upload_url }}</small>
+      <p>Scan. Upload. Print. Deleted.</p>
+    </div>
+  </section>
+  <aside class="qr-actions-card">
+    <span class="kicker">READY FOR YOUR COUNTER</span>
+    <h2>Download a polished, print-ready poster.</h2>
+    <p>The branded PNG is generated at high resolution with a reliable high-correction QR code.</p>
+    <div class="qr-primary-actions">
+      <a class="button qr-download-button" href="{% url 'business:qr_poster_image' %}" data-loader-action><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 21h14"/></svg>Download QR Poster</a>
+      <a class="button button-secondary" href="{% url 'business:qr_poster' %}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z"/></svg>Print Poster</a>
+    </div>
+    <div class="qr-url-control"><label for="upload-url">Customer upload URL</label><div><input id="upload-url" value="{{ upload_url }}" readonly><button class="button button-secondary button-small" type="button" data-copy-target="upload-url">Copy URL</button></div></div>
+    <div class="qr-tip"><span aria-hidden="true">✓</span><p><strong>Designed for reliable scanning</strong><br>Keep the full poster visible and avoid folding across the QR code.</p></div>
+  </aside>
+</div>
+{% endblock %}

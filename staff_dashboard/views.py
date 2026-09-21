@@ -5,10 +5,11 @@ import qrcode
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
-from django.http import FileResponse, Http404, HttpResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_GET, require_POST
 
 from printing.models import PrintJob, Shop
@@ -76,6 +77,50 @@ def jobs_fragment(request):
     latest = jobs.first()
     response = render(request, "staff/_job_rows.html", {"jobs": jobs})
     response["X-Printeze-Latest"] = str(latest.uuid) if latest else ""
+    return response
+
+
+@login_required
+@require_GET
+def jobs_updates(request):
+    """Return a minimal, shop-scoped payload for the dashboard notification poller."""
+    # Capture the upper bound before querying so jobs created during this request
+    # are picked up by the next poll instead of falling between two cursors.
+    cursor = timezone.now()
+    jobs = jobs_for_user(request.user)
+    pending_count = jobs.filter(status=PrintJob.Status.PENDING).count()
+    latest = jobs.order_by("-created_at").values_list("created_at", flat=True).first()
+    since = parse_datetime(request.GET.get("since", ""))
+    if since and timezone.is_naive(since):
+        since = timezone.make_aware(since, timezone.get_current_timezone())
+    new_jobs = []
+    next_cursor = cursor
+    if since:
+        candidates = list(jobs.filter(
+            status=PrintJob.Status.PENDING,
+            created_at__gt=since,
+            created_at__lte=cursor,
+        ).order_by("created_at")[:11])
+        if len(candidates) > 10:
+            candidates = candidates[:10]
+            next_cursor = candidates[-1].created_at
+        for job in candidates:
+            new_jobs.append({
+                "id": str(job.uuid),
+                "request_code": f"PZ-{job.request_code}",
+                "filename": job.original_filename,
+                "summary": f"{job.get_paper_size_display()} • {job.get_color_mode_display()} • {job.copies} cop{'y' if job.copies == 1 else 'ies'}",
+                "source": "QR",
+                "created_at": job.created_at.isoformat(),
+                "url": reverse("staff_dashboard:job_detail", kwargs={"job_uuid": job.uuid}),
+            })
+    response = JsonResponse({
+        "pending_count": pending_count,
+        "latest_created_at": latest.isoformat() if latest else None,
+        "cursor": next_cursor.isoformat(),
+        "new_jobs": new_jobs,
+    })
+    response["Cache-Control"] = "private, no-store"
     return response
 
 

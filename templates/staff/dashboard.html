@@ -1,5 +1,5 @@
 {% extends "staff/base_staff.html" %}{% block title %}Print queue · Printeze{% endblock %}
-{% block content %}<div class="dashboard shell-wide">
+{% block shopkeeper_content %}<div class="dashboard">
   {% if messages %}{% for message in messages %}<div class="alert alert-{{ message.tags }}">{{ message }}</div>{% endfor %}{% endif %}
   <div class="dashboard-title"><div><span class="kicker">PRINT QUEUE</span><h1>Print queue</h1><p>New requests appear here automatically.</p></div><div class="live-chip"><span class="pulse-dot"></span> Live</div></div>
   <div class="stats-grid"><article><span>Waiting</span><strong>{{ stats.pending }}</strong><small>Pending requests</small></article><article><span>In progress</span><strong>{{ stats.printing }}</strong><small>Currently printing</small></article><article><span>Completed</span><strong>{{ stats.completed_today }}</strong><small>Today</small></article><article><span>Expired</span><strong>{{ stats.expired }}</strong><small>Cleaned up</small></article></div>
