@@ -11,7 +11,7 @@ from PIL import Image
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -216,6 +216,19 @@ class PrintJobFlowTests(TestCase):
         self.assertContains(response, 'name="document"')
         self.assertContains(response, "multiple")
         self.assertContains(response, 'id="selected-files"')
+
+    def test_stale_upload_post_redirects_to_a_fresh_form_instead_of_raw_csrf_error(self):
+        csrf_client = Client(enforce_csrf_checks=True)
+        response = csrf_client.post(
+            reverse("printing:shop_upload", args=[self.shop.slug]),
+            {"customer_name": "Ravi"},
+        )
+        expected = f'{reverse("printing:shop_upload", args=[self.shop.slug])}?upload_error=expired'
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response["Location"], expected)
+        self.assertIn("no-store", response["Cache-Control"])
+        fresh = csrf_client.get(response["Location"])
+        self.assertContains(fresh, "previous upload could not be safely resubmitted")
 
     def test_repeated_submission_token_cannot_create_a_duplicate(self):
         payload = self.upload_payload()

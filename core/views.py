@@ -1,4 +1,7 @@
-from django.http import HttpResponse, JsonResponse
+import re
+from urllib.parse import urlencode
+
+from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.urls import reverse
 from django.shortcuts import render
 
@@ -64,6 +67,16 @@ def bad_request(request, exception):
 
 def permission_denied(request, exception):
     return render(request, "errors/403.html", status=403)
+
+
+def csrf_failure(request, reason=""):
+    """Turn stale customer-upload POST replays into a safe, fresh GET."""
+    if request.method == "POST" and re.fullmatch(r"/s/[-a-zA-Z0-9_]+/", request.path):
+        response = HttpResponseRedirect(f"{request.path}?{urlencode({'upload_error': 'expired'})}")
+        response.status_code = 303
+        response["Cache-Control"] = "no-store"
+        return response
+    return render(request, "errors/403.html", {"csrf_failed": True}, status=403)
 
 
 def server_error(request):

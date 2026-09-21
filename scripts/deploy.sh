@@ -8,6 +8,8 @@ SOURCE_DIR="${1:-$APP_DIR}"
 VENV_DIR="$APP_DIR/.venv"
 LOCK_FILE="${DEPLOY_LOCK_FILE:-/tmp/printezy-deploy.lock}"
 RELEASE_SHA="${RELEASE_SHA:-manual}"
+NGINX_CONFIG_SOURCE="$SOURCE_DIR/deploy/nginx/printezy.conf"
+NGINX_CONFIG_TARGET="${NGINX_CONFIG_TARGET:-/etc/nginx/conf.d/printezy.conf}"
 
 fail() {
     echo "Deployment failed: $*" >&2
@@ -19,6 +21,7 @@ fail() {
 [[ -x "$VENV_DIR/bin/python" ]] || fail "virtual environment is missing: $VENV_DIR"
 [[ -f "$SOURCE_DIR/manage.py" ]] || fail "release does not contain manage.py: $SOURCE_DIR"
 [[ -f "$SOURCE_DIR/requirements.txt" ]] || fail "release does not contain requirements.txt: $SOURCE_DIR"
+[[ -f "$NGINX_CONFIG_SOURCE" ]] || fail "release does not contain the Nginx configuration: $NGINX_CONFIG_SOURCE"
 
 exec 9>"$LOCK_FILE"
 flock -n 9 || fail "another deployment is already running"
@@ -37,7 +40,13 @@ fi
     "$VENV_DIR/bin/python" manage.py makemigrations --check --dry-run
 )
 
-sudo nginx -t
+if ! sudo cmp -s "$NGINX_CONFIG_SOURCE" "$NGINX_CONFIG_TARGET"; then
+    sudo install -m 0644 "$NGINX_CONFIG_SOURCE" "$NGINX_CONFIG_TARGET"
+    sudo nginx -t
+    sudo nginx -s reload
+else
+    sudo nginx -t
+fi
 
 if [[ "$SOURCE_DIR" != "$APP_DIR" ]]; then
     rsync -a --delete-delay \

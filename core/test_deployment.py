@@ -74,3 +74,12 @@ class DeploymentConfigurationTests(SimpleTestCase):
         log_format = settings.LOGGING["formatters"]["console"]["format"]
         for field in ("{levelname}", "{name}", "{module}", "{funcName}", "{message}"):
             self.assertIn(field, log_format)
+
+    def test_deployment_manages_upload_limits_and_413_recovery(self):
+        nginx_config = (settings.BASE_DIR / "deploy/nginx/printezy.conf").read_text()
+        self.assertIn("client_max_body_size 256M;", nginx_config)
+        self.assertIn("error_page 413 = @upload_too_large;", nginx_config)
+        self.assertIn("return 303 https://$host$uri?upload_error=too_large;", nginx_config)
+        deploy_script = (settings.BASE_DIR / "scripts/deploy.sh").read_text()
+        self.assertIn('sudo install -m 0644 "$NGINX_CONFIG_SOURCE" "$NGINX_CONFIG_TARGET"', deploy_script)
+        self.assertIn("sudo nginx -s reload", deploy_script)
