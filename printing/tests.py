@@ -109,6 +109,19 @@ class PrintJobFlowTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(PrintJob.objects.get().file_type, "png")
 
+    def test_successful_standard_upload_remembers_customer_name(self):
+        payload = self.upload_payload()
+        payload["customer_name"] = "  Ravi   Tiwari  "
+
+        response = self.client.post(reverse("printing:shop_upload", args=[self.shop.slug]), payload)
+
+        self.assertEqual(response.status_code, 302)
+        cookie = response.cookies["printeze_customer_name"]
+        self.assertEqual(cookie.value, "Ravi Tiwari")
+        self.assertTrue(cookie["httponly"])
+        next_page = self.client.get(reverse("printing:shop_upload", args=[self.shop.slug]))
+        self.assertContains(next_page, 'value="Ravi Tiwari"')
+
     def test_multiple_uploads_preserve_settings_storage_and_batch_receipt(self):
         for count in (2, 5):
             with self.subTest(count=count):

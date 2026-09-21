@@ -4,10 +4,11 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const vm = require('node:vm');
 
-function loadUploader() {
+function loadUploader(online = true) {
   const source = readFileSync(join(__dirname, '../static/js/resumable-upload.js'), 'utf8');
   const window = {
     setTimeout,
+    navigator: { onLine: online },
     sessionStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
     FormData: class {
       constructor(form) { this.values = form.values; }
@@ -69,4 +70,9 @@ test('a refreshed form token does not prevent resuming the same files and settin
   const original = { submission_token: 'old', customer_name: 'Ravi', files: [{ name: 'notes.pdf', size: 120 }] };
   const refreshed = { submission_token: 'new', customer_name: 'Ravi', files: [{ name: 'notes.pdf', size: 120 }] };
   assert.equal(uploader.uploadSignature(original), uploader.uploadSignature(refreshed));
+});
+
+test('offline state is detected explicitly so active uploads can pause', () => {
+  assert.equal(loadUploader().isOffline(), false);
+  assert.equal(loadUploader(false).isOffline(), true);
 });

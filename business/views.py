@@ -1,4 +1,5 @@
 import io
+import secrets
 from datetime import timedelta
 
 import qrcode
@@ -23,6 +24,16 @@ from .models import BusinessProfile, ShopOpeningHour
 from .services import audit, unique_shop_slug
 
 User = get_user_model()
+QR_CACHE_MAX_AGE = 365 * 24 * 60 * 60
+
+
+def qr_cache_version(request):
+    """Return a non-sensitive cache key that lasts for this login session."""
+    version = request.session.get("qr_cache_version")
+    if not version:
+        version = secrets.token_urlsafe(12)
+        request.session["qr_cache_version"] = version
+    return version
 
 
 def _owner_shop(request):
@@ -153,7 +164,11 @@ def qr_page(request):
         shop.save(update_fields=["qr_generated_at"])
         audit("QR_GENERATED", actor=request.user, shop=shop, obj=shop)
     upload_url = request.build_absolute_uri(reverse("printing:shop_upload", args=[shop.slug]))
-    return render(request, "business/qr.html", {"shop": shop, "upload_url": upload_url})
+    return render(request, "business/qr.html", {
+        "shop": shop,
+        "upload_url": upload_url,
+        "qr_cache_version": qr_cache_version(request),
+    })
 
 
 def _qr_response(request, shop, download=False):
@@ -167,6 +182,12 @@ def _qr_response(request, shop, download=False):
     response = HttpResponse(output.getvalue(), content_type="image/png")
     disposition = "attachment" if download else "inline"
     response["Content-Disposition"] = f'{disposition}; filename="printeze-{shop.slug}-qr.png"'
+    supplied_version = request.GET.get("v", "")
+    if supplied_version and secrets.compare_digest(supplied_version, qr_cache_version(request)):
+        response["Cache-Control"] = f"private, max-age={QR_CACHE_MAX_AGE}, immutable"
+    else:
+        response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
     return response
 
 
@@ -232,7 +253,10 @@ def qr_poster(request):
     shop = _owner_shop(request)
     if shop.status != Shop.Status.ACTIVE:
         raise Http404("QR unavailable")
-    return render(request, "business/qr_poster.html", {"shop": shop})
+    return render(request, "business/qr_poster.html", {
+        "shop": shop,
+        "qr_cache_version": qr_cache_version(request),
+    })
 
 
 @login_required(login_url="login")

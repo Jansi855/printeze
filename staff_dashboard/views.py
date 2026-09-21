@@ -254,7 +254,11 @@ def print_page_asset(request, job_uuid, page_number):
 @login_required
 def qr_page(request):
     shops = shops_for_user(request.user).filter(status=Shop.Status.ACTIVE, is_active=True)
-    return render(request, "staff/qr.html", {"shops": shops})
+    from business.views import qr_cache_version
+    return render(request, "staff/qr.html", {
+        "shops": shops,
+        "qr_cache_version": qr_cache_version(request),
+    })
 
 
 @login_required

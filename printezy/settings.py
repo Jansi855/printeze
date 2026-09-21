@@ -143,6 +143,10 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
+# Local Gunicorn should serve source assets without requiring a collectstatic
+# build. Production keeps WhiteNoise restricted to STATIC_ROOT.
+WHITENOISE_USE_FINDERS = DEBUG
+WHITENOISE_AUTOREFRESH = DEBUG
 FILE_STORAGE_BACKEND = os.getenv(
     "FILE_STORAGE_BACKEND", "django.core.files.storage.FileSystemStorage"
 ).strip()

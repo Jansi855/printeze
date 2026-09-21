@@ -25,6 +25,21 @@ from .services import UploadFailed, create_print_jobs
 from core.throttling import request_allowed
 
 logger = logging.getLogger("printing")
+CUSTOMER_NAME_COOKIE = "printeze_customer_name"
+CUSTOMER_NAME_COOKIE_MAX_AGE = 365 * 24 * 60 * 60
+
+
+def _remember_customer_name(response, request, customer_name):
+    """Remember a validated display name without exposing it to client scripts."""
+    response.set_cookie(
+        CUSTOMER_NAME_COOKIE,
+        customer_name,
+        max_age=CUSTOMER_NAME_COOKIE_MAX_AGE,
+        secure=request.is_secure(),
+        httponly=True,
+        samesite="Lax",
+    )
+    return response
 
 
 def _active_shop(shop_slug):
@@ -76,7 +91,11 @@ def shop_upload(request, shop_slug):
         token = secrets.token_urlsafe(24)
         tokens = request.session.get("upload_tokens", [])[-9:]
         request.session["upload_tokens"] = [*tokens, token]
-        form = PrintJobForm(initial={"submission_token": token}, shop=shop)
+        remembered_name = " ".join(request.COOKIES.get(CUSTOMER_NAME_COOKIE, "").split())[:100]
+        form = PrintJobForm(
+            initial={"submission_token": token, "customer_name": remembered_name},
+            shop=shop,
+        )
     else:
         form = PrintJobForm(request.POST, request.FILES, shop=shop)
     if request.method == "POST" and form.is_valid():
@@ -91,7 +110,8 @@ def shop_upload(request, shop_slug):
             form.add_error(None, "We couldn't save your files. Please select them again and retry.")
             return render(request, "customer/upload.html", {"shop": shop, "form": form, "resumable_uploads": resumable_uploads_enabled()}, status=503)
         request.session["upload_tokens"] = [item for item in tokens if item != token]
-        return redirect("printing:success", job_uuid=jobs[0].uuid)
+        response = redirect("printing:success", job_uuid=jobs[0].uuid)
+        return _remember_customer_name(response, request, form.cleaned_data["customer_name"])
     return render(request, "customer/upload.html", {"shop": shop, "form": form, "resumable_uploads": resumable_uploads_enabled()})
 
 
@@ -103,7 +123,8 @@ def resumable_start(request, shop_slug):
     if not request_allowed(request, f"resumable-upload:{shop.pk}", limit=30, window_seconds=600):
         return JsonResponse({"error": "Too many upload attempts. Please wait a few minutes and try again."}, status=429)
     try:
-        payload = create_upload(shop=shop, request=request, data=_json_body(request))
+        data = _json_body(request)
+        payload = create_upload(shop=shop, request=request, data=data)
     except forms.ValidationError as exc:
         return _validation_response(exc)
     except IncompleteUpload as exc:
@@ -111,7 +132,9 @@ def resumable_start(request, shop_slug):
     except (ClientError, ResumableUploadError):
         logger.exception("Could not start resumable upload", extra={"shop_id": shop.pk})
         return JsonResponse({"error": "Object storage is temporarily unavailable. Please retry."}, status=503)
-    return JsonResponse(payload, status=201)
+    response = JsonResponse(payload, status=201)
+    customer_name = " ".join(str(data.get("customer_name", "")).split())[:100]
+    return _remember_customer_name(response, request, customer_name)
 
 
 @require_http_methods(["POST"])

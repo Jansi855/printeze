@@ -34,7 +34,12 @@
       <div><dt>Orientation</dt><dd id="review-orientation"></dd></div>
     </dl>
     <div class="review-actions"><button class="button button-secondary" id="edit-request" type="button">Edit</button><button class="button" id="submit-button" type="submit" form="upload-form"><span class="button-label">Submit print request</span><span aria-hidden="true">→</span></button></div>
-    <div class="upload-progress" id="upload-progress" hidden aria-live="polite"><progress id="upload-progress-bar" max="100" value="0"></progress><p id="upload-progress-status">Preparing upload…</p><p class="field-error" id="upload-progress-error" hidden></p></div>
+    <div class="upload-progress" id="upload-progress" data-state="preparing" hidden aria-live="polite">
+      <div class="upload-progress-heading"><strong>File upload</strong><output id="upload-progress-percent" for="upload-progress-bar">0%</output></div>
+      <progress id="upload-progress-bar" max="100" value="0" aria-describedby="upload-progress-status">0%</progress>
+      <p id="upload-progress-status">Preparing upload…</p>
+      <p class="field-error" id="upload-progress-error" hidden></p>
+    </div>
     <p class="privacy-note">⌁ Your files are temporarily stored for printing and removed after completion or expiry.</p>
   </section>
 </div>

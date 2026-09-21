@@ -2,10 +2,29 @@ document.addEventListener("DOMContentLoaded", () => {
   const siteMenu = document.querySelector(".site-menu");
   const siteNav = document.querySelector("#site-nav");
   if (siteMenu && siteNav) {
+    const closeSiteMenu = () => {
+      siteNav.classList.remove("open");
+      siteMenu.setAttribute("aria-expanded", "false");
+    };
     siteMenu.addEventListener("click", () => {
       const open = siteNav.classList.toggle("open");
       siteMenu.setAttribute("aria-expanded", String(open));
     });
+    siteNav.querySelectorAll("a").forEach(link => link.addEventListener("click", closeSiteMenu));
+    document.addEventListener("click", event => {
+      const clickedInsideHeader = event.target instanceof Element && event.target.closest(".site-header");
+      if (siteNav.classList.contains("open") && !clickedInsideHeader) closeSiteMenu();
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && siteNav.classList.contains("open")) {
+        closeSiteMenu();
+        siteMenu.focus();
+      }
+    });
+    const desktopQuery = window.matchMedia("(min-width: 901px)");
+    const handleDesktop = event => { if (event.matches) closeSiteMenu(); };
+    if (desktopQuery.addEventListener) desktopQuery.addEventListener("change", handleDesktop);
+    else desktopQuery.addListener(handleDesktop);
   }
   const menu = document.querySelector(".business-menu");
   const nav = document.querySelector("#business-nav");

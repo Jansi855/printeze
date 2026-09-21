@@ -126,6 +126,20 @@ class ResumableUploadTests(TestCase):
         self.assertEqual(data["files"][0]["parts"][1]["end"], size)
         self.assertEqual(ResumableUpload.objects.get().session_key_hash.__len__(), 64)
 
+    def test_start_remembers_validated_customer_name_for_the_next_visit(self):
+        payload = self.payload()
+        payload["customer_name"] = "  Ravi   Tiwari  "
+
+        response = self.start(payload)
+
+        self.assertEqual(response.status_code, 201)
+        cookie = response.cookies["printeze_customer_name"]
+        self.assertEqual(cookie.value, "Ravi Tiwari")
+        self.assertTrue(cookie["httponly"])
+        self.assertEqual(cookie["samesite"], "Lax")
+        next_page = self.client.get(reverse("printing:shop_upload", args=[self.shop.slug]))
+        self.assertContains(next_page, 'value="Ravi Tiwari"')
+
     def test_retried_start_request_reuses_the_existing_storage_upload(self):
         first = self.start().json()
         second_response = self.start()

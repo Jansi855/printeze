@@ -75,6 +75,10 @@ class DeploymentConfigurationTests(SimpleTestCase):
         for field in ("{levelname}", "{name}", "{module}", "{funcName}", "{message}"):
             self.assertIn(field, log_format)
 
+    def test_local_gunicorn_can_serve_source_static_assets(self):
+        self.assertEqual(settings.WHITENOISE_USE_FINDERS, settings.DEBUG)
+        self.assertEqual(settings.WHITENOISE_AUTOREFRESH, settings.DEBUG)
+
     def test_deployment_manages_upload_limits_and_413_recovery(self):
         nginx_config = (settings.BASE_DIR / "deploy/nginx/printezy.conf").read_text()
         self.assertIn("client_max_body_size 256M;", nginx_config)

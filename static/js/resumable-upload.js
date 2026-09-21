@@ -7,28 +7,75 @@
     return new Promise(resolve => window.setTimeout(resolve, milliseconds));
   }
 
+  function storageOptions() {
+    const storages = [];
+    ["localStorage", "sessionStorage"].forEach(name => {
+      try {
+        if (window[name]) storages.push(window[name]);
+      } catch (error) {
+        // Access itself can be blocked by a browser privacy mode.
+      }
+    });
+    return storages;
+  }
+
   function readStored(key) {
-    try {
-      return JSON.parse(window.sessionStorage.getItem(key));
-    } catch (error) {
-      return null;
+    for (const storage of storageOptions()) {
+      try {
+        const value = storage.getItem(key);
+        if (value) return JSON.parse(value);
+      } catch (error) {
+        // Storage may be blocked in private browsing; try the next option.
+      }
     }
+    return null;
   }
 
   function saveStored(key, value) {
-    try {
-      window.sessionStorage.setItem(key, JSON.stringify(value));
-    } catch (error) {
-      return;
+    for (const storage of storageOptions()) {
+      try {
+        storage.setItem(key, JSON.stringify(value));
+        return;
+      } catch (error) {
+        // Try the next storage mechanism.
+      }
     }
   }
 
   function removeStored(key) {
-    try {
-      window.sessionStorage.removeItem(key);
-    } catch (error) {
-      return;
-    }
+    storageOptions().forEach(storage => {
+      try {
+        storage.removeItem(key);
+      } catch (error) {
+        // There is nothing else to clean up when storage is unavailable.
+      }
+    });
+  }
+
+  function isOffline() {
+    return Boolean(window.navigator && window.navigator.onLine === false);
+  }
+
+  async function waitUntilOnline(setStatus) {
+    if (!isOffline()) return;
+    setStatus("Upload paused — you’re offline. It will resume automatically when your connection returns.", "paused");
+    await new Promise(resolve => {
+      const handleOnline = () => {
+        if (isOffline()) return;
+        window.removeEventListener("online", handleOnline);
+        resolve();
+      };
+      window.addEventListener("online", handleOnline);
+    });
+    setStatus("Connection restored. Resuming upload…", "uploading");
+  }
+
+  async function waitBeforeRetry(attempt, setStatus, message) {
+    await waitUntilOnline(setStatus);
+    const delay = retryDelays[Math.min(attempt, retryDelays.length - 1)] + Math.floor(Math.random() * 500);
+    setStatus(message, "retrying");
+    await sleep(delay);
+    await waitUntilOnline(setStatus);
   }
 
   async function jsonRequest(url, csrfToken, body) {
@@ -57,9 +104,52 @@
     return data;
   }
 
+  async function retryJsonRequest(url, csrfToken, body, setStatus, options) {
+    const settings = options || {};
+    const maxAttempts = settings.maxAttempts || 4;
+    let attempt = 0;
+    while (true) {
+      await waitUntilOnline(setStatus);
+      try {
+        return await jsonRequest(url, csrfToken, body);
+      } catch (error) {
+        const retryable = !error.status || error.status === 429 || error.status >= 500;
+        if (!retryable || attempt >= maxAttempts) throw error;
+        if (!isOffline()) attempt += 1;
+        await waitBeforeRetry(
+          Math.max(0, attempt - 1),
+          setStatus,
+          settings.message || "Connection interrupted. Retrying safely…",
+        );
+      }
+    }
+  }
+
   function uploadPart(url, blob, onProgress) {
     return new Promise((resolve, reject) => {
       const request = new window.XMLHttpRequest();
+      let settled = false;
+      let abortedOffline = false;
+      const cleanup = () => {
+        if (window.removeEventListener) window.removeEventListener("offline", handleOffline);
+      };
+      const succeed = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve();
+      };
+      const fail = error => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(error);
+      };
+      const handleOffline = () => {
+        abortedOffline = true;
+        request.abort();
+      };
+
       request.open("PUT", url);
       request.timeout = 120000;
       request.upload.addEventListener("progress", event => {
@@ -68,40 +158,51 @@
       request.addEventListener("load", () => {
         if (request.status >= 200 && request.status < 300) {
           onProgress(blob.size);
-          resolve();
+          succeed();
           return;
         }
         const error = new Error(`Storage returned HTTP ${request.status}.`);
         error.status = request.status;
-        reject(error);
+        fail(error);
       });
-      request.addEventListener("error", () => reject(new Error("The network connection was interrupted.")));
-      request.addEventListener("timeout", () => reject(new Error("The upload timed out.")));
+      request.addEventListener("error", () => fail(new Error("The network connection was interrupted.")));
+      request.addEventListener("timeout", () => fail(new Error("The upload timed out.")));
+      request.addEventListener("abort", () => {
+        const error = new Error(abortedOffline ? "The upload paused because the device went offline." : "The upload was interrupted.");
+        error.offline = abortedOffline;
+        fail(error);
+      });
+      if (window.addEventListener) window.addEventListener("offline", handleOffline);
       request.send(blob);
     });
   }
 
   async function uploadPartWithRetry(task, onProgress, setStatus) {
-    let lastError;
-    for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+    let attempt = 0;
+    while (true) {
+      await waitUntilOnline(setStatus);
       if (attempt > 0) {
-        const delay = retryDelays[attempt - 1] + Math.floor(Math.random() * 500);
-        setStatus("Connection interrupted. Retrying the unfinished part...");
-        await sleep(delay);
+        onProgress(0);
+        await waitBeforeRetry(attempt - 1, setStatus, "Connection interrupted. Retrying the unfinished part…");
       }
       try {
         await uploadPart(task.part.url, task.file.slice(task.part.start, task.part.end), onProgress);
         return;
       } catch (error) {
-        lastError = error;
         if (error.status === 401 || error.status === 403) {
           error.expiredUrl = true;
           throw error;
         }
         if (error.status && error.status < 500) throw error;
+        if (error.offline || isOffline()) {
+          onProgress(0);
+          await waitUntilOnline(setStatus);
+          continue;
+        }
+        attempt += 1;
+        if (attempt > retryDelays.length) throw error;
       }
     }
-    throw lastError;
   }
 
   async function runQueue(tasks, concurrency, worker) {
@@ -163,7 +264,7 @@
       const fileLabel = document.querySelector("#file-name");
       if (fileLabel) fileLabel.textContent = "Previous upload found; select the same files to resume";
     } catch (error) {
-      return;
+      // Ignore corrupt browser storage and let the user start again.
     }
   }
 
@@ -176,6 +277,7 @@
     const editButton = document.querySelector("#edit-request");
     const progressWrap = document.querySelector("#upload-progress");
     const progressBar = document.querySelector("#upload-progress-bar");
+    const progressPercent = document.querySelector("#upload-progress-percent");
     const progressStatus = document.querySelector("#upload-progress-status");
     const progressError = document.querySelector("#upload-progress-error");
     const csrfToken = form.querySelector('input[name="csrfmiddlewaretoken"]').value;
@@ -183,17 +285,43 @@
     let busy = false;
     restoreSavedFields(form, readStored(storageKey));
 
-    function setStatus(message) {
+    function setStatus(message, state) {
       progressStatus.textContent = message;
+      progressWrap.dataset.state = state || "uploading";
+    }
+
+    function setProgress(value) {
+      const percent = Math.min(100, Math.max(0, Math.round(value)));
+      progressBar.value = percent;
+      progressBar.textContent = `${percent}%`;
+      progressPercent.textContent = `${percent}%`;
     }
 
     async function abortSaved(saved) {
       if (!saved || !saved.abort_url) return;
       try {
-        await jsonRequest(saved.abort_url, csrfToken, {});
+        await retryJsonRequest(saved.abort_url, csrfToken, {}, setStatus, { maxAttempts: 1 });
       } catch (error) {
-        return;
+        // Starting with the same token lets the server resolve a stale session.
       }
+    }
+
+    if (window.addEventListener) {
+      window.addEventListener("offline", () => {
+        if (!busy) return;
+        buttonLabel.textContent = "Paused — waiting for connection";
+        setStatus("Upload paused — you’re offline. It will resume automatically when your connection returns.", "paused");
+      });
+      window.addEventListener("online", () => {
+        if (!busy) return;
+        buttonLabel.textContent = "Uploading your files…";
+        setStatus("Connection restored. Resuming upload…", "uploading");
+      });
+      window.addEventListener("beforeunload", event => {
+        if (!busy) return;
+        event.preventDefault();
+        event.returnValue = "";
+      });
     }
 
     form.addEventListener("submit", async event => {
@@ -206,11 +334,11 @@
       busy = true;
       submitButton.disabled = true;
       editButton.disabled = true;
-      buttonLabel.textContent = "Uploading your files...";
+      buttonLabel.textContent = isOffline() ? "Paused — waiting for connection" : "Uploading your files…";
       progressWrap.hidden = false;
       progressError.hidden = true;
-      progressBar.value = 0;
-      setStatus("Preparing a resumable upload...");
+      setProgress(0);
+      setStatus("Preparing a resumable upload…", "preparing");
 
       const payload = formPayload(form, files);
       const signature = uploadSignature(payload);
@@ -219,16 +347,16 @@
         let session;
         if (saved && saved.signature === signature) {
           try {
-            session = await jsonRequest(saved.parts_url, csrfToken, {});
+            session = await retryJsonRequest(saved.parts_url, csrfToken, {}, setStatus);
           } catch (error) {
-            if (error.status === 409) throw error;
+            if (error.status !== 404 && error.status !== 410) throw error;
             removeStored(storageKey);
             saved = null;
           }
         }
         if (!session) {
           if (saved) await abortSaved(saved);
-          session = await jsonRequest(form.dataset.resumableInitUrl, csrfToken, payload);
+          session = await retryJsonRequest(form.dataset.resumableInitUrl, csrfToken, payload, setStatus);
           saved = {
             signature,
             id: session.id,
@@ -240,11 +368,12 @@
         }
         if (session.redirect_url) {
           removeStored(storageKey);
+          busy = false;
           window.location.assign(session.redirect_url);
           return;
         }
 
-        for (let refresh = 0; refresh < 5; refresh += 1) {
+        for (let refresh = 0; refresh < 8; refresh += 1) {
           const taskProgress = new Map();
           let completedBytes = 0;
           const tasks = [];
@@ -261,9 +390,10 @@
           });
           const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
           const updateProgress = () => {
-            const loaded = completedBytes + Array.from(taskProgress.values()).reduce((sum, value) => sum + value, 0);
-            progressBar.value = Math.min(100, Math.round((loaded / totalBytes) * 100));
-            setStatus(`Uploading files... ${progressBar.value}%`);
+            const activeBytes = Array.from(taskProgress.values()).reduce((sum, value) => sum + value, 0);
+            const percent = (completedBytes + activeBytes) / totalBytes * 100;
+            setProgress(percent);
+            if (!isOffline()) setStatus(`Uploading files… ${Math.round(percent)}%`, "uploading");
           };
           updateProgress();
           try {
@@ -278,20 +408,22 @@
             });
           } catch (error) {
             if (!error.expiredUrl) throw error;
-            setStatus("Refreshing secure upload links...");
-            session = await jsonRequest(saved.parts_url, csrfToken, {});
+            setStatus("Refreshing secure upload links…", "preparing");
+            session = await retryJsonRequest(saved.parts_url, csrfToken, {}, setStatus);
             continue;
           }
 
-          setStatus("Verifying uploaded files...");
+          setProgress(100);
+          setStatus("Upload complete. Verifying your files…", "complete");
           try {
-            const completed = await jsonRequest(saved.complete_url, csrfToken, {});
+            const completed = await retryJsonRequest(saved.complete_url, csrfToken, {}, setStatus, { maxAttempts: 2 });
             removeStored(storageKey);
+            busy = false;
             window.location.assign(completed.redirect_url);
             return;
           } catch (error) {
-            if (error.status !== 409 || refresh === 4) throw error;
-            session = await jsonRequest(saved.parts_url, csrfToken, {});
+            if (error.status !== 409 || refresh === 7) throw error;
+            session = await retryJsonRequest(saved.parts_url, csrfToken, {}, setStatus);
           }
         }
         throw new Error("The upload could not be completed.");
@@ -302,13 +434,19 @@
         buttonLabel.textContent = "Retry upload";
         progressError.textContent = firstValidationError(error);
         progressError.hidden = false;
-        setStatus("Your uploaded parts are saved. Retry to continue.");
+        const resumable = saved && ![400, 404, 410].includes(error.status);
+        if (!resumable) removeStored(storageKey);
+        setStatus(
+          resumable ? "Upload stopped. Your completed parts are saved; select Retry upload to continue." : "The upload could not start.",
+          "error",
+        );
       }
     }, true);
   }
 
   window.PrintezeResumableUpload = {
     formPayload,
+    isOffline,
     runQueue,
     uploadSignature,
   };

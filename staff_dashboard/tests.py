@@ -98,3 +98,32 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         image = Image.open(BytesIO(poster.content))
         self.assertEqual(image.size, (1400, 1800))
         self.assertEqual(self.client.get(reverse("staff_dashboard:shop_qr", args=[self.shop_b.uuid])).status_code, 404)
+
+    def test_qr_image_is_privately_cached_for_one_login_session(self):
+        self.client.force_login(self.owner_a)
+        page = self.client.get(reverse("business:qr"))
+        version = page.context["qr_cache_version"]
+        image_url = f'{reverse("business:qr_image")}?v={version}'
+
+        self.assertContains(page, image_url)
+        image = self.client.get(image_url)
+        self.assertEqual(image["Cache-Control"], "private, max-age=31536000, immutable")
+        self.assertEqual(self.client.get(reverse("business:qr_image"))["Cache-Control"], "private, no-store")
+        self.assertEqual(self.client.get(reverse("business:qr")).context["qr_cache_version"], version)
+
+        self.client.logout()
+        self.client.force_login(self.owner_a)
+        next_version = self.client.get(reverse("business:qr")).context["qr_cache_version"]
+        self.assertNotEqual(next_version, version)
+
+    def test_staff_qr_page_reuses_the_same_version_for_preview_and_download(self):
+        self.client.force_login(self.owner_a)
+        page = self.client.get(reverse("staff_dashboard:qr"))
+        version = page.context["qr_cache_version"]
+        image_url = f'{reverse("staff_dashboard:shop_qr", args=[self.shop_a.uuid])}?v={version}'
+
+        self.assertContains(page, image_url, count=2)
+        self.assertEqual(
+            self.client.get(image_url)["Cache-Control"],
+            "private, max-age=31536000, immutable",
+        )
