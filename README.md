@@ -356,7 +356,7 @@ environment secrets:
 - `EC2_SSH_PRIVATE_KEY`: a dedicated private deploy key whose public key is in
   the deploy user's `~/.ssh/authorized_keys`.
 
-The EC2 ED25519 host fingerprint is pinned in the workflow through Appleboy's
+The EC2 host fingerprint is pinned in the workflow through Appleboy's
 `fingerprint` input, so a separate `EC2_KNOWN_HOSTS` secret is not required.
 
 The deployment preserves `.env`, `.venv`, `media/`, `staticfiles/`, and the

@@ -56,7 +56,7 @@ jobs:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
-          fingerprint: SHA256:O1h2LK3OAT8lApE3wQ29sDoNdd0+B5A4I8FnirbIcVo
+          fingerprint: SHA256:S4px421+8gcdEicZbl+esa6v/cLoa5zsZNh7jJaSU6I
           command_timeout: 15m
           envs: RELEASE_SHA
           script: |
