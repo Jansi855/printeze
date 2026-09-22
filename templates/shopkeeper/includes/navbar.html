@@ -1,7 +1,7 @@
 <header class="dashboard-navbar" data-dashboard-navbar{% if shop %} data-shop-id="{{ shop.uuid }}" data-updates-url="{% url 'staff_dashboard:jobs_updates' %}"{% endif %}>
   <div class="dashboard-navbar-inner">
     <a class="brand brand-inverse dashboard-brand" href="{% url 'business:dashboard' %}" aria-label="Printeze dashboard" data-dashboard-link>
-      <span class="brand-mark" aria-hidden="true">P</span><span>Printeze</span>
+      {% include "includes/brand_mark.html" %}<span>Printeze</span>
     </a>
     <button class="dashboard-menu-button" type="button" aria-expanded="false" aria-controls="dashboard-navigation">
       <span class="visually-hidden">Open dashboard menu</span>

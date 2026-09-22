@@ -8,7 +8,7 @@
 <div class="qr-experience">
   <section class="qr-preview-shell" aria-label="Branded QR poster preview">
     <div class="qr-preview-card">
-      <span class="brand qr-preview-brand"><span class="brand-mark" aria-hidden="true">P</span><span>Printeze</span></span>
+      <span class="brand qr-preview-brand">{% include "includes/brand_mark.html" %}<span>Printeze</span></span>
       <div class="qr-shop-label"><span>Customer upload</span><h2>{{ shop.name }}</h2></div>
       <div class="qr-image-frame"><img src="{% url 'business:qr_image' %}?v={{ qr_cache_version|urlencode }}" alt="QR code for {{ shop.name }} customer upload"></div>
       <strong>Scan to upload your document</strong>

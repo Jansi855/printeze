@@ -1,6 +1,6 @@
-<div class="notification-toasts" data-notification-toasts aria-live="polite" aria-atomic="false"></div>
+{% load static %}<div class="notification-toasts" data-notification-toasts aria-live="polite" aria-atomic="false"></div>
 <template id="notification-item-template">
-  <article class="notification-item"><span class="notification-item-icon" aria-hidden="true">P</span><div><a data-notification-link></a><p data-notification-file></p><small data-notification-meta></small></div></article>
+  <article class="notification-item"><span class="notification-item-icon" aria-hidden="true"><img src="{% static 'images/printer-mark.png' %}" alt="" width="256" height="256"></span><div><a data-notification-link></a><p data-notification-file></p><small data-notification-meta></small></div></article>
 </template>
 <template id="notification-toast-template">
   <article class="request-toast">

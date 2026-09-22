@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% load static %}{% block title %}Print at {{ shop.name }} · Printeze{% endblock %}{% block body_class %}upload-body{% endblock %}
-{% block header %}<header class="compact-header"><a class="brand" href="{% url 'home' %}"><span class="brand-mark" aria-hidden="true">P</span><span>Printeze</span></a><span class="shop-pill">{{ shop.name }}</span></header>{% endblock %}
+{% block header %}<header class="compact-header"><a class="brand" href="{% url 'home' %}">{% include "includes/brand_mark.html" %}<span>Printeze</span></a><span class="shop-pill">{{ shop.name }}</span></header>{% endblock %}
 {% block content %}
 <div class="upload-shell">
   <div class="upload-intro"><span class="eyebrow"><span class="pulse-dot"></span> Printing at {{ shop.name }}</span><h1>Print your documents</h1><p>{% if shop.city %}{{ shop.city }} · {% endif %}Choose your files and print settings. The same settings apply to every file. We’ll give you a four-digit OTP for each file.</p></div>

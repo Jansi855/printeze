@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QR poster · {{ shop.name }}</title><link rel="stylesheet" href="{% static 'css/app.css' %}"></head>
 <body class="poster-body">
   <main class="qr-poster">
-    <span class="brand qr-poster-brand"><span class="brand-mark" aria-hidden="true">P</span><span>Printeze</span></span>
+    <span class="brand qr-poster-brand">{% include "includes/brand_mark.html" %}<span>Printeze</span></span>
     <span class="kicker">CUSTOMER UPLOAD QR</span>
     <h1>{{ shop.name }}</h1>
     <div class="qr-poster-code"><img src="{% url 'business:qr_image' %}?v={{ qr_cache_version|urlencode }}" alt="Scan to upload to {{ shop.name }}"></div>

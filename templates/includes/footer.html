@@ -6,7 +6,7 @@
     <div class="footer-grid">
       <section class="footer-brand-panel" aria-labelledby="footer-brand-name">
         <a class="brand footer-logo" href="{% url 'home' %}" aria-label="Printeze home">
-          <span class="brand-mark" aria-hidden="true">P</span>
+          {% include "includes/brand_mark.html" %}
           <span id="footer-brand-name">Printeze</span>
         </a>
         <p class="footer-tagline">{{ site_settings.tagline }}</p>

@@ -12,7 +12,7 @@
   <meta property="og:description" content="{% block og_description %}Scan a participating shop's QR, upload your document, choose print settings, and receive a four-digit print OTP.{% endblock %}">
   <meta property="og:url" content="{{ site_url }}{{ request.path }}">
   <meta property="og:type" content="website">
-  <link rel="icon" href="{% static 'images/favicon.svg' %}" type="image/svg+xml">
+  <link rel="icon" href="{% static 'images/printer-mark.png' %}" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
@@ -23,7 +23,7 @@
   <a class="skip-link" href="#main">Skip to content</a>
   {% block header %}
   <header class="site-header">
-    <a class="brand" href="{% url 'home' %}" aria-label="Printeze home"><span class="brand-mark" aria-hidden="true">P</span><span>Printeze</span></a>
+    <a class="brand" href="{% url 'home' %}" aria-label="Printeze home">{% include "includes/brand_mark.html" %}<span>Printeze</span></a>
     <button class="site-menu" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
     <nav id="site-nav" aria-label="Main navigation">
       {% if not user.is_authenticated %}

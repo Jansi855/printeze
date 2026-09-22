@@ -90,7 +90,7 @@ class SiteSettingsTests(TestCase):
         response = self.client.get(reverse("home"))
         for expected in ('href="/about/"', 'href="/privacy/"', 'href="/terms/"', 'href="/contact/"',
                          'href="https://www.instagram.com/example/"', 'rel="noopener noreferrer"',
-                         'aria-hidden="true">P</span>', "Secure", "Private", "Fast", "Auto-delete",
+                         'class="brand-mark" aria-hidden="true"><img src="/static/images/printer-mark.png"', "Secure", "Private", "Fast", "Auto-delete",
                          "Navigation", "For Print Shops", "Stay in the Loop", "Made with ❤️ by Printeze",
                          f"© {timezone.now().year} Printeze. All rights reserved."):
             self.assertContains(response, expected)
