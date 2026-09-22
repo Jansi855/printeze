@@ -1,8 +1,11 @@
 from django.urls import path
 from . import views
+from . import feedback_views
 
 app_name = "business"
 urlpatterns = [
+    path("feedback/", feedback_views.feedback, name="feedback"),
+    path("feedback/success/", feedback_views.feedback_success, name="feedback_success"),
     path("register/", views.register, name="register"),
     path("setup/", views.setup, name="setup"),
     path("dashboard/", views.dashboard, name="dashboard"),

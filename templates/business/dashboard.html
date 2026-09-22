@@ -28,4 +28,8 @@
     <a class="text-link queue-all-link" href="{% url 'staff_dashboard:dashboard' %}">Open full queue →</a>
   </section>
 </div>
+{% include "business/feedback/popup.html" %}
 {% endblock %}
+{% block head %}{% load static %}<link rel="stylesheet" href="{% static 'css/feedback.css' %}">{% endblock %}
+{% block scripts %}{% load static %}<script src="{% static 'js/feedback.js' %}" defer></script>{% endblock %}
+

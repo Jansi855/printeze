@@ -85,3 +85,6 @@ class AuditLog(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+from .feedback_models import PrintShopFeedback  # Register the isolated feedback model with Django.

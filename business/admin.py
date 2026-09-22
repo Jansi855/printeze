@@ -35,3 +35,13 @@ class AuditLogAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+from .feedback_models import PrintShopFeedback
+
+
+@admin.register(PrintShopFeedback)
+class PrintShopFeedbackAdmin(admin.ModelAdmin):
+    list_display = ("shop", "rating", "had_issue", "submitted_by", "created_at")
+    list_filter = ("rating", "had_issue", "created_at")
+    readonly_fields = ("created_at", "updated_at")

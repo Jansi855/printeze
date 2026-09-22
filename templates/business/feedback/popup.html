@@ -1,0 +1,32 @@
+{% if user.is_authenticated and shop.owner_id == user.pk %}
+<div class="printeze-feedback feedback-entry">
+  <a href="{% url 'business:feedback' %}" data-feedback-open aria-haspopup="dialog" aria-controls="feedback-modal">Share feedback</a>
+  <dialog class="printeze-feedback feedback-modal" id="feedback-modal" aria-labelledby="feedback-title" aria-describedby="feedback-description">
+    <button type="button" class="feedback-close" data-feedback-close aria-label="Close feedback popup" autofocus>&times;</button>
+    <h2 id="feedback-title">How was your experience?</h2>
+    <p id="feedback-description">Help us make Printeze better for your print shop.</p>
+    <fieldset class="feedback-rating">
+      <legend class="feedback-sr-only">Overall Experience</legend>
+      <div class="feedback-stars" data-feedback-stars>
+        <label><input type="radio" name="feedback_popup_rating" value="1" aria-label="1 — Poor"><span aria-hidden="true">☆</span></label>
+        <label><input type="radio" name="feedback_popup_rating" value="2" aria-label="2 — Fair"><span aria-hidden="true">☆</span></label>
+        <label><input type="radio" name="feedback_popup_rating" value="3" aria-label="3 — Okay"><span aria-hidden="true">☆</span></label>
+        <label><input type="radio" name="feedback_popup_rating" value="4" aria-label="4 — Good"><span aria-hidden="true">☆</span></label>
+        <label><input type="radio" name="feedback_popup_rating" value="5" aria-label="5 — Excellent"><span aria-hidden="true">☆</span></label>
+      </div>
+      <div class="feedback-scale"><span>Poor</span><span>Excellent</span></div>
+    </fieldset>
+    <a class="feedback-submit" data-feedback-share href="{% url 'business:feedback' %}">Share Feedback <span aria-hidden="true">→</span></a>
+    <button class="feedback-later" type="button" data-feedback-close>Maybe later</button>
+  </dialog>
+</div>
+{% if not shop.feedback.exists %}
+<dialog class="printeze-feedback feedback-modal feedback-reminder" data-feedback-reminder aria-labelledby="feedback-reminder-title" aria-describedby="feedback-reminder-description">
+  <button type="button" class="feedback-close" data-feedback-reminder-close aria-label="Close feedback reminder" autofocus>&times;</button>
+  <h2 id="feedback-reminder-title">How is Printeze working for you?</h2>
+  <p id="feedback-reminder-description">Your feedback helps us improve the experience for print shops.</p>
+  <a class="feedback-submit" href="{% url 'business:feedback' %}">Share Feedback</a>
+  <button class="feedback-later" type="button" data-feedback-reminder-close>Maybe Later</button>
+</dialog>
+{% endif %}
+{% endif %}

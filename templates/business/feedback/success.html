@@ -1,0 +1,12 @@
+{% extends "business/base_business.html" %}
+{% load static %}
+{% block title %}Thanks for your feedback · Printeze{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'css/feedback.css' %}">{% endblock %}
+{% block business_content %}
+<section class="printeze-feedback feedback-page feedback-success" aria-labelledby="feedback-success-title">
+  <span class="feedback-check" aria-hidden="true">✓</span>
+  <h1 id="feedback-success-title">Thanks for your feedback</h1>
+  <p>Your response has been submitted.</p>
+  <a class="feedback-submit" href="{% url 'business:dashboard' %}">Back to Dashboard</a>
+</section>
+{% endblock %}

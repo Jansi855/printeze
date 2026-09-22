@@ -1,0 +1,57 @@
+{% extends "business/base_business.html" %}
+{% load static %}
+{% block title %}Shop Feedback · Printeze{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'css/feedback.css' %}">{% endblock %}
+{% block business_content %}
+<section class="printeze-feedback feedback-page feedback-redesign" aria-labelledby="feedback-heading">
+  <a class="feedback-back" href="{% url 'business:dashboard' %}"><span class="feedback-back-arrow" aria-hidden="true">←</span> Back to Dashboard</a>
+  <svg class="feedback-printer" viewBox="0 0 160 150" fill="none" aria-hidden="true" focusable="false">
+    <path d="M145 76c0 38-27 64-65 64S14 116 14 78 35 12 77 12s68 26 68 64Z" fill="#e8efdc"/>
+    <circle cx="132" cy="31" r="12" fill="#c9f45c"/>
+    <path d="M48 54V25h57l13 13v16" fill="#fffef8" stroke="#264b3c" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M105 25v14h13M60 40h30M60 47h22" stroke="#a7b79b" stroke-width="3" stroke-linecap="round"/>
+    <rect x="30" y="53" width="102" height="57" rx="13" fill="#214435"/>
+    <path d="M30 81h102" stroke="#385c47" stroke-width="2"/>
+    <circle cx="115" cy="68" r="4" fill="#c9f45c"/>
+    <path d="M43 67h20" stroke="#78967f" stroke-width="3" stroke-linecap="round"/>
+    <rect x="46" y="88" width="70" height="9" rx="4" fill="#102b20"/>
+    <path d="M51 93h60v34H51z" fill="#fffef8" stroke="#264b3c" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M62 104h37M62 113h26" stroke="#b3c0a4" stroke-width="3" stroke-linecap="round"/>
+    <path d="m25 29 2 6 6 2-6 2-2 6-2-6-6-2 6-2Z" fill="#94b863"/>
+  </svg>
+  <h1 id="feedback-heading">Share your feedback</h1>
+  <p>Help us make Printeze better for your print shop.</p>
+  <form class="feedback-form" method="post" action="{% url 'business:feedback' %}" data-feedback-form>
+    {% csrf_token %}
+    {% if form.errors %}<div class="feedback-errors" role="alert">Please check the highlighted fields below.{{ form.non_field_errors }}</div>{% endif %}
+    <fieldset class="feedback-rating"{% if form.rating.errors %} aria-describedby="feedback-rating-errors"{% endif %}>
+      <legend>Overall Experience</legend>
+      <div class="feedback-rating-surface">
+      <div class="feedback-stars" data-feedback-stars>
+        {% for radio in form.rating %}<label>{{ radio.tag }}<span class="feedback-star-glyph" aria-hidden="true">☆</span><svg class="feedback-star-icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path d="m24 4 6.1 12.4 13.7 2-9.9 9.6 2.3 13.6L24 35.2l-12.2 6.4 2.3-13.6-9.9-9.6 13.7-2Z"/></svg><span class="feedback-sr-only">{{ radio.choice_label }} — {{ radio.data.value }} out of 5</span></label>{% endfor %}
+      </div>
+      <div class="feedback-scale"><span>Poor</span><span>Excellent</span></div>
+      </div>
+      <div id="feedback-rating-errors" class="feedback-errors">{{ form.rating.errors }}</div>
+    </fieldset>
+    <fieldset>
+      <legend>Features Used</legend>
+      <div class="feedback-choices feedback-features">{% for checkbox in form.features_used %}<label class="feedback-chip">{{ checkbox.tag }}<span class="feedback-choice-indicator" aria-hidden="true"></span><span>{{ checkbox.choice_label }}</span></label>{% endfor %}</div>
+      <div class="feedback-errors">{{ form.features_used.errors }}</div>
+    </fieldset>
+    <div class="feedback-field"><label for="{{ form.worked_well.id_for_label }}">{{ form.worked_well.label }}</label>{{ form.worked_well }}<div class="feedback-errors">{{ form.worked_well.errors }}</div></div>
+    <div class="feedback-field"><label for="{{ form.improvements.id_for_label }}">{{ form.improvements.label }}</label>{{ form.improvements }}<div class="feedback-errors">{{ form.improvements.errors }}</div></div>
+    <fieldset>
+      <legend>Did you face an issue?</legend>
+      <div class="feedback-choices feedback-issue-options">{% for radio in form.had_issue %}<label class="feedback-chip">{{ radio.tag }}<span class="feedback-choice-indicator" aria-hidden="true"></span><span>{{ radio.choice_label }}</span></label>{% endfor %}</div>
+      <div class="feedback-errors">{{ form.had_issue.errors }}</div>
+    </fieldset>
+    <div class="feedback-field" data-feedback-issue>
+      <label for="{{ form.issue_description.id_for_label }}">Issue description <span class="feedback-hint">(required if Yes)</span></label>
+      {{ form.issue_description }}<div class="feedback-errors">{{ form.issue_description.errors }}</div>
+    </div>
+    <button class="feedback-submit" type="submit">Submit Feedback</button>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/feedback.js' %}" defer></script>{% endblock %}
