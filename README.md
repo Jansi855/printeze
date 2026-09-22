@@ -120,9 +120,9 @@ Do not commit `.env` or real credentials.
 
 ## Secure preview architecture
 
-For an active, authorised request, the controlled preview interface receives temporary PNG pages with a subtle request watermark. Image uploads are decoded and re-rendered through Pillow before preview. The original PDF is available only through the separately authorized print route, never a public media URL.
+For an active, authorised request, the controlled preview interface receives temporary PNG pages with a subtle request watermark. Image uploads are decoded and re-rendered through Pillow before preview. The original PDF is available only through the separately authorized print route. With S3-compatible storage, an authorized request is redirected to a short-lived signed object URL so document bytes travel directly from storage to the browser and support byte-range reads; the bucket remains private.
 
-Preview and print routes repeat all authorization checks on every request: an authenticated active shopkeeper, shop access to the PrintJob, an active non-expired job, and an existing source file. The protected URLs become unusable as soon as the job completes, is cancelled, expires, or loses its source document. Responses use private `no-store`/`no-cache` headers, `nosniff`, and a restrictive content security policy. There is no public media route or attachment-style document download endpoint.
+Preview and print routes repeat all authorization checks on every application request: an authenticated active shopkeeper, shop access to the PrintJob, an active non-expired job, and an existing source file. Signed object URLs expire after `DOCUMENT_URL_TTL_SECONDS` (never later than the job), use inline/no-store response overrides, and do not make the bucket public. Responses use private `no-store`/`no-cache` headers, `nosniff`, and a restrictive content security policy. There is no public media route or attachment-style document download endpoint.
 
 Temporary watermarked preview artifacts use private storage keys under `printpreviews/<job-uuid>/`. They are regenerated when needed and removed when a request is completed, cancelled, or expired.
 
@@ -134,7 +134,7 @@ The application does not claim to force operating-system or printer-driver setti
 
 ## File storage and privacy
 
-The database stores metadata, not file blobs. Uploads use random UUID paths such as `printjobs/<uuid>/document.pdf`; the original filename is retained only for display. Files are never exposed through a public media route. Authenticated, shop-authorised shopkeepers receive short-lived URLs only for rendered preview or print pages, never the original object.
+The database stores metadata, not file blobs. Uploads use random UUID paths such as `printjobs/<uuid>/document.pdf`; the original filename is retained only for display. Files are never exposed through a public media route. Authenticated, shop-authorised shopkeepers receive a short-lived signed original-object URL only when they initiate PDF printing. Watermarked preview artifacts use the same signed delivery mechanism.
 
 The default local filesystem backend is for development. Production can switch to a private S3-compatible object storage backend through Django's storage API without changing print-job business logic. Configure that backend in `FILE_STORAGE_BACKEND` and provide its documented credentials as environment variables. Run `python manage.py configure_upload_cors` once after setting `SITE_URL` and `CSRF_TRUSTED_ORIGINS`; the storage credential needs permission to update bucket CORS. Then set `RESUMABLE_UPLOADS_ENABLED=True` to use resumable 5 MiB multipart transfers directly from the browser. Until both steps are complete, the original server upload remains active.
 
@@ -282,6 +282,10 @@ MAX_UPLOAD_SIZE_MB=20
 MAX_UPLOAD_FILES=10
 RESUMABLE_UPLOADS_ENABLED=True
 PRINT_JOB_EXPIRY_MINUTES=60
+DIRECT_OBJECT_DELIVERY_ENABLED=True
+DOCUMENT_URL_TTL_SECONDS=300
+# Set True only when FileSystemStorage is behind deploy/nginx/printezy.conf.
+PROTECTED_MEDIA_ACCEL_REDIRECT=False
 SECURE_SSL_REDIRECT=True
 SESSION_COOKIE_SECURE=True
 CSRF_COOKIE_SECURE=True

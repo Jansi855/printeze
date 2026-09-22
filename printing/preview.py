@@ -60,19 +60,25 @@ def _watermark(image, job):
     return Image.alpha_composite(image, overlay).convert("RGB")
 
 
+def _render_open_pdf_page(document, job, page_number, *, preview):
+    if page_number < 1 or page_number > len(document):
+        raise PreviewError("Page does not exist")
+    zoom = 1.6 if preview else 2.4
+    pixmap = document[page_number - 1].get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+    image = Image.open(io.BytesIO(pixmap.tobytes("png")))
+    if preview:
+        image = _watermark(image, job)
+    output = io.BytesIO()
+    # A moderate compression level gets the first preview on screen much faster
+    # than Pillow's exhaustive optimizer; object storage handles the transfer.
+    image.save(output, format="PNG", compress_level=3)
+    return output.getvalue()
+
+
 def _render_pdf_page(job, page_number, *, preview):
     try:
         with pymupdf.open(stream=_read_original(job), filetype="pdf") as document:
-            if page_number < 1 or page_number > len(document):
-                raise PreviewError("Page does not exist")
-            zoom = 1.6 if preview else 2.4
-            pixmap = document[page_number - 1].get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
-            image = Image.open(io.BytesIO(pixmap.tobytes("png")))
-            if preview:
-                image = _watermark(image, job)
-            output = io.BytesIO()
-            image.save(output, format="PNG", optimize=True)
-            return output.getvalue()
+            return _render_open_pdf_page(document, job, page_number, preview=preview)
     except PreviewError:
         raise
     except Exception as exc:
@@ -89,7 +95,7 @@ def _render_image(job, *, preview):
         else:
             image = image.convert("RGB")
         output = io.BytesIO()
-        image.save(output, format="PNG", optimize=True)
+        image.save(output, format="PNG", compress_level=3)
         return output.getvalue()
     except PreviewError:
         raise
@@ -98,17 +104,44 @@ def _render_image(job, *, preview):
         raise PreviewError("Image preview could not be generated") from exc
 
 
-def get_preview_page(job, page_number):
+def ensure_preview_page(job, page_number):
     if job.file_type != "pdf" and page_number != 1:
         raise PreviewError("Page does not exist")
     storage = job.document.storage
     artifact = preview_artifact_name(job, page_number)
-    if storage.exists(artifact):
-        with storage.open(artifact, "rb") as cached:
-            return cached.read()
-    data = _render_pdf_page(job, page_number, preview=True) if job.file_type == "pdf" else _render_image(job, preview=True)
-    storage.save(artifact, ContentFile(data))
-    return data
+    if not storage.exists(artifact):
+        data = _render_pdf_page(job, page_number, preview=True) if job.file_type == "pdf" else _render_image(job, preview=True)
+        storage.save(artifact, ContentFile(data))
+    return artifact
+
+
+def prepare_preview(job):
+    """Return page count and warm page one with a single source-object read."""
+    if job.file_type != "pdf":
+        ensure_preview_page(job, 1)
+        return 1
+
+    storage = job.document.storage
+    first_artifact = preview_artifact_name(job, 1)
+    try:
+        with pymupdf.open(stream=_read_original(job), filetype="pdf") as document:
+            if len(document) < 1:
+                raise PreviewError("PDF has no printable pages")
+            if not storage.exists(first_artifact):
+                data = _render_open_pdf_page(document, job, 1, preview=True)
+                storage.save(first_artifact, ContentFile(data))
+            return len(document)
+    except PreviewError:
+        raise
+    except Exception as exc:
+        logger.warning("PDF preview preparation failed", extra={"job_uuid": str(job.uuid)})
+        raise PreviewError("PDF preview could not be generated") from exc
+
+
+def get_preview_page(job, page_number):
+    artifact = ensure_preview_page(job, page_number)
+    with job.document.storage.open(artifact, "rb") as cached:
+        return cached.read()
 
 
 def get_print_page(job, page_number):

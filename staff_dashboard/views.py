@@ -1,4 +1,3 @@
-import io
 import logging
 
 import qrcode
@@ -13,7 +12,8 @@ from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_GET, require_POST
 
 from printing.models import PrintJob, Shop
-from printing.preview import PreviewError, get_page_count, get_preview_page, get_print_page
+from printing.delivery import accelerated_object_response, object_delivery_origin
+from printing.preview import PreviewError, ensure_preview_page, get_preview_page, get_print_page, prepare_preview
 from printing.services import complete_print_job, terminate_print_job
 
 from .services import document_unavailable_reason, jobs_for_user, shops_for_user
@@ -21,12 +21,15 @@ from .services import document_unavailable_reason, jobs_for_user, shops_for_user
 logger = logging.getLogger("printing")
 
 
-def _secure_response(response):
+def _secure_response(response, *, object_origin=None):
     response["Cache-Control"] = "private, no-store, no-cache, must-revalidate, max-age=0"
     response["Pragma"] = "no-cache"
     response["Expires"] = "0"
     response["X-Content-Type-Options"] = "nosniff"
-    response["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'"
+    image_sources = "'self' data:"
+    if object_origin:
+        image_sources += f" {object_origin}"
+    response["Content-Security-Policy"] = f"default-src 'self'; img-src {image_sources}; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'"
     return response
 
 
@@ -181,7 +184,7 @@ def preview_file(request, job_uuid):
     if not job.is_previewable:
         return _unavailable_response(request, job, "This format cannot be previewed safely. Ask the customer to upload a PDF for the best printing experience.")
     try:
-        page_count = get_page_count(job)
+        page_count = prepare_preview(job)
     except PreviewError as exc:
         return _unavailable_response(request, job, str(exc))
     page_urls = [reverse("staff_dashboard:preview_page", kwargs={"job_uuid": job.uuid, "page_number": page}) for page in range(1, page_count + 1)]
@@ -189,7 +192,8 @@ def preview_file(request, job_uuid):
     from business.services import audit
     audit("JOB_PREVIEWED", actor=request.user, shop=job.shop, obj=job, metadata={"request_code": job.request_code})
     response = render(request, "staff/preview.html", {"job": job, "page_count": page_count, "page_urls": page_urls})
-    return _secure_response(response)
+    origin = object_delivery_origin(job.document.storage, job.document.name)
+    return _secure_response(response, object_origin=origin)
 
 
 @login_required
@@ -200,9 +204,18 @@ def preview_page(request, job_uuid, page_number):
     if reason:
         raise Http404("Preview expired or unavailable")
     try:
-        data = get_preview_page(job, page_number)
+        artifact = ensure_preview_page(job, page_number)
     except PreviewError:
         raise Http404("Preview page unavailable")
+    accelerated = accelerated_object_response(
+        job.document.storage,
+        artifact,
+        content_type="image/png",
+        expires_at=job.expires_at,
+    )
+    if accelerated:
+        return _secure_response(accelerated)
+    data = get_preview_page(job, page_number)
     return _secure_response(HttpResponse(data, content_type="image/png"))
 
 
@@ -218,14 +231,23 @@ def print_page(request, job_uuid):
     from business.services import audit
     audit("PRINT_INITIATED", actor=request.user, shop=job.shop, obj=job, metadata={"request_code": job.request_code})
     if job.file_type == "pdf":
+        filename = f"request-{job.request_code}.pdf"
+        accelerated = accelerated_object_response(
+            job.document.storage,
+            job.document.name,
+            content_type="application/pdf",
+            filename=filename,
+            expires_at=job.expires_at,
+        )
+        if accelerated:
+            return _secure_response(accelerated)
         try:
-            with job.document.storage.open(job.document.name, "rb") as source:
-                pdf_data = source.read()
+            source = job.document.storage.open(job.document.name, "rb")
         except Exception:
             logger.exception("Authorized PDF could not be opened", extra={"job_uuid": str(job.uuid)})
             return _unavailable_response(request, job, "The PDF is temporarily unavailable.")
-        response = FileResponse(io.BytesIO(pdf_data), content_type="application/pdf")
-        response["Content-Disposition"] = f'inline; filename="request-{job.request_code}.pdf"'
+        response = FileResponse(source, content_type="application/pdf")
+        response["Content-Disposition"] = f'inline; filename="{filename}"'
         return _secure_response(response)
     page_count = 1
     page_urls = [reverse("staff_dashboard:print_page_asset", kwargs={"job_uuid": job.uuid, "page_number": 1})]
