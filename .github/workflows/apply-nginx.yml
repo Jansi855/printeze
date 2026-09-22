@@ -1,0 +1,71 @@
+name: Apply Nginx configuration
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-nginx
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Encode reviewed configuration
+        id: nginx-config
+        shell: bash
+        run: echo "payload=$(base64 -w0 deploy/nginx/printezy.conf)" >> "$GITHUB_OUTPUT"
+
+      - name: Validate and reload Nginx only
+        uses: appleboy/ssh-action@2ead5e36573f08b82fbfce1504f1a4b05a647c6f # v1.2.2
+        env:
+          NGINX_CONFIG_B64: ${{ steps.nginx-config.outputs.payload }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+          fingerprint: SHA256:S4px421+8gcdEicZbl+esa6v/cLoa5zsZNh7jJaSU6I
+          command_timeout: 5m
+          envs: NGINX_CONFIG_B64
+          script: |
+            set -euo pipefail
+            target=/etc/nginx/conf.d/printezy.conf
+            staged=$(mktemp)
+            backup="/var/tmp/printezy.conf.$(date -u +%Y%m%dT%H%M%SZ).bak"
+            had_previous=false
+
+            cleanup() {
+              rm -f "$staged"
+            }
+            trap cleanup EXIT
+
+            printf '%s' "$NGINX_CONFIG_B64" | base64 --decode > "$staged"
+            test -s "$staged"
+
+            if sudo test -f "$target"; then
+              sudo cp --preserve=mode,ownership,timestamps "$target" "$backup"
+              had_previous=true
+            fi
+
+            sudo install -m 0644 "$staged" "$target"
+            if ! sudo nginx -t; then
+              if "$had_previous"; then
+                sudo install -m 0644 "$backup" "$target"
+              else
+                sudo rm -f "$target"
+              fi
+              sudo nginx -t
+              echo "Nginx validation failed; the previous configuration was restored." >&2
+              exit 1
+            fi
+
+            sudo nginx -s reload
+            echo "Nginx configuration reloaded. Backup: $backup"
