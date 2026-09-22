@@ -3,7 +3,6 @@
 {% block business_content %}
 <div class="dashboard-title">
   <div><span class="kicker">SHOPKEEPER DASHBOARD</span><h1>{{ shop.name }}</h1><p>{{ shop.city }}{% if shop.state %}, {{ shop.state }}{% endif %}</p></div>
-  <span class="status status-{{ shop.status|lower }}">{{ shop.get_status_display }}</span>
 </div>
 {% if shop.status == 'REJECTED' %}<div class="alert alert-error"><strong>Your store application requires changes.</strong><br>{{ shop.rejection_reason }}</div>{% elif shop.status == 'PENDING_APPROVAL' %}<div class="alert alert-info">Your store has been submitted to Printeze and is awaiting approval.</div>{% elif shop.status == 'SUSPENDED' %}<div class="alert alert-error">This store is suspended and cannot receive new requests.</div>{% endif %}
 {% if shop.status == 'DRAFT' or shop.status == 'REJECTED' %}<form method="post" action="{% url 'business:submit' %}" data-confirm="Submit this store for review?">{% csrf_token %}<button class="button" type="submit">Submit store for approval</button></form>{% endif %}
