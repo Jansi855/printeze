@@ -720,6 +720,82 @@ input[type=file] {
   margin-top: 10px
 }
 
+.additional-settings {
+  margin-bottom: 22px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden
+}
+
+.additional-settings-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  cursor: pointer;
+  list-style: none
+}
+
+.additional-settings-summary::-webkit-details-marker {
+  display: none
+}
+
+.additional-settings-icon {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #f4fadf;
+  font-size: 19px
+}
+
+.additional-settings-copy {
+  flex: 1;
+  min-width: 0
+}
+
+.additional-settings-copy strong,
+.additional-settings-copy small {
+  display: block
+}
+
+.additional-settings-copy small {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere
+}
+
+.additional-settings-chevron {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 9px;
+  margin: 0 3px 4px 0;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform .18s ease
+}
+
+.additional-settings[open] > .additional-settings-summary {
+  background: #effbf1;
+  border-bottom: 1px solid var(--line)
+}
+
+.additional-settings[open] .additional-settings-chevron {
+  margin-bottom: -4px;
+  transform: rotate(225deg)
+}
+
+.additional-settings-content {
+  padding: 16px 12px 0
+}
+
 .field-error {
   display: block;
   color: var(--danger);
@@ -1044,6 +1120,16 @@ input[type=file] {
 .queue-table td small {
   color: var(--muted);
   font-size: 13px
+}
+
+.queue-table td .job-row-comment {
+  width: 170px;
+  max-width: 170px;
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2
 }
 
 .code-link {
@@ -3731,6 +3817,19 @@ textarea:focus-visible {
     padding: 20px 12px !important
   }
 
+  .additional-settings-summary {
+    gap: 10px;
+    padding: 11px
+  }
+
+  .additional-settings-copy small {
+    font-size: 11px
+  }
+
+  .additional-settings-content {
+    padding: 14px 10px 0
+  }
+
   .review-actions {
     grid-template-columns: 1fr
   }
@@ -5601,6 +5700,14 @@ textarea:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap
+}
+
+.dashboard-request-main .dashboard-job-comment {
+  display: -webkit-box;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2
 }
 
 .dashboard-request-meta {

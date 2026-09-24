@@ -32,7 +32,7 @@ def create_print_jobs(*, form, shop):
     jobs = []
     preferences = {name: form.cleaned_data[name] for name in (
         "customer_name", "color_mode", "copies", "paper_size", "print_side",
-        "page_range", "orientation",
+        "page_range", "orientation", "comment",
     )}
     expires_at = timezone.now() + timedelta(minutes=settings.PRINT_JOB_EXPIRY_MINUTES)
     try:

@@ -20,6 +20,10 @@
         · {{ job.copies }} cop{{ job.copies|pluralize:"y,ies" }}
         · {{ job.get_print_side_display }}
       </small>
+
+      <small class="dashboard-job-comment" title="{{ job.comment|default:'—' }}">
+        Comment: {{ job.comment|default:"—"|truncatechars:180 }}
+      </small>
     </div>
   </div>
 

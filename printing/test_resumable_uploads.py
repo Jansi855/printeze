@@ -161,7 +161,9 @@ class ResumableUploadTests(TestCase):
 
     def test_complete_verifies_object_creates_job_and_is_idempotent(self):
         content = b"%PDF-1.7 test"
-        started = self.start(self.payload(size=len(content))).json()
+        payload = self.payload(size=len(content))
+        payload["comment"] = "Print only pages 1–5."
+        started = self.start(payload).json()
         upload_file = self.put_parts(content)
         response = self.client.post(started["complete_url"], data="{}", content_type="application/json")
         self.assertEqual(response.status_code, 200)
@@ -170,6 +172,7 @@ class ResumableUploadTests(TestCase):
         self.assertEqual(job.uuid, upload_file.job_uuid)
         self.assertEqual(job.document.name, upload_file.object_key)
         self.assertEqual(job.customer_name, "Ravi Tiwari")
+        self.assertEqual(job.comment, "Print only pages 1–5.")
         self.assertNotIn(self.token, self.client.session["upload_tokens"])
         repeated = self.client.post(started["complete_url"], data="{}", content_type="application/json")
         self.assertEqual(repeated.status_code, 200)

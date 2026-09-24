@@ -108,6 +108,7 @@ class PrintJobFlowTests(TestCase):
         )
         self.assertEqual(response.status_code, 302)
         job = PrintJob.objects.get()
+        self.assertEqual(job.comment, "")
         self.assertRegex(job.request_code, r"^\d{4}$")
         self.assertTrue(job.document.name.startswith(f"printjobs/{job.uuid}/document"))
         self.assertEqual(job.shop, self.shop)
@@ -156,6 +157,7 @@ class PrintJobFlowTests(TestCase):
                     page_range="1",
                     color_mode="COLOR",
                     orientation="LANDSCAPE",
+                    comment="Please check print clarity.",
                 )
                 response = self.client.post(
                     reverse("printing:shop_upload", args=[self.shop.slug]), payload
@@ -170,6 +172,7 @@ class PrintJobFlowTests(TestCase):
                 for job in jobs:
                     self.assertEqual(job.shop, self.shop)
                     self.assertEqual(job.customer_name, "Ravi Tiwari")
+                    self.assertEqual(job.comment, "Please check print clarity.")
                     self.assertEqual(
                         (job.copies, job.page_range, job.color_mode, job.orientation),
                         (2, "1", "COLOR", "LANDSCAPE"),
@@ -298,6 +301,24 @@ class PrintJobFlowTests(TestCase):
         self.assertContains(response, "multiple")
         self.assertContains(response, 'id="selected-files"')
         self.assertContains(response, 'id="upload-request"')
+        content = response.content.decode()
+        settings_start = content.index('<details class="additional-settings">')
+        settings_end = content.index("</details>", settings_start)
+        settings = content[settings_start:settings_end]
+        self.assertNotIn(" open", content[settings_start:settings_start + 80])
+        self.assertLess(content.index("Upload Files"), settings_start)
+        self.assertLess(settings_start, content.index('id="review-button"'))
+        for name in (
+            "color_mode",
+            "copies",
+            "paper_size",
+            "print_side",
+            "orientation",
+            "page_choice",
+            "page_range",
+            "comment",
+        ):
+            self.assertIn(f'name="{name}"', settings)
         self.assertContains(
             response,
             f'data-submit-url="{reverse("printing:submit_request", args=[self.shop.slug])}"',
@@ -308,6 +329,7 @@ class PrintJobFlowTests(TestCase):
 
     def test_custom_upload_endpoint_returns_the_otp_page(self):
         payload = self.upload_payload()
+        payload["comment"] = "Please print as soon as possible."
         response = self.client.post(
             reverse("printing:submit_request", args=[self.shop.slug]),
             payload,
@@ -315,6 +337,7 @@ class PrintJobFlowTests(TestCase):
         )
         self.assertEqual(response.status_code, 201)
         job = PrintJob.objects.get()
+        self.assertEqual(job.comment, "Please print as soon as possible.")
         self.assertEqual(
             response.json()["redirect_url"], reverse("printing:otp", args=[job.uuid])
         )

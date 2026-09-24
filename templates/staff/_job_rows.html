@@ -27,6 +27,12 @@
     </td>
 
     <td>
+        <small class="job-row-comment" title="{{ job.comment|default:'—' }}">
+            {{ job.comment|default:"—"|truncatechars:180 }}
+        </small>
+    </td>
+
+    <td>
         <strong>{{ job.created_at|date:"g:i A" }}</strong>
         <small>{{ job.created_at|timesince }} ago</small>
     </td>
@@ -118,7 +124,7 @@
 {% empty %}
 
 <tr>
-    <td colspan="6">
+    <td colspan="7">
         <div class="empty-state">
             <span>▤</span>
             <strong>No print jobs found.</strong>

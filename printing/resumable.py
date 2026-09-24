@@ -194,7 +194,7 @@ def validate_preferences(data, shop):
         })
     return {name: form.cleaned_data[name] for name in (
         "customer_name", "color_mode", "copies", "paper_size", "print_side",
-        "page_range", "orientation",
+        "page_range", "orientation", "comment",
     )}
 
 

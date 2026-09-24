@@ -117,6 +117,7 @@ class PrintJob(models.Model):
     request_code = models.CharField(max_length=4, db_index=True)
     upload_batch = models.UUIDField(null=True, blank=True, editable=False, db_index=True)
     customer_name = models.CharField(max_length=100)
+    comment = models.CharField(max_length=1000, blank=True, default="")
     shop = models.ForeignKey(Shop, on_delete=models.PROTECT, related_name="print_jobs", db_index=True)
     original_filename = models.CharField(max_length=255)
     document = models.FileField(upload_to=print_job_upload_path, max_length=500, blank=True)

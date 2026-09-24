@@ -39,11 +39,12 @@ class ShopkeeperDashboardExperienceTests(TestCase):
             is_active=True,
         )
 
-    def make_job(self, shop, code="1234", filename="assignment.pdf"):
+    def make_job(self, shop, code="1234", filename="assignment.pdf", comment=""):
         return PrintJob.objects.create(
             shop=shop,
             request_code=code,
             customer_name="Customer",
+            comment=comment,
             original_filename=filename,
             file_type="pdf",
             file_size=2048,
@@ -457,7 +458,13 @@ class ShopkeeperDashboardExperienceTests(TestCase):
     def test_dashboard_recent_jobs_fragment_is_live_and_shop_scoped(self):
         endpoint = reverse("business:dashboard_jobs_fragment")
         self.assertEqual(self.client.get(endpoint).status_code, 302)
-        own = self.make_job(self.shop_a, "1001", "alpha.pdf")
+        own = self.make_job(
+            self.shop_a,
+            "1001",
+            "alpha.pdf",
+            comment="Please check print clarity.",
+        )
+        self.make_job(self.shop_a, "1002", "no-comment.pdf")
         other = self.make_job(self.shop_b, "2002", "beta.pdf")
 
         self.client.force_login(self.owner_a)
@@ -466,6 +473,8 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         fragment = self.client.get(endpoint)
         self.assertContains(fragment, own.request_code)
         self.assertContains(fragment, "alpha.pdf")
+        self.assertContains(fragment, "Please check print clarity.")
+        self.assertContains(fragment, "Comment: \u2014")
         self.assertNotContains(fragment, other.request_code)
         self.assertNotContains(fragment, "beta.pdf")
         self.assertEqual(fragment["Cache-Control"], "private, no-store")
@@ -858,6 +867,7 @@ class ShopkeeperDashboardExperienceTests(TestCase):
             self.shop_a,
             "4003",
             "refresh-actions.pdf",
+            comment="Please print as soon as possible.",
         )
 
         self.client.force_login(self.owner_a)
@@ -865,6 +875,7 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         response = self.client.get(reverse("staff_dashboard:jobs_fragment"))
 
         self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Please print as soon as possible.")
 
         self.assertContains(
             response,

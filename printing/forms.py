@@ -82,7 +82,7 @@ class PrintJobForm(forms.ModelForm):
 
     class Meta:
         model = PrintJob
-        fields = ["customer_name", "document", "color_mode", "copies", "paper_size", "print_side", "page_choice", "page_range", "orientation"]
+        fields = ["customer_name", "document", "color_mode", "copies", "paper_size", "print_side", "page_choice", "page_range", "orientation", "comment"]
         widgets = {
             "customer_name": forms.TextInput(attrs={"placeholder": "e.g. Ravi Tiwari", "autocomplete": "name"}),
             "color_mode": forms.RadioSelect,
@@ -91,6 +91,7 @@ class PrintJobForm(forms.ModelForm):
             "print_side": forms.Select,
             "page_range": forms.TextInput(attrs={"placeholder": "e.g. 1-3, 5", "inputmode": "text"}),
             "orientation": forms.Select,
+            "comment": forms.Textarea(attrs={"rows": 3, "placeholder": "Add any special instructions for the shop..."}),
         }
 
     def __init__(self, *args, shop=None, files_required=True, **kwargs):
