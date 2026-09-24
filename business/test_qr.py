@@ -47,6 +47,7 @@ class QRPageTests(TestCase):
         self.assertContains(response, 'id="qr-customize"')
         self.assertContains(response, 'aria-expanded="false"')
         self.assertContains(response, 'id="qr-customization-panel" aria-label="Customize QR" hidden')
+        self.assertNotContains(response, 'class="status status-active"')
         self.assertContains(response, "Download Poster")
         self.assertContains(response, "Print Poster")
         self.assertContains(response, "QR Colour")

@@ -1,0 +1,84 @@
+{{ design|json_script:"qr-initial-settings" }}
+{{ default_design|json_script:"qr-default-settings" }}
+<section class="qr-customizer{% if platform_mode %} qr-platform-manager{% endif %}" aria-label="{% if platform_mode %}Shop QR management{% else %}Customer upload QR{% endif %}"
+  data-preview-url="{% url 'business:qr_poster_preview' %}{{ endpoint_suffix }}"
+  data-download-url="{% url 'business:qr_poster_image' %}{{ endpoint_suffix }}"
+  data-print-url="{% url 'business:qr_poster' %}{{ endpoint_suffix }}"
+  data-save-url="{% url 'business:qr_design_save' %}{{ endpoint_suffix }}">
+  {% if platform_mode %}<a class="back-link" href="{% url 'platform:shop_detail' shop.uuid %}">← Back to shop</a>{% endif %}
+  <div class="{% if platform_mode %}platform-title{% else %}dashboard-title{% endif %} qr-page-heading">
+    <div>
+      <span class="kicker">{% if platform_mode %}SHOP QR MANAGEMENT{% else %}SHOP QR{% endif %}</span>
+      <h1>{% if platform_mode %}{{ shop.name }}{% else %}Your Customer Upload QR{% endif %}</h1>
+      {% if platform_mode %}
+        <p>{% if shop.locality %}{{ shop.locality }}{% elif shop.city %}{{ shop.city }}{% endif %}{% if shop.state %}{% if shop.locality or shop.city %}, {% endif %}{{ shop.state }}{% endif %}</p>
+      {% else %}
+        <p>Customers can scan this code to upload documents directly to your shop.</p>
+      {% endif %}
+    </div>
+  </div>
+  {% if platform_mode and shop.status != 'ACTIVE' %}<p class="qr-admin-notice">This shop is currently {{ shop.get_status_display|lower }}. QR customization does not change shop status.</p>{% endif %}
+  <div class="qr-management-layout">
+    <section class="qr-work-card qr-live-card" aria-label="Poster preview">
+      <div class="qr-preview-stage">
+        <span class="qr-updating" id="qr-updating" hidden>Updating preview…</span>
+        <img class="qr-poster-preview" id="qr-live-preview" src="{% url 'business:qr_poster_preview' %}{{ endpoint_suffix }}" alt="QR poster for {{ shop.name }}">
+      </div>
+      <div class="qr-main-actions" id="qr-main-actions">
+        <button class="button button-secondary" id="qr-customize" type="button" aria-expanded="false" aria-controls="qr-customization-panel">⚙ Customize QR</button>
+        <div class="qr-export-actions">
+          <button class="button" id="qr-download" type="button"><span><strong>↓ Download Poster</strong><small>High Quality PNG</small></span></button>
+          <button class="button button-secondary" id="qr-print" type="button"><span><strong>Print Poster</strong><small>Optimized for A4</small></span></button>
+        </div>
+      </div>
+      <p class="qr-action-error" id="qr-action-error" role="alert"></p>
+      <p class="qr-save-state" id="qr-save-state" role="status" aria-live="polite"></p>
+    </section>
+    <section class="qr-work-card qr-controls-card" id="qr-customization-panel" aria-label="Customize QR" hidden>
+      <div class="qr-card-heading"><h2>Customize QR</h2></div>
+      <form id="qr-design-form" novalidate>
+        {% csrf_token %}
+        <fieldset class="qr-control-group">
+          <legend>QR Colour</legend>
+          <div class="qr-swatches" role="radiogroup" aria-label="QR colour">
+            {% for color in preset_colors %}
+              <label class="qr-swatch" style="--swatch:{{ color }}" title="{{ color }}">
+                <input type="radio" name="qr_foreground_color_preset" value="{{ color }}" {% if design.qr_foreground_color == color %}checked{% endif %}>
+                <span aria-hidden="true">✓</span><span class="sr-only">{{ color }}</span>
+              </label>
+            {% endfor %}
+            <label class="qr-swatch qr-swatch-custom" title="Custom colour">
+              <input type="color" id="qr-custom-color" value="{{ design.qr_foreground_color }}" aria-label="Custom QR colour">
+              <span aria-hidden="true">+</span>
+            </label>
+          </div>
+          <input type="hidden" name="qr_foreground_color" id="qr-color-value" value="{{ design.qr_foreground_color }}">
+          <p class="qr-field-message" id="qr-color-warning" role="status"></p>
+        </fieldset>
+        <fieldset class="qr-control-group">
+          <legend>Background Style</legend>
+          <div class="qr-segmented">
+            <label><input type="radio" name="poster_background_style" value="white" {% if design.poster_background_style == 'white' %}checked{% endif %}><span>White</span></label>
+            <label><input type="radio" name="poster_background_style" value="soft_green" {% if design.poster_background_style == 'soft_green' %}checked{% endif %}><span>Soft Green</span></label>
+            <label><input type="radio" name="poster_background_style" value="gradient" {% if design.poster_background_style == 'gradient' %}checked{% endif %}><span>Gradient</span></label>
+          </div>
+        </fieldset>
+        <label class="qr-toggle-row"><span><strong>Center Printer Logo</strong><small>Blue printer icon</small></span><input type="checkbox" name="show_center_logo" {% if design.show_center_logo %}checked{% endif %}><i aria-hidden="true"></i></label>
+        <fieldset class="qr-control-group">
+          <legend>Corner Style</legend>
+          <div class="qr-segmented qr-corners">
+            <label><input type="radio" name="corner_style" value="square" {% if design.corner_style == 'square' %}checked{% endif %}><span><i class="corner-sample square"></i>Square</span></label>
+            <label><input type="radio" name="corner_style" value="rounded" {% if design.corner_style == 'rounded' %}checked{% endif %}><span><i class="corner-sample rounded"></i>Rounded</span></label>
+            <label><input type="radio" name="corner_style" value="circle" {% if design.corner_style == 'circle' %}checked{% endif %}><span><i class="corner-sample circle"></i>Circle</span></label>
+          </div>
+        </fieldset>
+        <label class="qr-toggle-row"><span><strong>Show Shop Name</strong></span><input type="checkbox" name="show_shop_name" {% if design.show_shop_name %}checked{% endif %}><i aria-hidden="true"></i></label>
+        <button class="qr-reset-link" id="qr-reset" type="button">Reset to default</button>
+        <div class="qr-save-row">
+          <button class="button button-small" id="qr-save" type="submit">Save Design</button>
+          <button class="button button-secondary button-small" id="qr-cancel" type="button">Cancel</button>
+        </div>
+      </form>
+    </section>
+  </div>
+</section>

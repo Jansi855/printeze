@@ -1,0 +1,5 @@
+{% extends "platform/base_platform.html" %}
+{% load static %}
+{% block title %}Manage QR · {{ shop.name }} · Printeze Platform{% endblock %}
+{% block platform_content %}{% include "business/_qr_manager.html" %}{% endblock %}
+{% block scripts %}<script src="{% static 'js/qr-customizer.js' %}" defer></script>{% endblock %}

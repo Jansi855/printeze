@@ -6176,6 +6176,9 @@ textarea:focus-visible {
 .qr-save-row{margin-top:12px}
 .qr-save-state{min-height:0;margin:10px 0 0;text-align:center}
 .qr-save-state:empty,.qr-action-error:empty{display:none}
+.qr-platform-manager>.back-link{display:inline-flex;margin-bottom:18px}
+.qr-admin-notice{width:min(100%,720px);margin:14px auto 0;padding:12px 16px;border:1px solid #e4d8a9;border-radius:12px;background:#fff9df;color:#665525;font-size:13px;line-height:1.5}
+.platform-actions>.button{margin-bottom:14px}
 @keyframes qr-editor-open{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:900px){.qr-customizer.is-editing .qr-management-layout{width:min(100%,720px);grid-template-columns:1fr}}
 @media(max-width:480px){.qr-management-layout{margin-top:16px}.qr-live-card{padding:12px}.qr-live-card .qr-preview-stage{padding:12px}.qr-export-actions{display:grid;grid-template-columns:1fr}.qr-export-actions .button{width:100%}.qr-main-actions>.button{width:100%;justify-content:center}.qr-controls-card{padding:18px}}

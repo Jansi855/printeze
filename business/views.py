@@ -54,6 +54,35 @@ def _owner_shop(request):
     return get_object_or_404(Shop, owner=request.user)
 
 
+def _qr_is_available(request, shop):
+    return request.user.is_superuser or shop.status == Shop.Status.ACTIVE
+
+
+def build_qr_page_context(request, shop, *, platform_mode=False):
+    if not shop.qr_generated_at:
+        shop.qr_generated_at = timezone.now()
+        shop.save(update_fields=["qr_generated_at"])
+        audit("QR_GENERATED", actor=request.user, shop=shop, obj=shop)
+    design, _created = QRDesign.objects.get_or_create(shop=shop)
+    settings_data = PosterSettings.from_model(design).as_dict()
+    endpoint_suffix = f"?shop={shop.uuid}" if request.user.is_superuser else ""
+    cache_version = qr_cache_version(request)
+    image_params = {"v": cache_version}
+    if request.user.is_superuser:
+        image_params["shop"] = str(shop.uuid)
+    return {
+        "shop": shop,
+        "upload_url": public_upload_url(shop),
+        "qr_cache_version": cache_version,
+        "qr_image_url": f"{reverse('business:qr_image')}?{urlencode(image_params)}",
+        "design": settings_data,
+        "default_design": PosterSettings().as_dict(),
+        "preset_colors": PRESET_COLORS,
+        "endpoint_suffix": endpoint_suffix,
+        "platform_mode": platform_mode,
+    }
+
+
 def _dashboard_active_jobs(shop):
     return (
         shop.print_jobs.filter(
@@ -282,27 +311,7 @@ def qr_page(request):
             request, "QR publishing is available after your store is approved."
         )
         return redirect("business:dashboard")
-    if not shop.qr_generated_at:
-        shop.qr_generated_at = timezone.now()
-        shop.save(update_fields=["qr_generated_at"])
-        audit("QR_GENERATED", actor=request.user, shop=shop, obj=shop)
-    design, _created = QRDesign.objects.get_or_create(shop=shop)
-    settings_data = PosterSettings.from_model(design).as_dict()
-    endpoint_suffix = f"?shop={shop.uuid}" if request.user.is_superuser else ""
-    cache_version = qr_cache_version(request)
-    image_params = {"v": cache_version}
-    if request.user.is_superuser:
-        image_params["shop"] = str(shop.uuid)
-    return render(request, "business/qr.html", {
-        "shop": shop,
-        "upload_url": public_upload_url(shop),
-        "qr_cache_version": cache_version,
-        "qr_image_url": f"{reverse('business:qr_image')}?{urlencode(image_params)}",
-        "design": settings_data,
-        "default_design": PosterSettings().as_dict(),
-        "preset_colors": PRESET_COLORS,
-        "endpoint_suffix": endpoint_suffix,
-    })
+    return render(request, "business/qr.html", build_qr_page_context(request, shop))
 
 
 def _qr_response(request, shop, download=False):
@@ -332,7 +341,7 @@ def _qr_response(request, shop, download=False):
 @login_required(login_url="login")
 def qr_image(request):
     shop = _owner_shop(request)
-    if shop.status != Shop.Status.ACTIVE:
+    if not _qr_is_available(request, shop):
         raise Http404("QR unavailable")
     return _qr_response(request, shop, request.GET.get("download") == "1")
 
@@ -367,7 +376,7 @@ def _png_response(image, filename, *, attachment, dpi=300):
 @login_required(login_url="login")
 def qr_poster_image(request):
     shop = _owner_shop(request)
-    if shop.status != Shop.Status.ACTIVE:
+    if not _qr_is_available(request, shop):
         raise Http404("QR unavailable")
     try:
         design = _request_poster_settings(request, shop)
@@ -385,7 +394,7 @@ def qr_poster_image(request):
 @require_GET
 def qr_poster_preview(request):
     shop = _owner_shop(request)
-    if shop.status != Shop.Status.ACTIVE:
+    if not _qr_is_available(request, shop):
         raise Http404("QR unavailable")
     try:
         design = _request_poster_settings(request, shop)
@@ -399,7 +408,7 @@ def qr_poster_preview(request):
 @require_POST
 def qr_design_save(request):
     shop = _owner_shop(request)
-    if shop.status != Shop.Status.ACTIVE:
+    if not _qr_is_available(request, shop):
         raise Http404("QR unavailable")
     try:
         validated = validate_settings(request.POST, base=_saved_poster_settings(shop))
@@ -417,7 +426,7 @@ def qr_design_save(request):
 @require_POST
 def qr_design_reset(request):
     shop = _owner_shop(request)
-    if shop.status != Shop.Status.ACTIVE:
+    if not _qr_is_available(request, shop):
         raise Http404("QR unavailable")
     defaults = PosterSettings()
     design, _created = QRDesign.objects.get_or_create(shop=shop)
@@ -431,7 +440,7 @@ def qr_design_reset(request):
 @login_required(login_url="login")
 def qr_poster(request):
     shop = _owner_shop(request)
-    if shop.status != Shop.Status.ACTIVE:
+    if not _qr_is_available(request, shop):
         raise Http404("QR unavailable")
     try:
         design = _request_poster_settings(request, shop)

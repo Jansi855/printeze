@@ -13,6 +13,7 @@ from core.models import SiteSettings
 
 from printing.models import PrintJob, Shop
 from .services import transition_shop
+from .views import build_qr_page_context
 
 
 def platform_superuser_required(view):
@@ -102,6 +103,17 @@ def shop_detail(request, shop_uuid):
         expired=Count("pk", filter=Q(status=PrintJob.Status.EXPIRED)),
     )
     return render(request, "platform/shop_detail.html", {"shop": shop, "job_stats": job_stats})
+
+
+@platform_superuser_required
+@require_GET
+def shop_qr(request, shop_uuid):
+    shop = get_object_or_404(_shop_queryset(), uuid=shop_uuid)
+    return render(
+        request,
+        "platform/shop_qr.html",
+        build_qr_page_context(request, shop, platform_mode=True),
+    )
 
 
 def _change_status(request, shop_uuid, target_status, success_message):

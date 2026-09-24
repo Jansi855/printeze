@@ -8,7 +8,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from printing.models import PrintJob, Shop
-from .models import AuditLog, BusinessProfile
+from .models import AuditLog, BusinessProfile, QRDesign
+from .qr_poster import make_qr_image, public_upload_url
 from .services import transition_shop
 
 User = get_user_model()
@@ -36,6 +37,7 @@ class PlatformDashboardTests(TestCase):
         return [
             reverse("platform:dashboard"), reverse("platform:shops"), reverse("platform:approvals"),
             reverse("platform:reports"), reverse("platform:shop_detail", args=[self.pending.uuid]),
+            reverse("platform:shop_qr", args=[self.pending.uuid]),
         ]
 
     def test_platform_routes_are_superuser_only(self):
@@ -98,6 +100,126 @@ class PlatformDashboardTests(TestCase):
         self.assertContains(detail, self.owner.email)
         self.assertContains(detail, "9876543210")
         self.assertNotContains(detail, self.owner.password)
+        self.assertContains(detail, reverse("platform:shop_qr", args=[self.pending.uuid]))
+
+    def test_superuser_can_manage_qr_for_shops_in_every_status(self):
+        self.client.force_login(self.root)
+        shops = [self.active, self.pending]
+        for status in (Shop.Status.SUSPENDED, Shop.Status.REJECTED):
+            shops.append(Shop.objects.create(
+                name=f"{status.title()} Prints",
+                slug=f"{status.lower()}-prints",
+                status=status,
+                is_active=False,
+                accepting_jobs=False,
+            ))
+        for shop in shops:
+            with self.subTest(status=shop.status):
+                response = self.client.get(reverse("platform:shop_qr", args=[shop.uuid]))
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, shop.name)
+                self.assertContains(response, 'id="qr-customization-panel" aria-label="Customize QR" hidden')
+                self.assertContains(response, f"shop={shop.uuid}")
+
+    def test_platform_qr_management_denies_anonymous_and_shopkeepers(self):
+        manage_url = reverse("platform:shop_qr", args=[self.active.uuid])
+        anonymous = self.client.get(manage_url)
+        self.assertEqual(anonymous.status_code, 302)
+        self.assertIn(reverse("login"), anonymous.url)
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(manage_url).status_code, 403)
+
+    def test_superuser_qr_save_is_shared_with_shopkeeper(self):
+        self.client.force_login(self.root)
+        save_url = f'{reverse("business:qr_design_save")}?shop={self.pending.uuid}'
+        response = self.client.post(save_url, {
+            "qr_foreground_color": "#1D4ED8",
+            "poster_background_style": "gradient",
+            "show_center_logo": "true",
+            "corner_style": "circle",
+            "show_shop_name": "true",
+        })
+        self.assertEqual(response.status_code, 200)
+        design = QRDesign.objects.get(shop=self.pending)
+        self.assertEqual(design.qr_foreground_color, "#1D4ED8")
+
+        self.pending.status = Shop.Status.ACTIVE
+        self.pending.is_active = True
+        self.pending.accepting_jobs = True
+        self.pending.save(update_fields=["status", "is_active", "accepting_jobs"])
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("business:qr"))
+        self.assertEqual(page.context["design"]["qr_foreground_color"], "#1D4ED8")
+
+    def test_superuser_can_reset_selected_pending_shop_design(self):
+        QRDesign.objects.create(
+            shop=self.pending,
+            qr_foreground_color="#1D4ED8",
+            poster_background_style=QRDesign.BackgroundStyle.GRADIENT,
+            show_center_logo=False,
+            corner_style=QRDesign.CornerStyle.CIRCLE,
+            show_shop_name=False,
+        )
+        self.client.force_login(self.root)
+
+        response = self.client.post(
+            f'{reverse("business:qr_design_reset")}?shop={self.pending.uuid}'
+        )
+
+        self.assertEqual(response.status_code, 200)
+        design = QRDesign.objects.get(shop=self.pending)
+        self.assertEqual(design.qr_foreground_color, QRDesign.DEFAULT_QR_COLOR)
+        self.assertEqual(design.poster_background_style, QRDesign.BackgroundStyle.SOFT_GREEN)
+        self.assertTrue(design.show_center_logo)
+        self.assertEqual(design.corner_style, QRDesign.CornerStyle.ROUNDED)
+        self.assertTrue(design.show_shop_name)
+
+    def test_superuser_can_download_and_print_selected_shop_poster(self):
+        self.client.force_login(self.root)
+        shop_query = {"shop": str(self.pending.uuid)}
+        download = self.client.get(reverse("business:qr_poster_image"), shop_query)
+        self.assertEqual(download.status_code, 200)
+        self.assertEqual(download["Content-Type"], "image/png")
+        self.assertIn(f"printeze-{self.pending.slug}-qr-poster.png", download["Content-Disposition"])
+        printed = self.client.get(reverse("business:qr_poster"), shop_query)
+        self.assertEqual(printed.status_code, 200)
+        self.assertContains(printed, f"shop={self.pending.uuid}")
+
+    def test_shopkeeper_cannot_select_another_shop_for_poster_download(self):
+        self.pending.status = Shop.Status.ACTIVE
+        self.pending.is_active = True
+        self.pending.save(update_fields=["status", "is_active"])
+        self.client.force_login(self.owner)
+        response = self.client.get(
+            reverse("business:qr_poster_image"),
+            {"shop": str(self.active.uuid)},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(self.pending.slug, response["Content-Disposition"])
+        self.assertNotIn(self.active.slug, response["Content-Disposition"])
+
+    def test_superuser_customization_preserves_selected_shop_qr_destination(self):
+        destination = public_upload_url(self.pending)
+        self.client.force_login(self.root)
+        self.client.post(
+            f'{reverse("business:qr_design_save")}?shop={self.pending.uuid}',
+            {
+                "qr_foreground_color": "#B91C1C",
+                "poster_background_style": "white",
+                "show_center_logo": "true",
+                "corner_style": "rounded",
+                "show_shop_name": "true",
+            },
+        )
+        with patch("business.qr_poster.make_qr_image", wraps=make_qr_image) as qr_builder:
+            response = self.client.get(
+                reverse("business:qr_poster_preview"),
+                {"shop": str(self.pending.uuid)},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(qr_builder.call_args.args[0], destination)
+        self.pending.refresh_from_db()
+        self.assertEqual(public_upload_url(self.pending), destination)
 
     def test_platform_lifecycle_actions_require_post_and_validate_transitions(self):
         self.client.force_login(self.root)
