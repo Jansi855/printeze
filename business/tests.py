@@ -452,7 +452,8 @@ class BusinessPlatformTests(TestCase):
         owner, shop = self.create_owner_shop()
         self.client.force_login(owner)
         response = self.client.get(reverse("business:qr"))
-        self.assertContains(response, f"/s/{shop.slug}/")
+        self.assertIn(f"/s/{shop.slug}/", response.context["upload_url"])
+        self.assertNotContains(response, f"/s/{shop.slug}/")
         image = self.client.get(reverse("business:qr_image"))
         self.assertEqual(image["Content-Type"], "image/png")
         self.assertNotIn(

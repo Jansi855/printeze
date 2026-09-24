@@ -299,6 +299,7 @@ def qr_page(request):
         "qr_cache_version": cache_version,
         "qr_image_url": f"{reverse('business:qr_image')}?{urlencode(image_params)}",
         "design": settings_data,
+        "default_design": PosterSettings().as_dict(),
         "preset_colors": PRESET_COLORS,
         "endpoint_suffix": endpoint_suffix,
     })

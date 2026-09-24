@@ -25,6 +25,14 @@ PRESET_COLORS = (
     "#166534", "#1D4ED8", "#6D28D9", "#B91C1C", "#C2410C",
     "#BE185D", "#111827", "#172554",
 )
+FIXED_INSTRUCTION = "Scan to upload your documents"
+FIXED_TAGLINE = "Scan. Upload. Print. Deleted."
+# Font sizes use the high-resolution export coordinate system; preview scales the same drawing.
+POSTER_TYPE = {
+    "brand": 86, "brand_mark": 88, "brand_tagline": 53,
+    "shop_name": 104, "location": 58, "instruction": 65,
+    "step_label": 56, "footer": 65,
+}
 
 
 @dataclass(frozen=True)
@@ -34,8 +42,6 @@ class PosterSettings:
     show_center_logo: bool = True
     corner_style: str = QRDesign.CornerStyle.ROUNDED
     show_shop_name: bool = True
-    instruction_text: str = QRDesign.DEFAULT_INSTRUCTION
-    bottom_tagline: str = QRDesign.DEFAULT_TAGLINE
 
     @classmethod
     def from_model(cls, design):
@@ -82,18 +88,6 @@ def validate_settings(values, base=None):
     if corner not in QRDesign.CornerStyle.values:
         errors["corner_style"] = "Choose an available corner style."
 
-    text_values = {}
-    for field, default in (
-        ("instruction_text", QRDesign.DEFAULT_INSTRUCTION),
-        ("bottom_tagline", QRDesign.DEFAULT_TAGLINE),
-    ):
-        text = str(values.get(field, getattr(base, field))).strip()
-        if not text:
-            text = default
-        if len(text) > 60:
-            errors[field] = "Use 60 characters or fewer."
-        text_values[field] = text
-
     try:
         show_logo = _parse_bool(values.get("show_center_logo"), base.show_center_logo)
     except ValidationError as exc:
@@ -113,8 +107,6 @@ def validate_settings(values, base=None):
         show_center_logo=show_logo,
         corner_style=corner,
         show_shop_name=show_shop,
-        instruction_text=text_values["instruction_text"],
-        bottom_tagline=text_values["bottom_tagline"],
     )
 
 
@@ -295,34 +287,33 @@ def render_poster(shop, design, size=POSTER_SIZE):
 
     # Brand mark and name.
     draw.rounded_rectangle((px(265), px(235), px(385), px(355)), radius=px(28), fill="#102019")
-    brand_font = _font(px(68), bold=True)
-    mark_font = _font(px(72), bold=True)
+    brand_font = _font(px(POSTER_TYPE["brand"]), bold=True)
+    mark_font = _font(px(POSTER_TYPE["brand_mark"]), bold=True)
     draw.text((px(301), px(238)), "P", font=mark_font, fill="#C9F45C")
-    draw.text((px(425), px(245)), "Printeze", font=brand_font, fill="#17251F")
-    draw.text((px(428), px(322)), "Scan. Upload. Print. Deleted.", font=_font(px(27)), fill="#68776E")
+    draw.text((px(425), px(229)), "Printeze", font=brand_font, fill="#17251F")
+    draw.text((px(428), px(328)), FIXED_TAGLINE, font=_font(px(POSTER_TYPE["brand_tagline"])), fill="#53685B")
 
     location_bits = [value.strip() for value in (shop.locality or shop.city, shop.state) if value and value.strip()]
     location = ", ".join(dict.fromkeys(location_bits))
-    y = px(470)
+    y = px(475)
     if design.show_shop_name:
-        name_size = px(76)
-        while name_size > px(28):
+        name_size = px(POSTER_TYPE["shop_name"])
+        while name_size > px(56):
             name_font = _font(name_size, bold=True)
             lines = "\n".join(_wrap_text(draw, shop.name.upper(), name_font, px(1900)))
             bounds = draw.multiline_textbbox((0, 0), lines, font=name_font, spacing=px(10))
-            if bounds[3] - bounds[1] <= px(180):
+            if len(lines.splitlines()) <= 2 and bounds[3] - bounds[1] <= px(205):
                 break
             name_size -= max(1, px(4))
-        y += _center_text(draw, y, shop.name.upper(), name_font, "#173B2B", w, max_width=px(1900), spacing=px(10)) + px(20)
+        y += _center_text(draw, y, shop.name.upper(), name_font, "#173B2B", w, max_width=px(1900), spacing=px(10)) + px(52)
     if location:
-        _center_text(draw, y, location, _font(px(34)), "#69776F", w, max_width=px(1700))
+        _center_text(draw, y, location, _font(px(POSTER_TYPE["location"])), "#53695B", w, max_width=px(1700))
 
     qr_target = px(1270)
     qr = make_qr_image(public_upload_url(shop), design, qr_target)
     qr_panel_pad = px(52)
-    panel_w = qr.width + qr_panel_pad * 2
     qr_x = (w - qr.width) // 2
-    qr_y = px(745)
+    qr_y = px(900)
     draw.rounded_rectangle(
         (qr_x - qr_panel_pad, qr_y - qr_panel_pad, qr_x + qr.width + qr_panel_pad, qr_y + qr.height + qr_panel_pad),
         radius=px(38), fill="white", outline="#E0E8DD", width=max(1, px(3)),
@@ -330,24 +321,24 @@ def render_poster(shop, design, size=POSTER_SIZE):
     poster.paste(qr, (qr_x, qr_y))
 
     pill_y = qr_y + qr.height + px(105)
-    draw.rounded_rectangle((px(400), pill_y, px(2080), pill_y + px(150)), radius=px(75), fill="#E7F4DF")
-    _center_text(draw, pill_y + px(38), design.instruction_text, _font(px(43), bold=True), "#173B2B", w, max_width=px(1500))
+    draw.rounded_rectangle((px(350), pill_y, px(2130), pill_y + px(170)), radius=px(85), fill="#E7F4DF")
+    _center_text(draw, pill_y + px(42), FIXED_INSTRUCTION, _font(px(POSTER_TYPE["instruction"]), bold=True), "#173B2B", w, max_width=px(1600))
 
-    steps_y = pill_y + px(335)
+    steps_y = pill_y + px(355)
     labels = (("upload", "Upload Files"), ("options", "Choose Options"), ("send", "Send Request"), ("print", "We Print for You"))
     centers = (px(500), px(990), px(1490), px(1980))
     for index, ((kind, label), cx) in enumerate(zip(labels, centers)):
-        _draw_step_icon(draw, (cx, steps_y), kind, scale)
-        box = draw.textbbox((0, 0), label, font=_font(px(27), bold=True))
-        draw.text((cx - (box[2]-box[0])//2, steps_y + px(63)), label, font=_font(px(27), bold=True), fill="#294B3A")
+        _draw_step_icon(draw, (cx, steps_y), kind, scale * 1.3)
+        label_font = _font(px(POSTER_TYPE["step_label"]), bold=True)
+        lines = "\n".join(_wrap_text(draw, label, label_font, px(420)))
+        box = draw.multiline_textbbox((0, 0), lines, font=label_font, spacing=px(6), align="center")
+        draw.multiline_text((cx - (box[2]-box[0])//2, steps_y + px(71)), lines, font=label_font, fill="#294B3A", spacing=px(6), align="center")
         if index < 3:
             draw.line((cx + px(95), steps_y, centers[index+1] - px(95), steps_y), fill="#C9DCC4", width=max(1, px(3)))
 
-    _center_text(draw, px(2740), public_upload_url(shop), _font(px(29)), "#62736A", w, max_width=px(1840))
-
-    divider_y = px(3020)
+    divider_y = px(2970)
     draw.line((px(310), divider_y, px(2170), divider_y), fill="#D7E3D4", width=max(1, px(3)))
-    _center_text(draw, divider_y + px(70), design.bottom_tagline, _font(px(42), bold=True), "#286547", w, max_width=px(1700))
+    _center_text(draw, divider_y + px(75), FIXED_TAGLINE, _font(px(POSTER_TYPE["footer"]), bold=True), "#286547", w, max_width=px(1900))
 
     # Decorative waves and leaves remain below the information hierarchy.
     wave = [(0, px(3295)), (px(450), px(3250)), (px(920), px(3335)), (px(1450), px(3260)), (px(1980), px(3320)), (w, px(3260)), (w, h), (0, h)]

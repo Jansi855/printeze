@@ -3,8 +3,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const form = document.getElementById("qr-design-form");
   if (!root || !form) return;
 
-  const livePreview = document.getElementById("qr-live-preview");
-  const miniPreview = document.getElementById("qr-mini-preview");
+  const panel = document.getElementById("qr-customization-panel");
+  const customizeButton = document.getElementById("qr-customize");
+  const preview = document.getElementById("qr-live-preview");
   const updating = document.getElementById("qr-updating");
   const saveState = document.getElementById("qr-save-state");
   const actionError = document.getElementById("qr-action-error");
@@ -15,11 +16,10 @@ document.addEventListener("DOMContentLoaded", () => {
   const colorValue = document.getElementById("qr-color-value");
   const colorWarning = document.getElementById("qr-color-warning");
   const csrfToken = form.querySelector("[name=csrfmiddlewaretoken]").value;
+  const defaults = JSON.parse(document.getElementById("qr-default-settings").textContent);
   let savedSettings = JSON.parse(document.getElementById("qr-initial-settings").textContent);
   let revision = 0;
-  let debounceTimer = null;
-  let rendering = Promise.resolve(true);
-  let dirtyPreview = false;
+  let debounceTimer;
 
   const getSettings = () => ({
     qr_foreground_color: colorValue.value.toUpperCase(),
@@ -27,23 +27,15 @@ document.addEventListener("DOMContentLoaded", () => {
     show_center_logo: form.elements.show_center_logo.checked,
     corner_style: form.elements.corner_style.value,
     show_shop_name: form.elements.show_shop_name.checked,
-    instruction_text: form.elements.instruction_text.value.trim() || "Scan to upload your documents",
-    bottom_tagline: form.elements.bottom_tagline.value.trim() || "Scan. Upload. Print. Deleted.",
   });
 
-  const settingsQuery = () => {
-    const params = new URLSearchParams();
-    Object.entries(getSettings()).forEach(([key, value]) => params.set(key, String(value)));
-    return params;
-  };
-
-  const endpoint = (base, params = settingsQuery()) => {
+  const endpoint = (base, settings = null) => {
     const url = new URL(base, window.location.href);
-    params.forEach((value, key) => url.searchParams.set(key, value));
+    if (settings) Object.entries(settings).forEach(([key, value]) => url.searchParams.set(key, String(value)));
     return url.toString();
   };
 
-  const contrastWithWhite = (hex) => {
+  const contrastWithWhite = hex => {
     const rgb = [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16) / 255);
     const linear = rgb.map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
     return 1.05 / (0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2] + 0.05);
@@ -57,70 +49,6 @@ document.addEventListener("DOMContentLoaded", () => {
     return valid;
   };
 
-  const syncCounts = () => {
-    document.querySelectorAll("[data-count-for]").forEach(counter => {
-      counter.textContent = String(document.getElementById(counter.dataset.countFor).value.length);
-    });
-  };
-
-  const markUnsaved = () => {
-    const changed = JSON.stringify(getSettings()) !== JSON.stringify(savedSettings);
-    saveState.textContent = changed ? "Unsaved changes" : "Saved design";
-    saveState.classList.toggle("is-unsaved", changed);
-  };
-
-  const renderPreview = () => {
-    clearTimeout(debounceTimer);
-    if (!validateColour()) return Promise.resolve(false);
-    dirtyPreview = false;
-    const currentRevision = ++revision;
-    const url = endpoint(root.dataset.previewUrl);
-    updating.hidden = false;
-    root.classList.add("is-rendering");
-    rendering = new Promise(resolve => {
-      const image = new Image();
-      image.onload = () => {
-        if (currentRevision !== revision) return resolve(false);
-        livePreview.src = url;
-        miniPreview.src = url;
-        updating.hidden = true;
-        root.classList.remove("is-rendering");
-        actionError.textContent = "";
-        resolve(true);
-      };
-      image.onerror = () => {
-        if (currentRevision === revision) {
-          updating.hidden = true;
-          root.classList.remove("is-rendering");
-          actionError.textContent = "We couldn’t update the preview. Please check your choices and try again.";
-        }
-        resolve(false);
-      };
-      image.src = url;
-    });
-    return rendering;
-  };
-
-  const schedulePreview = () => {
-    dirtyPreview = true;
-    clearTimeout(debounceTimer);
-    updating.hidden = false;
-    debounceTimer = setTimeout(renderPreview, 260);
-  };
-
-  const postSettings = async (url) => {
-    const body = settingsQuery();
-    body.set("csrfmiddlewaretoken", csrfToken);
-    const response = await fetch(url, {
-      method: "POST",
-      body,
-      headers: {"X-CSRFToken": csrfToken, "X-Requested-With": "XMLHttpRequest"},
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok || !payload.ok) throw new Error("settings");
-    return payload;
-  };
-
   const applySettings = settings => {
     colorValue.value = settings.qr_foreground_color;
     colorInput.value = settings.qr_foreground_color;
@@ -129,11 +57,65 @@ document.addEventListener("DOMContentLoaded", () => {
     form.elements.show_center_logo.checked = settings.show_center_logo;
     form.querySelector(`[name="corner_style"][value="${settings.corner_style}"]`).checked = true;
     form.elements.show_shop_name.checked = settings.show_shop_name;
-    form.elements.instruction_text.value = settings.instruction_text;
-    form.elements.bottom_tagline.value = settings.bottom_tagline;
-    syncCounts();
     validateColour();
   };
+
+  const showPreview = url => {
+    const currentRevision = ++revision;
+    updating.hidden = false;
+    root.classList.add("is-rendering");
+    const image = new Image();
+    image.onload = () => {
+      if (currentRevision !== revision) return;
+      preview.src = url;
+      updating.hidden = true;
+      root.classList.remove("is-rendering");
+      actionError.textContent = "";
+    };
+    image.onerror = () => {
+      if (currentRevision !== revision) return;
+      updating.hidden = true;
+      root.classList.remove("is-rendering");
+      actionError.textContent = "We couldn’t update the preview. Please try again.";
+    };
+    image.src = url;
+  };
+
+  const schedulePreview = () => {
+    clearTimeout(debounceTimer);
+    if (!validateColour()) return;
+    debounceTimer = setTimeout(() => showPreview(endpoint(root.dataset.previewUrl, getSettings())), 220);
+  };
+
+  const closeEditor = () => {
+    clearTimeout(debounceTimer);
+    ++revision;
+    applySettings(savedSettings);
+    panel.hidden = true;
+    root.classList.remove("is-editing", "is-rendering");
+    customizeButton.setAttribute("aria-expanded", "false");
+    updating.hidden = true;
+    showPreview(endpoint(root.dataset.previewUrl));
+    customizeButton.focus();
+  };
+
+  customizeButton.addEventListener("click", () => {
+    if (!panel.hidden) { closeEditor(); return; }
+    panel.hidden = false;
+    root.classList.add("is-editing");
+    customizeButton.setAttribute("aria-expanded", "true");
+    saveState.textContent = "";
+    panel.querySelector("input:not([type=hidden])").focus();
+  });
+  document.getElementById("qr-cancel").addEventListener("click", () => {
+    saveState.textContent = "";
+    closeEditor();
+  });
+  resetButton.addEventListener("click", () => {
+    applySettings(defaults);
+    saveState.textContent = "Default design ready to save";
+    schedulePreview();
+  });
 
   form.querySelectorAll('[name="qr_foreground_color_preset"]').forEach(input => {
     input.addEventListener("change", () => {
@@ -146,16 +128,12 @@ document.addEventListener("DOMContentLoaded", () => {
     colorValue.value = colorInput.value.toUpperCase();
     form.querySelectorAll('[name="qr_foreground_color_preset"]').forEach(input => { input.checked = false; });
   });
-
-  form.addEventListener("input", event => {
-    if (event.target.matches("textarea")) syncCounts();
-    markUnsaved();
+  const onChange = () => {
+    saveState.textContent = "Unsaved changes";
     schedulePreview();
-  });
-  form.addEventListener("change", () => {
-    markUnsaved();
-    schedulePreview();
-  });
+  };
+  form.addEventListener("input", onChange);
+  form.addEventListener("change", onChange);
 
   form.addEventListener("submit", async event => {
     event.preventDefault();
@@ -164,11 +142,17 @@ document.addEventListener("DOMContentLoaded", () => {
     button.disabled = true;
     button.textContent = "Saving…";
     try {
-      const payload = await postSettings(root.dataset.saveUrl);
+      const body = new URLSearchParams(getSettings());
+      body.set("csrfmiddlewaretoken", csrfToken);
+      const response = await fetch(root.dataset.saveUrl, {
+        method: "POST", body,
+        headers: {"X-CSRFToken": csrfToken, "X-Requested-With": "XMLHttpRequest"},
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok) throw new Error("save");
       savedSettings = payload.settings;
-      applySettings(savedSettings);
-      markUnsaved();
-      saveState.textContent = "Design saved";
+      closeEditor();
+      saveState.textContent = "✓ QR design saved";
     } catch (error) {
       saveState.textContent = "We couldn’t save your design. Please try again.";
     } finally {
@@ -177,44 +161,16 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  resetButton.addEventListener("click", async () => {
-    resetButton.disabled = true;
-    try {
-      const response = await fetch(root.dataset.resetUrl, {
-        method: "POST",
-        body: new URLSearchParams({csrfmiddlewaretoken: csrfToken}),
-        headers: {"X-CSRFToken": csrfToken, "X-Requested-With": "XMLHttpRequest"},
-      });
-      const payload = await response.json();
-      if (!response.ok || !payload.ok) throw new Error("reset");
-      savedSettings = payload.settings;
-      applySettings(savedSettings);
-      markUnsaved();
-      await renderPreview();
-      saveState.textContent = "Default design restored";
-    } catch (error) {
-      saveState.textContent = "We couldn’t reset your design. Please try again.";
-    } finally {
-      resetButton.disabled = false;
-    }
-  });
-
   downloadButton.addEventListener("click", async () => {
     actionError.textContent = "";
     downloadButton.disabled = true;
-    const original = downloadButton.querySelector("strong").textContent;
-    downloadButton.querySelector("strong").textContent = "Preparing poster…";
     try {
-      if (dirtyPreview) await renderPreview();
-      const previewReady = await rendering;
-      if (!previewReady || !validateColour()) throw new Error("preview");
-      const response = await fetch(endpoint(root.dataset.downloadUrl), {headers: {"X-Requested-With": "XMLHttpRequest"}});
+      const response = await fetch(root.dataset.downloadUrl, {headers: {"X-Requested-With": "XMLHttpRequest"}});
       if (!response.ok || !(response.headers.get("Content-Type") || "").startsWith("image/png")) throw new Error("download");
       const blob = await response.blob();
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      const disposition = response.headers.get("Content-Disposition") || "";
-      const match = disposition.match(/filename="([^"]+)"/);
+      const match = (response.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/);
       link.href = objectUrl;
       link.download = match ? match[1] : "printeze-qr-poster.png";
       document.body.append(link);
@@ -225,17 +181,8 @@ document.addEventListener("DOMContentLoaded", () => {
       actionError.textContent = "We couldn’t prepare your poster. Please try again.";
     } finally {
       downloadButton.disabled = false;
-      downloadButton.querySelector("strong").textContent = original;
     }
   });
-
-  printButton.addEventListener("click", async () => {
-    if (dirtyPreview) await renderPreview();
-    if (!validateColour()) return;
-    window.open(endpoint(root.dataset.printUrl), "_blank", "noopener");
-  });
-
-  syncCounts();
+  printButton.addEventListener("click", () => window.open(root.dataset.printUrl, "_blank", "noopener"));
   validateColour();
-  markUnsaved();
 });

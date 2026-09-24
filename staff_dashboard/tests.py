@@ -480,10 +480,12 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         self.client.force_login(self.owner_a)
         page = self.client.get(reverse("business:qr"))
         self.assertContains(page, "Customer Upload QR")
-        self.assertContains(page, "Customize Your QR")
-        self.assertContains(page, "What Customers Can Do")
+        self.assertContains(page, "Customize QR")
+        self.assertContains(page, 'id="qr-customization-panel" aria-label="Customize QR" hidden')
+        self.assertNotContains(page, "What Customers Can Do")
         self.assertContains(page, reverse("business:qr_poster_image"))
-        self.assertContains(page, f"/s/{self.shop_a.slug}/")
+        self.assertIn(f"/s/{self.shop_a.slug}/", page.context["upload_url"])
+        self.assertNotContains(page, f"/s/{self.shop_a.slug}/")
         poster = self.client.get(reverse("business:qr_poster_image"))
         self.assertEqual(poster.status_code, 200)
         self.assertEqual(poster["Content-Type"], "image/png")
@@ -503,7 +505,8 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         version = page.context["qr_cache_version"]
         image_url = f'{reverse("business:qr_image")}?v={version}'
 
-        self.assertContains(page, image_url)
+        self.assertEqual(page.context["qr_image_url"], image_url)
+        self.assertNotContains(page, image_url)
         image = self.client.get(image_url)
         self.assertEqual(image["Cache-Control"], "private, max-age=31536000, immutable")
         self.assertEqual(
@@ -958,7 +961,10 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         self.assertFalse(design.show_center_logo)
         self.assertFalse(QRDesign.objects.filter(shop=self.shop_b).exists())
         page = self.client.get(reverse("business:qr"))
-        self.assertContains(page, "Scan &amp; send your files")
+        self.assertNotContains(page, "Scan &amp; send your files")
+        self.assertEqual(page.context["design"]["qr_foreground_color"], "#1D4ED8")
+        self.assertEqual(design.instruction_text, QRDesign.DEFAULT_INSTRUCTION)
+        self.assertEqual(design.bottom_tagline, QRDesign.DEFAULT_TAGLINE)
         invalid = settings | {"qr_foreground_color": "#FFFF00"}
         response = self.client.post(save_url, invalid)
         self.assertEqual(response.status_code, 400)
@@ -983,7 +989,7 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         self.assertEqual(export.status_code, 200)
         exported_image = Image.open(BytesIO(export.content))
         self.assertEqual(exported_image.size, (2480, 3508))
-        # The custom footer must be drawn into the PNG, not just the HTML page.
+        # The fixed footer must be drawn into the PNG, not just the HTML page.
         footer = exported_image.crop((500, 3070, 1980, 3220))
         self.assertGreater(
             sum(red < 100 and green < 150 and blue < 120 for red, green, blue in footer.getdata()),
@@ -991,7 +997,8 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         )
         print_view = self.client.get(reverse("business:qr_poster"), params)
         self.assertContains(print_view, "qr/poster.png")
-        self.assertContains(print_view, "Upload+PDFs+%26+images")
+        self.assertNotContains(print_view, "Upload+PDFs+%26+images")
+        self.assertNotContains(print_view, "Private.+Simple.+Ready.")
         self.assertContains(print_view, "inline=1")
         persisted = QRDesign.objects.get(shop=self.shop_a)
         self.assertEqual(persisted.qr_foreground_color, QRDesign.DEFAULT_QR_COLOR)

@@ -3,24 +3,38 @@
 {% block title %}Customer Upload QR · Printeze{% endblock %}
 {% block business_content %}
 {{ design|json_script:"qr-initial-settings" }}
-<section class="qr-customizer" aria-label="Customer upload QR customization"
+{{ default_design|json_script:"qr-default-settings" }}
+<section class="qr-customizer" aria-label="Customer upload QR"
   data-preview-url="{% url 'business:qr_poster_preview' %}{{ endpoint_suffix }}"
   data-download-url="{% url 'business:qr_poster_image' %}{{ endpoint_suffix }}"
   data-print-url="{% url 'business:qr_poster' %}{{ endpoint_suffix }}"
-  data-save-url="{% url 'business:qr_design_save' %}{{ endpoint_suffix }}"
-  data-reset-url="{% url 'business:qr_design_reset' %}{{ endpoint_suffix }}">
+  data-save-url="{% url 'business:qr_design_save' %}{{ endpoint_suffix }}">
   <div class="dashboard-title qr-page-heading">
     <div>
       <span class="kicker">SHOP QR</span>
-      <h1>Customer Upload QR</h1>
-      <p>Customers can scan this QR code to upload their documents for printing.<br>Customize the design, choose colours and download a high-quality poster.</p>
+      <h1>Your Customer Upload QR</h1>
+      <p>Customers can scan this code to upload documents directly to your shop.</p>
     </div>
     <span class="status status-{{ shop.status|lower }}">{{ shop.get_status_display }}</span>
   </div>
-
-  <div class="qr-customizer-grid">
-    <section class="qr-work-card qr-controls-card">
-      <div class="qr-card-heading"><span class="qr-card-icon" aria-hidden="true">✦</span><div><h2>Customize Your QR</h2><p>Choose colours, style and content to match your shop.</p></div></div>
+  <div class="qr-management-layout">
+    <section class="qr-work-card qr-live-card" aria-label="Poster preview">
+      <div class="qr-preview-stage">
+        <span class="qr-updating" id="qr-updating" hidden>Updating preview…</span>
+        <img class="qr-poster-preview" id="qr-live-preview" src="{% url 'business:qr_poster_preview' %}{{ endpoint_suffix }}" alt="QR poster for {{ shop.name }}">
+      </div>
+      <div class="qr-main-actions" id="qr-main-actions">
+        <button class="button button-secondary" id="qr-customize" type="button" aria-expanded="false" aria-controls="qr-customization-panel">⚙ Customize QR</button>
+        <div class="qr-export-actions">
+          <button class="button" id="qr-download" type="button"><span><strong>↓ Download Poster</strong><small>High Quality PNG</small></span></button>
+          <button class="button button-secondary" id="qr-print" type="button"><span><strong>Print Poster</strong><small>Optimized for A4</small></span></button>
+        </div>
+      </div>
+      <p class="qr-action-error" id="qr-action-error" role="alert"></p>
+      <p class="qr-save-state" id="qr-save-state" role="status" aria-live="polite"></p>
+    </section>
+    <section class="qr-work-card qr-controls-card" id="qr-customization-panel" aria-label="Customize QR" hidden>
+      <div class="qr-card-heading"><h2>Customize QR</h2></div>
       <form id="qr-design-form" novalidate>
         {% csrf_token %}
         <fieldset class="qr-control-group">
@@ -40,7 +54,6 @@
           <input type="hidden" name="qr_foreground_color" id="qr-color-value" value="{{ design.qr_foreground_color }}">
           <p class="qr-field-message" id="qr-color-warning" role="status"></p>
         </fieldset>
-
         <fieldset class="qr-control-group">
           <legend>Background Style</legend>
           <div class="qr-segmented">
@@ -49,9 +62,7 @@
             <label><input type="radio" name="poster_background_style" value="gradient" {% if design.poster_background_style == 'gradient' %}checked{% endif %}><span>Gradient</span></label>
           </div>
         </fieldset>
-
-        <label class="qr-toggle-row"><span><strong>Center Logo</strong><small>Blue-and-white printer icon</small></span><input type="checkbox" name="show_center_logo" {% if design.show_center_logo %}checked{% endif %}><i aria-hidden="true"></i></label>
-
+        <label class="qr-toggle-row"><span><strong>Center Printer Logo</strong><small>Blue printer icon</small></span><input type="checkbox" name="show_center_logo" {% if design.show_center_logo %}checked{% endif %}><i aria-hidden="true"></i></label>
         <fieldset class="qr-control-group">
           <legend>Corner Style</legend>
           <div class="qr-segmented qr-corners">
@@ -60,56 +71,15 @@
             <label><input type="radio" name="corner_style" value="circle" {% if design.corner_style == 'circle' %}checked{% endif %}><span><i class="corner-sample circle"></i>Circle</span></label>
           </div>
         </fieldset>
-
-        <label class="qr-toggle-row"><span><strong>Show Shop Name</strong><small>Display {{ shop.name }} on the poster</small></span><input type="checkbox" name="show_shop_name" {% if design.show_shop_name %}checked{% endif %}><i aria-hidden="true"></i></label>
-
-        <div class="qr-text-control">
-          <label for="qr-instruction">Tagline / Instruction</label>
-          <textarea id="qr-instruction" name="instruction_text" maxlength="60" rows="2" required>{{ design.instruction_text }}</textarea>
-          <small><span data-count-for="qr-instruction">{{ design.instruction_text|length }}</span>/60</small>
-        </div>
-        <div class="qr-text-control">
-          <label for="qr-tagline">Tagline at Bottom</label>
-          <textarea id="qr-tagline" name="bottom_tagline" maxlength="60" rows="2" required>{{ design.bottom_tagline }}</textarea>
-          <small><span data-count-for="qr-tagline">{{ design.bottom_tagline|length }}</span>/60</small>
-        </div>
+        <label class="qr-toggle-row"><span><strong>Show Shop Name</strong></span><input type="checkbox" name="show_shop_name" {% if design.show_shop_name %}checked{% endif %}><i aria-hidden="true"></i></label>
+        <button class="qr-reset-link" id="qr-reset" type="button">Reset to default</button>
         <div class="qr-save-row">
           <button class="button button-small" id="qr-save" type="submit">Save Design</button>
-          <button class="button button-secondary button-small" id="qr-reset" type="button">Reset to Default</button>
+          <button class="button button-secondary button-small" id="qr-cancel" type="button">Cancel</button>
         </div>
-        <p class="qr-save-state" id="qr-save-state" aria-live="polite">Saved design</p>
       </form>
     </section>
-
-    <section class="qr-work-card qr-live-card">
-      <div class="qr-card-heading"><span class="qr-card-icon" aria-hidden="true">◉</span><div><h2>Live Preview</h2><p>This is how your QR code will look to your customers.</p></div></div>
-      <div class="qr-preview-stage">
-        <span class="qr-updating" id="qr-updating" hidden>Updating preview…</span>
-        <img class="qr-poster-preview" id="qr-live-preview" src="{% url 'business:qr_poster_preview' %}{{ endpoint_suffix }}" alt="Customized QR poster for {{ shop.name }}">
-      </div>
-    </section>
-
-    <aside class="qr-work-card qr-download-card">
-      <div class="qr-card-heading"><span class="qr-card-icon" aria-hidden="true">↓</span><div><h2>Download &amp; Print</h2><p>Get a high-quality QR poster for your shop. Print and display it at your counter.</p></div></div>
-      <div class="qr-mini-preview"><img id="qr-mini-preview" src="{% url 'business:qr_poster_preview' %}{{ endpoint_suffix }}" alt="Small preview of the customized poster"></div>
-      <button class="button button-wide qr-download-button" id="qr-download" type="button"><span><strong>Download QR Poster</strong><small>High Quality PNG</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 21h14"/></svg></button>
-      <button class="button button-secondary button-wide" id="qr-print" type="button"><span><strong>Print Poster</strong><small>Optimized for A4</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z"/></svg></button>
-      <p class="qr-action-error" id="qr-action-error" role="alert"></p>
-      <div class="qr-quality-note"><span aria-hidden="true">✓</span><p><strong>High Quality Download</strong>Download a clear poster with your selected colours, printer logo and shop details, ready to display at your counter.</p></div>
-       <div class="qr-url-control"><label for="upload-url">Customer upload URL</label><div><input id="upload-url" value="{{ upload_url }}" readonly><button class="button button-secondary button-small" type="button" data-copy-target="upload-url">Copy</button></div></div>
-       <a class="qr-standalone-link" href="{{ qr_image_url }}&amp;download=1"><img src="{{ qr_image_url }}" alt="Standalone customer upload QR for {{ shop.name }}">Download standalone QR</a>
-    </aside>
   </div>
-
-  <section class="qr-customer-steps">
-    <div class="qr-steps-heading"><span class="kicker">SIMPLE FOR CUSTOMERS</span><h2>What Customers Can Do</h2><p>When customers scan this QR code, they can:</p></div>
-    <div class="qr-steps-grid">
-      <article><span>1</span><div class="qr-step-symbol"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0 4 4m-4-4L8 8M5 14v5h14v-5"/></svg></div><h3>Upload Files</h3><p>Upload supported PDF, JPG, or PNG documents.</p></article>
-      <article><span>2</span><div class="qr-step-symbol"><svg viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M9 17h6M8 5v4m8 1v4m-4 1v4"/></svg></div><h3>Choose Options</h3><p>Select copies, paper size, colour or B&amp;W, and available print settings.</p></article>
-      <article><span>3</span><div class="qr-step-symbol"><svg viewBox="0 0 24 24"><path d="m3 11 18-8-7 18-3-7-8-3Zm8 3 4-4"/></svg></div><h3>Send Request</h3><p>Submit the print request directly to your shop.</p></article>
-      <article><span>4</span><div class="qr-step-symbol"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z"/></svg></div><h3>We Print for You</h3><p>Receive the request in your print queue and print it for the customer.</p></article>
-    </div>
-  </section>
 </section>
 {% endblock %}
 {% block dashboard_scripts %}<script src="{% static 'js/qr-customizer.js' %}" defer></script>{% endblock %}

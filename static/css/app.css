@@ -6048,6 +6048,31 @@ textarea:focus-visible {
 @media(max-width:760px){.qr-page-heading{gap:18px}.qr-customizer-grid{grid-template-columns:1fr}.qr-download-card{grid-column:auto}.qr-work-card{padding:20px}.qr-preview-stage{min-height:0}.qr-steps-grid{grid-template-columns:1fr}.qr-steps-grid article{border-right:0;border-bottom:1px solid #e1e7df;padding:16px 4px}.qr-steps-grid article:last-child{border-bottom:0}.qr-customer-steps{padding:22px}.qr-download-card .qr-mini-preview{height:260px}}
 @media(max-width:390px){.qr-segmented{grid-template-columns:1fr}.qr-corners{grid-template-columns:repeat(3,1fr)}.qr-corners span{font-size:0}.qr-corners .corner-sample{width:16px;height:16px}.qr-save-row{display:grid}.qr-save-row .button{width:100%}}
 @media(prefers-reduced-motion:reduce){.qr-poster-preview,.qr-toggle-row i,.qr-toggle-row i::after{transition:none}}
+
+/* QR management page: the poster is the default focus; editing is opt-in. */
+.qr-customizer [hidden]{display:none!important}
+.qr-management-layout{width:min(100%,720px);margin:24px auto 0;display:grid;gap:20px;align-items:start;transition:width .2s ease}
+.qr-customizer.is-editing .qr-management-layout{width:min(100%,1140px);grid-template-columns:minmax(0,1.15fr) minmax(320px,.85fr)}
+.qr-live-card{min-width:0;padding:20px}
+.qr-live-card .qr-preview-stage{min-height:0;margin:0;padding:28px;background:#f0f6ec}
+.qr-live-card .qr-poster-preview{width:min(100%,500px)}
+.qr-main-actions{display:grid;justify-items:center;gap:14px;padding:22px 0 0}
+.qr-export-actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;width:100%}
+.qr-export-actions .button{min-width:190px;justify-content:center;text-align:center}
+.qr-export-actions .button span{display:grid;gap:2px}
+.qr-export-actions .button small{font-size:11px;font-weight:500;opacity:.8}
+.qr-customizer.is-editing .qr-export-actions{display:none}
+.qr-controls-card{min-width:0;animation:qr-editor-open .2s ease-out both}
+.qr-controls-card .qr-card-heading{display:block;padding-bottom:8px}
+.qr-reset-link{justify-self:start;margin-top:16px;padding:6px 0;border:0;background:transparent;color:#37674c;text-decoration:underline;cursor:pointer;font:600 12px Manrope,sans-serif}
+.qr-reset-link:focus-visible{outline:3px solid #b7dca8;outline-offset:3px}
+.qr-save-row{margin-top:12px}
+.qr-save-state{min-height:0;margin:10px 0 0;text-align:center}
+.qr-save-state:empty,.qr-action-error:empty{display:none}
+@keyframes qr-editor-open{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:900px){.qr-customizer.is-editing .qr-management-layout{width:min(100%,720px);grid-template-columns:1fr}}
+@media(max-width:480px){.qr-management-layout{margin-top:16px}.qr-live-card{padding:12px}.qr-live-card .qr-preview-stage{padding:12px}.qr-export-actions{display:grid;grid-template-columns:1fr}.qr-export-actions .button{width:100%}.qr-main-actions>.button{width:100%;justify-content:center}.qr-controls-card{padding:18px}}
+@media(prefers-reduced-motion:reduce){.qr-management-layout{transition:none}.qr-controls-card{animation:none}}
 @page{size:A4 portrait;margin:8mm}@media print{.poster-print-body{background:#fff}.poster-print-toolbar{display:none!important}.poster-print-sheet{display:block;min-height:0;padding:0}.poster-print-sheet img{width:194mm;height:auto;max-height:281mm;margin:0 auto;box-shadow:none;object-fit:contain}}
 @media(prefers-reduced-motion:reduce){.dashboard-page-enter,.dashboard-loader,.request-toast,.request-toast.is-leaving{transition:none!important;animation:none!important}.dashboard-loader-mark{animation:none!important}}
 
