@@ -119,9 +119,16 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  document.querySelectorAll("form[data-confirm]").forEach(form => form.addEventListener("submit", event => {
-    if (!window.confirm(form.dataset.confirm)) event.preventDefault();
-  }));
+  document.addEventListener("submit", event => {
+    const form = event.target;
+
+    if (!(form instanceof HTMLFormElement)) return;
+    if (!form.matches("form[data-confirm]")) return;
+
+    if (!window.confirm(form.dataset.confirm)) {
+      event.preventDefault();
+    }
+  });
 
   const rows = document.querySelector("#job-rows");
   if (rows) {
@@ -136,7 +143,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const html = await response.text();
         if (incoming && latest && incoming !== latest) {
           document.title = "New request · Printeze";
-          setTimeout(() => { document.title = "Print queue · Printeze"; }, 4000);
+          setTimeout(() => { document.title = "Print jobs · Printeze"; }, 4000);
         }
         rows.innerHTML = html;
         latest = incoming;

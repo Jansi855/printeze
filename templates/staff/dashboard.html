@@ -1,10 +1,110 @@
-{% extends "staff/base_staff.html" %}{% block title %}Print queue · Printeze{% endblock %}
-{% block shopkeeper_content %}<div class="dashboard">
-  {% if messages %}{% for message in messages %}<div class="alert alert-{{ message.tags }}">{{ message }}</div>{% endfor %}{% endif %}
-  <div class="dashboard-title"><div><span class="kicker">PRINT QUEUE</span><h1>Print queue</h1><p>New requests appear here automatically.</p></div></div>
-  <div class="stats-grid"><article><span>Waiting</span><strong>{{ stats.pending }}</strong><small>Pending requests</small></article><article><span>In progress</span><strong>{{ stats.printing }}</strong><small>Currently printing</small></article><article><span>Completed</span><strong>{{ stats.completed_today }}</strong><small>Today</small></article><article><span>Expired</span><strong>{{ stats.expired }}</strong><small>Cleaned up</small></article></div>
+{% extends "staff/base_staff.html" %}
+
+{% block title %}Print jobs · Printeze{% endblock %}
+
+{% block shopkeeper_content %}
+<div class="dashboard">
+
+  {% if messages %}
+  {% for message in messages %}
+  <div class="alert alert-{{ message.tags }}">
+    {{ message }}
+  </div>
+  {% endfor %}
+  {% endif %}
+
+  <div class="dashboard-title">
+    <div>
+      <span class="kicker">PRINT JOBS</span>
+      <h1>Print jobs</h1>
+      <p>New requests appear here automatically.</p>
+    </div>
+  </div>
+
+  <div class="stats-grid">
+    <article>
+      <span>Waiting</span>
+      <strong>{{ stats.pending }}</strong>
+      <small>Pending requests</small>
+    </article>
+
+    <article>
+      <span>In progress</span>
+      <strong>{{ stats.printing }}</strong>
+      <small>Currently printing</small>
+    </article>
+
+    <article>
+      <span>Completed</span>
+      <strong>{{ stats.completed_today }}</strong>
+      <small>Today</small>
+    </article>
+
+    <article>
+      <span>Expired</span>
+      <strong>{{ stats.expired }}</strong>
+      <small>Cleaned up</small>
+    </article>
+  </div>
+
   <section class="queue-card">
-    <form class="queue-tools" method="get"><div class="search-box">⌕<input type="search" name="q" value="{{ request.GET.q }}" placeholder="Search request code" aria-label="Search by request code, customer, or filename"></div><select name="status" aria-label="Filter by status"><option value="">All statuses</option>{% for value,label in status_choices %}<option value="{{ value }}" {% if request.GET.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><select name="sort" aria-label="Sort requests"><option value="newest">Newest first</option><option value="oldest" {% if request.GET.sort == 'oldest' %}selected{% endif %}>Oldest first</option></select><button class="button button-small" type="submit">Search</button></form>
-    <div class="table-wrap"><table class="queue-table"><thead><tr><th>Request</th><th>Customer & file</th><th>Settings</th><th>Received</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="job-rows" data-fragment-url="{% url 'staff_dashboard:jobs_fragment' %}">{% include "staff/_job_rows.html" %}</tbody></table></div>
+
+    <form class="queue-tools" method="get">
+
+      <div class="search-box">
+        ⌕
+        <input type="search" name="q" value="{{ request.GET.q }}" placeholder="Search request code"
+          aria-label="Search by request code, customer, or filename">
+      </div>
+
+      <select name="status" aria-label="Filter by status">
+        <option value="" {% if selected_status == "" %}selected{% endif %}>
+          All statuses
+        </option>
+
+        {% for value, label in status_choices %}
+        <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>
+          {{ label }}
+        </option>
+        {% endfor %}
+      </select>
+
+      <select name="sort" aria-label="Sort requests">
+        <option value="newest">
+          Newest first
+        </option>
+
+        <option value="oldest" {% if request.GET.sort == "oldest" %}selected{% endif %}>
+          Oldest first
+        </option>
+      </select>
+
+      <button class="button button-small" type="submit">
+        Search
+      </button>
+
+    </form>
+
+    <div class="table-wrap">
+      <table class="queue-table">
+        <thead>
+          <tr>
+            <th>Request</th>
+            <th>Customer &amp; file</th>
+            <th>Settings</th>
+            <th>Received</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+
+        <tbody id="job-rows" data-fragment-url="{% url 'staff_dashboard:jobs_fragment' %}">
+          {% include "staff/_job_rows.html" %}
+        </tbody>
+      </table>
+    </div>
+
   </section>
-</div>{% endblock %}
+
+</div>
+{% endblock %}

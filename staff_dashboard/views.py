@@ -13,7 +13,13 @@ from django.views.decorators.http import require_GET, require_POST
 
 from printing.models import PrintJob, Shop
 from printing.delivery import accelerated_object_response, object_delivery_origin
-from printing.preview import PreviewError, ensure_preview_page, get_preview_page, get_print_page, prepare_preview
+from printing.preview import (
+    PreviewError,
+    ensure_preview_page,
+    get_preview_page,
+    get_print_page,
+    prepare_preview,
+)
 from printing.services import complete_print_job, terminate_print_job
 
 from .services import document_unavailable_reason, jobs_for_user, shops_for_user
@@ -22,14 +28,18 @@ logger = logging.getLogger("printing")
 
 
 def _secure_response(response, *, object_origin=None):
-    response["Cache-Control"] = "private, no-store, no-cache, must-revalidate, max-age=0"
+    response["Cache-Control"] = (
+        "private, no-store, no-cache, must-revalidate, max-age=0"
+    )
     response["Pragma"] = "no-cache"
     response["Expires"] = "0"
     response["X-Content-Type-Options"] = "nosniff"
     image_sources = "'self' data:"
     if object_origin:
         image_sources += f" {object_origin}"
-    response["Content-Security-Policy"] = f"default-src 'self'; img-src {image_sources}; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'"
+    response["Content-Security-Policy"] = (
+        f"default-src 'self'; img-src {image_sources}; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'"
+    )
     return response
 
 
@@ -37,23 +47,73 @@ def _authorized_job(request, job_uuid):
     return get_object_or_404(jobs_for_user(request.user), uuid=job_uuid)
 
 
+def _job_action_redirect(request, job, *, default="detail"):
+    destination = request.POST.get("return_to", "").strip().lower()
+
+    if destination == "dashboard":
+        return redirect("business:dashboard")
+
+    if destination == "jobs":
+        return redirect("staff_dashboard:jobs")
+
+    if default == "jobs":
+        return redirect("staff_dashboard:jobs")
+
+    return redirect(
+        "staff_dashboard:job_detail",
+        job_uuid=job.uuid,
+    )
+
+
 def _unavailable_response(request, job, reason):
-    response = render(request, "staff/document_unavailable.html", {"job": job, "reason": reason}, status=410)
+    response = render(
+        request,
+        "staff/document_unavailable.html",
+        {"job": job, "reason": reason},
+        status=410,
+    )
     return _secure_response(response)
+
+
+def _selected_job_status(request):
+    raw_status = request.GET.get("status")
+
+    if raw_status is None:
+        return PrintJob.Status.PENDING
+
+    status = raw_status.strip().upper()
+
+    if status == "":
+        return ""
+
+    if status in PrintJob.Status.values:
+        return status
+
+    return PrintJob.Status.PENDING
 
 
 def _filtered_jobs(request):
     jobs = jobs_for_user(request.user)
+
     query = request.GET.get("q", "").strip()
-    status = request.GET.get("status", "").upper()
+    status = _selected_job_status(request)
     sort = request.GET.get("sort", "newest")
+
     if query:
         code_query = query.upper()
+
         if code_query.startswith("#"):
             code_query = code_query[1:].strip()
-        jobs = jobs.filter(Q(request_code__icontains=code_query) | Q(customer_name__icontains=query) | Q(original_filename__icontains=query))
-    if status in PrintJob.Status.values:
+
+        jobs = jobs.filter(
+            Q(request_code__icontains=code_query)
+            | Q(customer_name__icontains=query)
+            | Q(original_filename__icontains=query)
+        )
+
+    if status:
         jobs = jobs.filter(status=status)
+
     return jobs.order_by("created_at" if sort == "oldest" else "-created_at")
 
 
@@ -64,11 +124,23 @@ def dashboard(request):
     stats = base.aggregate(
         pending=Count("pk", filter=Q(status=PrintJob.Status.PENDING)),
         printing=Count("pk", filter=Q(status=PrintJob.Status.PRINTING)),
-        completed_today=Count("pk", filter=Q(status=PrintJob.Status.COMPLETED, printed_at__date=today)),
+        completed_today=Count(
+            "pk", filter=Q(status=PrintJob.Status.COMPLETED, printed_at__date=today)
+        ),
         expired=Count("pk", filter=Q(status=PrintJob.Status.EXPIRED)),
     )
+    selected_status = _selected_job_status(request)
     jobs = _filtered_jobs(request)[:100]
-    return render(request, "staff/dashboard.html", {"jobs": jobs, "stats": stats, "status_choices": PrintJob.Status.choices})
+    return render(
+        request,
+        "staff/dashboard.html",
+        {
+            "jobs": jobs,
+            "stats": stats,
+            "status_choices": PrintJob.Status.choices,
+            "selected_status": selected_status,
+        },
+    )
 
 
 @login_required
@@ -97,30 +169,38 @@ def jobs_updates(request):
     new_jobs = []
     next_cursor = cursor
     if since:
-        candidates = list(jobs.filter(
-            status=PrintJob.Status.PENDING,
-            created_at__gt=since,
-            created_at__lte=cursor,
-        ).order_by("created_at")[:11])
+        candidates = list(
+            jobs.filter(
+                status=PrintJob.Status.PENDING,
+                created_at__gt=since,
+                created_at__lte=cursor,
+            ).order_by("created_at")[:11]
+        )
         if len(candidates) > 10:
             candidates = candidates[:10]
             next_cursor = candidates[-1].created_at
         for job in candidates:
-            new_jobs.append({
-                "id": str(job.uuid),
-                "request_code": job.request_code,
-                "filename": job.original_filename,
-                "summary": f"{job.get_paper_size_display()} • {job.get_color_mode_display()} • {job.copies} cop{'y' if job.copies == 1 else 'ies'}",
-                "source": "QR",
-                "created_at": job.created_at.isoformat(),
-                "url": reverse("staff_dashboard:job_detail", kwargs={"job_uuid": job.uuid}),
-            })
-    response = JsonResponse({
-        "pending_count": pending_count,
-        "latest_created_at": latest.isoformat() if latest else None,
-        "cursor": next_cursor.isoformat(),
-        "new_jobs": new_jobs,
-    })
+            new_jobs.append(
+                {
+                    "id": str(job.uuid),
+                    "request_code": job.request_code,
+                    "filename": job.original_filename,
+                    "summary": f"{job.get_paper_size_display()} • {job.get_color_mode_display()} • {job.copies} cop{'y' if job.copies == 1 else 'ies'}",
+                    "source": "QR",
+                    "created_at": job.created_at.isoformat(),
+                    "url": reverse(
+                        "staff_dashboard:job_detail", kwargs={"job_uuid": job.uuid}
+                    ),
+                }
+            )
+    response = JsonResponse(
+        {
+            "pending_count": pending_count,
+            "latest_created_at": latest.isoformat() if latest else None,
+            "cursor": next_cursor.isoformat(),
+            "new_jobs": new_jobs,
+        }
+    )
     response["Cache-Control"] = "private, no-store"
     return response
 
@@ -129,7 +209,11 @@ def jobs_updates(request):
 def job_detail(request, job_uuid):
     job = _authorized_job(request, job_uuid)
     unavailable_reason = document_unavailable_reason(job)
-    return render(request, "staff/job_detail.html", {"job": job, "unavailable_reason": unavailable_reason})
+    return render(
+        request,
+        "staff/job_detail.html",
+        {"job": job, "unavailable_reason": unavailable_reason},
+    )
 
 
 @login_required
@@ -140,8 +224,18 @@ def mark_printing(request, job_uuid):
         job.status = PrintJob.Status.PRINTING
         job.save(update_fields=["status", "updated_at"])
         from business.services import audit
-        audit("JOB_MARKED_PRINTING", actor=request.user, shop=job.shop, obj=job, metadata={"request_code": job.request_code})
-        logger.info("Print job marked printing", extra={"job_uuid": str(job.uuid), "user_id": request.user.pk})
+
+        audit(
+            "JOB_MARKED_PRINTING",
+            actor=request.user,
+            shop=job.shop,
+            obj=job,
+            metadata={"request_code": job.request_code},
+        )
+        logger.info(
+            "Print job marked printing",
+            extra={"job_uuid": str(job.uuid), "user_id": request.user.pk},
+        )
     return redirect("staff_dashboard:job_detail", job_uuid=job.uuid)
 
 
@@ -153,25 +247,53 @@ def complete_job(request, job_uuid):
         messages.error(request, "Only active requests can be completed.")
     elif complete_print_job(job, request.user):
         from business.services import audit
-        audit("JOB_COMPLETED", actor=request.user, shop=job.shop, obj=job, metadata={"request_code": job.request_code})
-        messages.success(request, f"Request {job.request_code} completed and its file was deleted.")
+
+        audit(
+            "JOB_COMPLETED",
+            actor=request.user,
+            shop=job.shop,
+            obj=job,
+            metadata={"request_code": job.request_code},
+        )
+        messages.success(
+            request, f"Request {job.request_code} completed and its file was deleted."
+        )
     else:
-        messages.error(request, "The file could not be deleted, so the request was not marked complete.")
-    return redirect("staff_dashboard:job_detail", job_uuid=job.uuid)
+        messages.error(
+            request,
+            "The file could not be deleted, so the request was not marked complete.",
+        )
+    return _job_action_redirect(request, job)
 
 
 @login_required
 @require_POST
 def cancel_job(request, job_uuid):
     job = _authorized_job(request, job_uuid)
-    if job.status in {PrintJob.Status.PENDING, PrintJob.Status.PRINTING, PrintJob.Status.FAILED}:
+    if job.status in {
+        PrintJob.Status.PENDING,
+        PrintJob.Status.PRINTING,
+        PrintJob.Status.FAILED,
+    }:
         if terminate_print_job(job, PrintJob.Status.CANCELLED):
             from business.services import audit
-            audit("JOB_CANCELLED", actor=request.user, shop=job.shop, obj=job, metadata={"request_code": job.request_code})
-            messages.success(request, f"Request {job.request_code} cancelled and its file was deleted.")
+
+            audit(
+                "JOB_CANCELLED",
+                actor=request.user,
+                shop=job.shop,
+                obj=job,
+                metadata={"request_code": job.request_code},
+            )
+            messages.success(
+                request,
+                f"Request {job.request_code} cancelled and its file was deleted.",
+            )
         else:
-            messages.error(request, "The file could not be deleted. The request remains active.")
-    return redirect("staff_dashboard:dashboard")
+            messages.error(
+                request, "The file could not be deleted. The request remains active."
+            )
+    return _job_action_redirect(request, job, default="jobs")
 
 
 @login_required
@@ -182,16 +304,40 @@ def preview_file(request, job_uuid):
     if reason:
         return _unavailable_response(request, job, reason)
     if not job.is_previewable:
-        return _unavailable_response(request, job, "This format cannot be previewed safely. Ask the customer to upload a PDF for the best printing experience.")
+        return _unavailable_response(
+            request,
+            job,
+            "This format cannot be previewed safely. Ask the customer to upload a PDF for the best printing experience.",
+        )
     try:
         page_count = prepare_preview(job)
     except PreviewError as exc:
         return _unavailable_response(request, job, str(exc))
-    page_urls = [reverse("staff_dashboard:preview_page", kwargs={"job_uuid": job.uuid, "page_number": page}) for page in range(1, page_count + 1)]
-    logger.info("Protected preview accessed", extra={"job_uuid": str(job.uuid), "user_id": request.user.pk})
+    page_urls = [
+        reverse(
+            "staff_dashboard:preview_page",
+            kwargs={"job_uuid": job.uuid, "page_number": page},
+        )
+        for page in range(1, page_count + 1)
+    ]
+    logger.info(
+        "Protected preview accessed",
+        extra={"job_uuid": str(job.uuid), "user_id": request.user.pk},
+    )
     from business.services import audit
-    audit("JOB_PREVIEWED", actor=request.user, shop=job.shop, obj=job, metadata={"request_code": job.request_code})
-    response = render(request, "staff/preview.html", {"job": job, "page_count": page_count, "page_urls": page_urls})
+
+    audit(
+        "JOB_PREVIEWED",
+        actor=request.user,
+        shop=job.shop,
+        obj=job,
+        metadata={"request_code": job.request_code},
+    )
+    response = render(
+        request,
+        "staff/preview.html",
+        {"job": job, "page_count": page_count, "page_urls": page_urls},
+    )
     origin = object_delivery_origin(job.document.storage, job.document.name)
     return _secure_response(response, object_origin=origin)
 
@@ -226,10 +372,24 @@ def print_page(request, job_uuid):
     if reason:
         return _unavailable_response(request, job, reason)
     if not job.is_previewable:
-        return _unavailable_response(request, job, "This format cannot be printed through the secure browser workflow. Ask the customer to upload a PDF.")
-    logger.info("Secure print initiated", extra={"job_uuid": str(job.uuid), "user_id": request.user.pk})
+        return _unavailable_response(
+            request,
+            job,
+            "This format cannot be printed through the secure browser workflow. Ask the customer to upload a PDF.",
+        )
+    logger.info(
+        "Secure print initiated",
+        extra={"job_uuid": str(job.uuid), "user_id": request.user.pk},
+    )
     from business.services import audit
-    audit("PRINT_INITIATED", actor=request.user, shop=job.shop, obj=job, metadata={"request_code": job.request_code})
+
+    audit(
+        "PRINT_INITIATED",
+        actor=request.user,
+        shop=job.shop,
+        obj=job,
+        metadata={"request_code": job.request_code},
+    )
     if job.file_type == "pdf":
         filename = f"request-{job.request_code}.pdf"
         accelerated = accelerated_object_response(
@@ -244,14 +404,27 @@ def print_page(request, job_uuid):
         try:
             source = job.document.storage.open(job.document.name, "rb")
         except Exception:
-            logger.exception("Authorized PDF could not be opened", extra={"job_uuid": str(job.uuid)})
-            return _unavailable_response(request, job, "The PDF is temporarily unavailable.")
+            logger.exception(
+                "Authorized PDF could not be opened", extra={"job_uuid": str(job.uuid)}
+            )
+            return _unavailable_response(
+                request, job, "The PDF is temporarily unavailable."
+            )
         response = FileResponse(source, content_type="application/pdf")
         response["Content-Disposition"] = f'inline; filename="{filename}"'
         return _secure_response(response)
     page_count = 1
-    page_urls = [reverse("staff_dashboard:print_page_asset", kwargs={"job_uuid": job.uuid, "page_number": 1})]
-    response = render(request, "staff/print_page.html", {"job": job, "page_count": page_count, "page_urls": page_urls})
+    page_urls = [
+        reverse(
+            "staff_dashboard:print_page_asset",
+            kwargs={"job_uuid": job.uuid, "page_number": 1},
+        )
+    ]
+    response = render(
+        request,
+        "staff/print_page.html",
+        {"job": job, "page_count": page_count, "page_urls": page_urls},
+    )
     return _secure_response(response)
 
 
@@ -273,16 +446,29 @@ def print_page_asset(request, job_uuid, page_number):
 
 @login_required
 def qr_page(request):
-    shops = shops_for_user(request.user).filter(status=Shop.Status.ACTIVE, is_active=True)
+    shops = shops_for_user(request.user).filter(
+        status=Shop.Status.ACTIVE, is_active=True
+    )
     from business.views import qr_cache_version
-    return render(request, "staff/qr.html", {
-        "shops": shops,
-        "qr_cache_version": qr_cache_version(request),
-    })
+
+    return render(
+        request,
+        "staff/qr.html",
+        {
+            "shops": shops,
+            "qr_cache_version": qr_cache_version(request),
+        },
+    )
 
 
 @login_required
 def shop_qr(request, shop_uuid):
-    shop = get_object_or_404(shops_for_user(request.user), uuid=shop_uuid, status=Shop.Status.ACTIVE, is_active=True)
+    shop = get_object_or_404(
+        shops_for_user(request.user),
+        uuid=shop_uuid,
+        status=Shop.Status.ACTIVE,
+        is_active=True,
+    )
     from business.views import _qr_response
+
     return _qr_response(request, shop)

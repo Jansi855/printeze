@@ -1,7 +1,7 @@
 {% extends "staff/base_staff.html" %}{% block title %}Request #{{ job.request_code }} · Printeze{% endblock %}
 {% block shopkeeper_content %}<div class="detail-page">
   {% if messages %}{% for message in messages %}<div class="alert alert-{{ message.tags }}">{{ message }}</div>{% endfor %}{% endif %}
-  <a class="back-link" href="{% url 'staff_dashboard:dashboard' %}">← Back to queue</a>
+  <a class="back-link" href="{% url 'staff_dashboard:jobs' %}">← Back to jobs</a>
   <div class="detail-heading"><div><span class="kicker">PRINT REQUEST</span><h1>{{ job.request_code }} · {{ job.customer_name }}</h1></div><span class="status status-{{ job.status|lower }}">{{ job.get_status_display }}</span></div>
   <div class="instruction-layout">
     <section class="instruction-card">

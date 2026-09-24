@@ -27,7 +27,7 @@ function setup() {
       return [];
     }
     querySelector(selector) { return selector === 'input[name="document"]' ? this.fileInput : this.label; }
-    scrollIntoView() {}
+    scrollIntoView() { }
     focus() { this.focused = true; }
   }
 
@@ -52,7 +52,11 @@ function setup() {
   elements['submit-button'].label = new Element();
 
   const document = {
-    addEventListener: (event, callback) => callback(),
+    addEventListener: (event, callback) => {
+      if (event === 'DOMContentLoaded') {
+        callback();
+      }
+    },
     querySelector(selector) {
       if (selector === '#upload-request') return elements['upload-request'];
       if (selector === 'input[name="page_choice"]:checked') return controls.find(item => item.name === 'page_choice' && item.checked);

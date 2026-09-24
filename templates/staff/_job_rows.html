@@ -1,1 +1,130 @@
-{% for job in jobs %}<tr data-job-id="{{ job.uuid }}"><td><a class="code-link" href="{% url 'staff_dashboard:job_detail' job.uuid %}">{{ job.request_code }}</a></td><td><strong>{{ job.customer_name }}</strong><small title="{{ job.original_filename }}">{{ job.original_filename|truncatechars:32 }}</small></td><td><strong>{{ job.copies }}× · {{ job.get_color_mode_display }}</strong><small>{{ job.paper_size }} · {{ job.get_print_side_display }} · {{ job.pages_display }} · {{ job.get_orientation_display }}</small></td><td><strong>{{ job.created_at|date:"g:i A" }}</strong><small>{{ job.created_at|timesince }} ago</small></td><td><span class="status status-{{ job.status|lower }}">{{ job.get_status_display }}</span></td><td><a class="row-open" href="{% url 'staff_dashboard:job_detail' job.uuid %}">Open</a></td></tr>{% empty %}<tr><td colspan="6"><div class="empty-state"><span>▤</span><strong>No print requests yet.</strong><p>Your customer requests will appear here after they scan your QR.</p></div></td></tr>{% endfor %}
+{% for job in jobs %}
+<tr data-job-id="{{ job.uuid }}">
+
+    <td>
+        <a class="code-link" href="{% url 'staff_dashboard:job_detail' job.uuid %}">
+            {{ job.request_code }}
+        </a>
+    </td>
+
+    <td>
+        <strong>{{ job.customer_name }}</strong>
+        <small title="{{ job.original_filename }}">
+            {{ job.original_filename|truncatechars:32 }}
+        </small>
+    </td>
+
+    <td>
+        <strong>
+            {{ job.copies }}× · {{ job.get_color_mode_display }}
+        </strong>
+        <small>
+            {{ job.paper_size }}
+            · {{ job.get_print_side_display }}
+            · {{ job.pages_display }}
+            · {{ job.get_orientation_display }}
+        </small>
+    </td>
+
+    <td>
+        <strong>{{ job.created_at|date:"g:i A" }}</strong>
+        <small>{{ job.created_at|timesince }} ago</small>
+    </td>
+
+    <td>
+        <span class="status status-{{ job.status|lower }}">
+            {{ job.get_status_display }}
+        </span>
+    </td>
+
+    <td>
+        <div class="job-row-actions">
+
+            {% if job.status == 'PENDING' or job.status == 'PRINTING' %}
+
+            {% if job.is_previewable %}
+
+            <a class="button button-small button-secondary" href="{% url 'staff_dashboard:preview' job.uuid %}"
+                target="_blank" rel="noopener" aria-label="Preview request {{ job.request_code }}">
+                Preview
+            </a>
+
+            <a class="button button-small" href="{% url 'staff_dashboard:print_page' job.uuid %}" target="_blank"
+                rel="noopener" aria-label="Print request {{ job.request_code }}">
+                Print
+            </a>
+
+            {% else %}
+
+            <a class="row-open" href="{% url 'staff_dashboard:job_detail' job.uuid %}">
+                Details
+            </a>
+
+            {% endif %}
+
+            <form method="post" action="{% url 'staff_dashboard:complete_job' job.uuid %}"
+                data-confirm="Complete request {{ job.request_code }}? The uploaded customer document and temporary preview pages will be permanently deleted from Printeze storage.">
+                {% csrf_token %}
+
+                <input type="hidden" name="return_to" value="jobs">
+
+                <button class="button button-small button-success" type="submit"
+                    aria-label="Mark request {{ job.request_code }} as completed">
+                    ✓ Done
+                </button>
+            </form>
+
+            <form method="post" action="{% url 'staff_dashboard:cancel_job' job.uuid %}"
+                data-confirm="Cancel request {{ job.request_code }}? The uploaded customer document and temporary preview pages will be permanently deleted.">
+                {% csrf_token %}
+
+                <input type="hidden" name="return_to" value="jobs">
+
+                <button class="job-row-cancel" type="submit" aria-label="Cancel request {{ job.request_code }}">
+                    ✕ Cancel
+                </button>
+            </form>
+
+            {% elif job.status == 'FAILED' %}
+
+            <a class="row-open" href="{% url 'staff_dashboard:job_detail' job.uuid %}">
+                Details
+            </a>
+
+            <form method="post" action="{% url 'staff_dashboard:cancel_job' job.uuid %}"
+                data-confirm="Cancel request {{ job.request_code }}? Any remaining uploaded document data will be permanently deleted.">
+                {% csrf_token %}
+
+                <input type="hidden" name="return_to" value="jobs">
+
+                <button class="job-row-cancel" type="submit" aria-label="Cancel failed request {{ job.request_code }}">
+                    ✕ Cancel
+                </button>
+            </form>
+
+            {% else %}
+
+            <a class="row-open" href="{% url 'staff_dashboard:job_detail' job.uuid %}">
+                Details
+            </a>
+
+            {% endif %}
+
+        </div>
+    </td>
+
+</tr>
+
+{% empty %}
+
+<tr>
+    <td colspan="6">
+        <div class="empty-state">
+            <span>▤</span>
+            <strong>No print jobs found.</strong>
+            <p>Try another filter or wait for a new customer request.</p>
+        </div>
+    </td>
+</tr>
+
+{% endfor %}
