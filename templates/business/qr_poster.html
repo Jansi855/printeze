@@ -1,15 +1,19 @@
 {% load static %}<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QR poster · {{ shop.name }}</title><link rel="stylesheet" href="{% static 'css/app.css' %}"></head>
-<body class="poster-body">
-  <main class="qr-poster">
-    <span class="brand qr-poster-brand">{% include "includes/brand_mark.html" %}<span>Printeze</span></span>
-    <span class="kicker">CUSTOMER UPLOAD QR</span>
-    <h1>{{ shop.name }}</h1>
-    <div class="qr-poster-code"><img src="{% url 'business:qr_image' %}?v={{ qr_cache_version|urlencode }}" alt="Scan to upload to {{ shop.name }}"></div>
-    <h2>Scan to upload your document</h2>
-    <p class="qr-poster-url">{% url 'printing:shop_upload' shop.slug %}</p>
-    <p class="qr-poster-tagline">Scan. Upload. Print. Deleted.</p>
-    <p class="qr-poster-note">A simple, private way to send files for printing.</p>
-    <button class="button no-print" type="button" onclick="window.print()">Print Poster</button>
-  </main>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Print QR poster · {{ shop.name }}</title><link rel="stylesheet" href="{% static 'css/app.css' %}"></head>
+<body class="poster-print-body">
+  <div class="poster-print-toolbar no-print"><div><strong>{{ shop.name }}</strong><span>Poster preview · A4 portrait</span></div><button class="button" id="print-poster-button" type="button" disabled>Preparing poster…</button></div>
+  <main class="poster-print-sheet"><img id="print-poster-image" src="{{ poster_url }}" alt="Print-ready QR poster for {{ shop.name }}"></main>
+  <script>
+    const image = document.getElementById("print-poster-image");
+    const button = document.getElementById("print-poster-button");
+    let autoPrinted = false;
+    const ready = () => {
+      button.disabled = false;
+      button.textContent = "Print Poster";
+      if (!autoPrinted) { autoPrinted = true; setTimeout(() => window.print(), 120); }
+    };
+    if (image.complete && image.naturalWidth) ready(); else image.addEventListener("load", ready, {once:true});
+    image.addEventListener("error", () => { button.disabled = true; button.textContent = "Poster could not be loaded"; }, {once:true});
+    button.addEventListener("click", () => window.print());
+  </script>
 </body></html>

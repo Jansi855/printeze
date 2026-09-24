@@ -1,4 +1,5 @@
 import logging
+from datetime import timedelta
 
 import qrcode
 from django.contrib import messages
@@ -167,7 +168,9 @@ def jobs_updates(request):
     if since and timezone.is_naive(since):
         since = timezone.make_aware(since, timezone.get_current_timezone())
     new_jobs = []
-    next_cursor = cursor
+    # Windows clocks can return the same microsecond for this poll and the
+    # first job created immediately after it. Keep an empty baseline exclusive.
+    next_cursor = cursor - timedelta(microseconds=1) if latest is None and not since else cursor
     if since:
         candidates = list(
             jobs.filter(

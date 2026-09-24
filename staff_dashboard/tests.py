@@ -11,6 +11,7 @@ from django.utils import timezone
 from PIL import Image
 
 from printing.models import PrintJob, Shop
+from business.models import QRDesign
 
 User = get_user_model()
 
@@ -478,7 +479,9 @@ class ShopkeeperDashboardExperienceTests(TestCase):
     def test_qr_page_and_high_resolution_poster_belong_to_authenticated_shop(self):
         self.client.force_login(self.owner_a)
         page = self.client.get(reverse("business:qr"))
-        self.assertContains(page, "Customer upload QR")
+        self.assertContains(page, "Customer Upload QR")
+        self.assertContains(page, "Customize Your QR")
+        self.assertContains(page, "What Customers Can Do")
         self.assertContains(page, reverse("business:qr_poster_image"))
         self.assertContains(page, f"/s/{self.shop_a.slug}/")
         poster = self.client.get(reverse("business:qr_poster_image"))
@@ -486,7 +489,7 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         self.assertEqual(poster["Content-Type"], "image/png")
         self.assertIn(self.shop_a.slug, poster["Content-Disposition"])
         image = Image.open(BytesIO(poster.content))
-        self.assertEqual(image.size, (1400, 1800))
+        self.assertEqual(image.size, (2480, 3508))
         self.assertEqual(
             self.client.get(
                 reverse("staff_dashboard:shop_qr", args=[self.shop_b.uuid])
@@ -934,3 +937,78 @@ class ShopkeeperDashboardExperienceTests(TestCase):
             response,
             printing.request_code,
         )
+
+    def test_qr_design_is_validated_saved_and_isolated_per_shop(self):
+        self.client.force_login(self.owner_a)
+        save_url = reverse("business:qr_design_save")
+        settings = {
+            "qr_foreground_color": "#1D4ED8",
+            "poster_background_style": "gradient",
+            "show_center_logo": "false",
+            "corner_style": "circle",
+            "show_shop_name": "true",
+            "instruction_text": "Scan & send your files",
+            "bottom_tagline": "Ready when you are.",
+        }
+        response = self.client.post(save_url, settings)
+        self.assertEqual(response.status_code, 200)
+        design = QRDesign.objects.get(shop=self.shop_a)
+        self.assertEqual(design.qr_foreground_color, "#1D4ED8")
+        self.assertEqual(design.corner_style, "circle")
+        self.assertFalse(design.show_center_logo)
+        self.assertFalse(QRDesign.objects.filter(shop=self.shop_b).exists())
+        page = self.client.get(reverse("business:qr"))
+        self.assertContains(page, "Scan &amp; send your files")
+        invalid = settings | {"qr_foreground_color": "#FFFF00"}
+        response = self.client.post(save_url, invalid)
+        self.assertEqual(response.status_code, 400)
+        design.refresh_from_db()
+        self.assertEqual(design.qr_foreground_color, "#1D4ED8")
+
+    def test_unsaved_settings_render_preview_export_and_print_without_persisting(self):
+        self.client.force_login(self.owner_a)
+        params = {
+            "qr_foreground_color": "#B91C1C",
+            "poster_background_style": "white",
+            "show_center_logo": "true",
+            "corner_style": "square",
+            "show_shop_name": "false",
+            "instruction_text": "Upload PDFs & images",
+            "bottom_tagline": "Private. Simple. Ready.",
+        }
+        preview = self.client.get(reverse("business:qr_poster_preview"), params)
+        self.assertEqual(preview.status_code, 200)
+        self.assertEqual(Image.open(BytesIO(preview.content)).size, (992, 1403))
+        export = self.client.get(reverse("business:qr_poster_image"), params)
+        self.assertEqual(export.status_code, 200)
+        exported_image = Image.open(BytesIO(export.content))
+        self.assertEqual(exported_image.size, (2480, 3508))
+        # The custom footer must be drawn into the PNG, not just the HTML page.
+        footer = exported_image.crop((500, 3070, 1980, 3220))
+        self.assertGreater(
+            sum(red < 100 and green < 150 and blue < 120 for red, green, blue in footer.getdata()),
+            100,
+        )
+        print_view = self.client.get(reverse("business:qr_poster"), params)
+        self.assertContains(print_view, "qr/poster.png")
+        self.assertContains(print_view, "Upload+PDFs+%26+images")
+        self.assertContains(print_view, "inline=1")
+        persisted = QRDesign.objects.get(shop=self.shop_a)
+        self.assertEqual(persisted.qr_foreground_color, QRDesign.DEFAULT_QR_COLOR)
+        self.assertTrue(persisted.show_shop_name)
+
+    def test_enabled_qr_styles_keep_quiet_zone_and_center_logo(self):
+        from business.qr_poster import PosterSettings, make_qr_image
+
+        for style in QRDesign.CornerStyle.values:
+            with self.subTest(style=style):
+                image = make_qr_image(
+                    "https://printeze.in/s/representative-long-shop-upload-url/",
+                    PosterSettings(corner_style=style, show_center_logo=True),
+                    840,
+                )
+                self.assertLessEqual(image.width, 840)
+                self.assertGreater(image.width, 600)
+                self.assertEqual(image.getpixel((0, 0)), (255, 255, 255))
+                center = image.crop((image.width // 2 - 55, image.height // 2 - 55, image.width // 2 + 55, image.height // 2 + 55))
+                self.assertTrue(any(red < 60 and 70 < green < 160 and blue > 120 for red, green, blue in center.getdata()))

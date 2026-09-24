@@ -1,17 +1,18 @@
 import io
 import secrets
 from datetime import timedelta
+from urllib.parse import urlencode
 
 import qrcode
-from PIL import Image, ImageDraw, ImageFont
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Case, Count, IntegerField, Q, Value, When
 from django.db.models.functions import TruncDate
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -19,14 +20,17 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from printing.models import PrintJob, Shop
 from core.throttling import request_allowed
-from .forms import (
-    AccountForm,
-    OpeningHourFormSet,
-    OwnerRegistrationForm,
-    ShopSettingsForm,
-    ShopSetupForm,
+from .forms import AccountForm, OpeningHourFormSet, OwnerRegistrationForm, ShopSettingsForm, ShopSetupForm
+from .models import BusinessProfile, QRDesign, ShopOpeningHour
+from .qr_poster import (
+    POSTER_SIZE,
+    PRESET_COLORS,
+    PREVIEW_SIZE,
+    PosterSettings,
+    public_upload_url,
+    render_poster,
+    validate_settings,
 )
-from .models import BusinessProfile, ShopOpeningHour
 from .services import audit, unique_shop_slug
 
 User = get_user_model()
@@ -282,27 +286,27 @@ def qr_page(request):
         shop.qr_generated_at = timezone.now()
         shop.save(update_fields=["qr_generated_at"])
         audit("QR_GENERATED", actor=request.user, shop=shop, obj=shop)
-    upload_url = request.build_absolute_uri(
-        reverse("printing:shop_upload", args=[shop.slug])
-    )
-    return render(
-        request,
-        "business/qr.html",
-        {
-            "shop": shop,
-            "upload_url": upload_url,
-            "qr_cache_version": qr_cache_version(request),
-        },
-    )
+    design, _created = QRDesign.objects.get_or_create(shop=shop)
+    settings_data = PosterSettings.from_model(design).as_dict()
+    endpoint_suffix = f"?shop={shop.uuid}" if request.user.is_superuser else ""
+    cache_version = qr_cache_version(request)
+    image_params = {"v": cache_version}
+    if request.user.is_superuser:
+        image_params["shop"] = str(shop.uuid)
+    return render(request, "business/qr.html", {
+        "shop": shop,
+        "upload_url": public_upload_url(shop),
+        "qr_cache_version": cache_version,
+        "qr_image_url": f"{reverse('business:qr_image')}?{urlencode(image_params)}",
+        "design": settings_data,
+        "preset_colors": PRESET_COLORS,
+        "endpoint_suffix": endpoint_suffix,
+    })
 
 
 def _qr_response(request, shop, download=False):
-    upload_url = request.build_absolute_uri(
-        reverse("printing:shop_upload", args=[shop.slug])
-    )
-    qr = qrcode.QRCode(
-        error_correction=qrcode.constants.ERROR_CORRECT_Q, box_size=14, border=4
-    )
+    upload_url = public_upload_url(shop)
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_Q, box_size=14, border=4)
     qr.add_data(upload_url)
     qr.make(fit=True)
     image = qr.make_image(fill_color="#102019", back_color="white")
@@ -332,25 +336,31 @@ def qr_image(request):
     return _qr_response(request, shop, request.GET.get("download") == "1")
 
 
-def _poster_font(size, bold=False):
-    filenames = (
-        ("DejaVuSans-Bold.ttf", "Arial Bold.ttf")
-        if bold
-        else ("DejaVuSans.ttf", "Arial.ttf")
-    )
-    for filename in filenames:
-        try:
-            return ImageFont.truetype(filename, size)
-        except OSError:
-            continue
-    return ImageFont.load_default()
+def _saved_poster_settings(shop):
+    design, _created = QRDesign.objects.get_or_create(shop=shop)
+    return PosterSettings.from_model(design)
 
 
-def _centered_text(draw, xy_y, text, font, fill, canvas_width=1400):
-    box = draw.textbbox((0, 0), text, font=font)
-    draw.text(
-        ((canvas_width - (box[2] - box[0])) / 2, xy_y), text, font=font, fill=fill
-    )
+def _request_poster_settings(request, shop):
+    saved = _saved_poster_settings(shop)
+    if not request.GET:
+        return saved
+    return validate_settings(request.GET, base=saved)
+
+
+def _validation_response(exc):
+    errors = getattr(exc, "message_dict", {"settings": exc.messages})
+    return JsonResponse({"ok": False, "errors": errors}, status=400)
+
+
+def _png_response(image, filename, *, attachment, dpi=300):
+    output = io.BytesIO()
+    image.save(output, format="PNG", optimize=True, dpi=(dpi, dpi))
+    response = HttpResponse(output.getvalue(), content_type="image/png")
+    disposition = "attachment" if attachment else "inline"
+    response["Content-Disposition"] = f'{disposition}; filename="{filename}"'
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 @login_required(login_url="login")
@@ -358,61 +368,63 @@ def qr_poster_image(request):
     shop = _owner_shop(request)
     if shop.status != Shop.Status.ACTIVE:
         raise Http404("QR unavailable")
-    upload_url = request.build_absolute_uri(
-        reverse("printing:shop_upload", args=[shop.slug])
+    try:
+        design = _request_poster_settings(request, shop)
+    except ValidationError as exc:
+        return _validation_response(exc)
+    poster = render_poster(shop, design, POSTER_SIZE)
+    return _png_response(
+        poster,
+        f"printeze-{shop.slug}-qr-poster.png",
+        attachment=request.GET.get("inline") != "1",
     )
-    qr = qrcode.QRCode(
-        error_correction=qrcode.constants.ERROR_CORRECT_Q, box_size=18, border=4
-    )
-    qr.add_data(upload_url)
-    qr.make(fit=True)
-    qr_image = qr.make_image(fill_color="#102019", back_color="white").convert("RGB")
-    qr_image = qr_image.resize((760, 760), Image.Resampling.NEAREST)
 
-    poster = Image.new("RGB", (1400, 1800), "#F8FAF5")
-    draw = ImageDraw.Draw(poster)
-    draw.rounded_rectangle(
-        (70, 70, 1330, 1730), radius=38, fill="white", outline="#DCE7D7", width=4
-    )
-    draw.rounded_rectangle((120, 120, 210, 210), radius=20, fill="#102019")
-    logo_font = _poster_font(54, bold=True)
-    draw.text((147, 132), "P", font=logo_font, fill="#C9F45C")
-    draw.text((240, 135), "Printeze", font=_poster_font(54, bold=True), fill="#17251F")
-    _centered_text(draw, 300, shop.name.upper(), _poster_font(64, bold=True), "#17251F")
-    _centered_text(
-        draw, 390, "CUSTOMER UPLOAD QR", _poster_font(28, bold=True), "#5F7067"
-    )
-    poster.paste(qr_image, (320, 500))
-    _centered_text(
-        draw,
-        1315,
-        "Scan to upload your document",
-        _poster_font(42, bold=True),
-        "#17251F",
-    )
-    _centered_text(draw, 1385, upload_url, _poster_font(24), "#657069")
-    draw.line((200, 1490, 1200, 1490), fill="#DCE7D7", width=3)
-    _centered_text(
-        draw,
-        1540,
-        "Scan. Upload. Print. Deleted.",
-        _poster_font(31, bold=True),
-        "#2F6B4F",
-    )
-    _centered_text(
-        draw,
-        1610,
-        "A simple, private way to send files for printing.",
-        _poster_font(24),
-        "#657069",
-    )
-    output = io.BytesIO()
-    poster.save(output, format="PNG", optimize=True)
-    response = HttpResponse(output.getvalue(), content_type="image/png")
-    response["Content-Disposition"] = (
-        f'attachment; filename="printeze-{shop.slug}-qr-poster.png"'
-    )
-    return response
+
+@login_required(login_url="login")
+@require_GET
+def qr_poster_preview(request):
+    shop = _owner_shop(request)
+    if shop.status != Shop.Status.ACTIVE:
+        raise Http404("QR unavailable")
+    try:
+        design = _request_poster_settings(request, shop)
+    except ValidationError as exc:
+        return _validation_response(exc)
+    poster = render_poster(shop, design, PREVIEW_SIZE)
+    return _png_response(poster, f"printeze-{shop.slug}-qr-preview.png", attachment=False, dpi=120)
+
+
+@login_required(login_url="login")
+@require_POST
+def qr_design_save(request):
+    shop = _owner_shop(request)
+    if shop.status != Shop.Status.ACTIVE:
+        raise Http404("QR unavailable")
+    try:
+        validated = validate_settings(request.POST, base=_saved_poster_settings(shop))
+    except ValidationError as exc:
+        return _validation_response(exc)
+    design, _created = QRDesign.objects.get_or_create(shop=shop)
+    for field, value in validated.as_dict().items():
+        setattr(design, field, value)
+    design.save()
+    audit("QR_DESIGN_UPDATED", actor=request.user, shop=shop, obj=shop)
+    return JsonResponse({"ok": True, "settings": validated.as_dict(), "updated_at": design.updated_at.isoformat()})
+
+
+@login_required(login_url="login")
+@require_POST
+def qr_design_reset(request):
+    shop = _owner_shop(request)
+    if shop.status != Shop.Status.ACTIVE:
+        raise Http404("QR unavailable")
+    defaults = PosterSettings()
+    design, _created = QRDesign.objects.get_or_create(shop=shop)
+    for field, value in defaults.as_dict().items():
+        setattr(design, field, value)
+    design.save()
+    audit("QR_DESIGN_RESET", actor=request.user, shop=shop, obj=shop)
+    return JsonResponse({"ok": True, "settings": defaults.as_dict(), "updated_at": design.updated_at.isoformat()})
 
 
 @login_required(login_url="login")
@@ -420,14 +432,16 @@ def qr_poster(request):
     shop = _owner_shop(request)
     if shop.status != Shop.Status.ACTIVE:
         raise Http404("QR unavailable")
-    return render(
-        request,
-        "business/qr_poster.html",
-        {
-            "shop": shop,
-            "qr_cache_version": qr_cache_version(request),
-        },
-    )
+    try:
+        design = _request_poster_settings(request, shop)
+    except ValidationError as exc:
+        return _validation_response(exc)
+    params = design.as_dict()
+    if request.user.is_superuser:
+        params["shop"] = str(shop.uuid)
+    params["inline"] = "1"
+    poster_url = f"{reverse('business:qr_poster_image')}?{urlencode(params)}"
+    return render(request, "business/qr_poster.html", {"shop": shop, "poster_url": poster_url})
 
 
 @login_required(login_url="login")

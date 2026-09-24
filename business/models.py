@@ -19,6 +19,45 @@ class BusinessProfile(models.Model):
         return self.email_verified_at is not None
 
 
+class QRDesign(models.Model):
+    """Saved poster preferences for one shop."""
+
+    class BackgroundStyle(models.TextChoices):
+        WHITE = "white", "White"
+        SOFT_GREEN = "soft_green", "Soft Green"
+        GRADIENT = "gradient", "Gradient"
+
+    class CornerStyle(models.TextChoices):
+        SQUARE = "square", "Square"
+        ROUNDED = "rounded", "Rounded"
+        CIRCLE = "circle", "Circle"
+
+    DEFAULT_QR_COLOR = "#166534"
+    DEFAULT_INSTRUCTION = "Scan to upload your documents"
+    DEFAULT_TAGLINE = "Scan. Upload. Print. Deleted."
+
+    shop = models.OneToOneField(Shop, on_delete=models.CASCADE, related_name="qr_design")
+    qr_foreground_color = models.CharField(max_length=7, default=DEFAULT_QR_COLOR)
+    poster_background_style = models.CharField(
+        max_length=16,
+        choices=BackgroundStyle.choices,
+        default=BackgroundStyle.SOFT_GREEN,
+    )
+    show_center_logo = models.BooleanField(default=True)
+    corner_style = models.CharField(
+        max_length=12,
+        choices=CornerStyle.choices,
+        default=CornerStyle.ROUNDED,
+    )
+    show_shop_name = models.BooleanField(default=True)
+    instruction_text = models.CharField(max_length=60, default=DEFAULT_INSTRUCTION)
+    bottom_tagline = models.CharField(max_length=60, default=DEFAULT_TAGLINE)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"QR design · {self.shop.name}"
+
+
 class ShopMembership(models.Model):
     """Historical records only. Permissions and ownership use Shop.owner."""
     class Role(models.TextChoices):
