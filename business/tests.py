@@ -577,6 +577,8 @@ class BusinessPlatformTests(TestCase):
         self.assertNotContains(daily, "Historic Customer")
         history = self.client.get(reverse("business:analytics"), {"range": "all"})
         self.assertContains(history, "All printing history")
+        self.assertContains(history, 'name="range"')
+        self.assertContains(history, "Entire history")
         self.assertContains(history, "Historic Customer")
         self.assertContains(history, "₹15.00")
 
