@@ -9,6 +9,7 @@ urlpatterns = [
     path("jobs/updates/", views.jobs_updates, name="jobs_updates"),
     path("job/<uuid:job_uuid>/", views.job_detail, name="job_detail"),
     path("job/<uuid:job_uuid>/printing/", views.mark_printing, name="mark_printing"),
+    path("job/<uuid:job_uuid>/price/", views.update_job_price, name="update_job_price"),
     path("job/<uuid:job_uuid>/complete/", views.complete_job, name="complete_job"),
     path("job/<uuid:job_uuid>/cancel/", views.cancel_job, name="cancel_job"),
     path("job/<uuid:job_uuid>/preview/", views.preview_file, name="preview"),

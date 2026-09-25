@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from printing.models import PrintJob, Shop
+from printing.models import PrintJob, Shop, ShopPricingTier
 from business.models import QRDesign
 
 User = get_user_model()
@@ -154,6 +154,42 @@ class ShopkeeperDashboardExperienceTests(TestCase):
 
         job.refresh_from_db()
         self.assertEqual(job.status, PrintJob.Status.COMPLETED)
+
+    def test_owner_can_correct_billable_pages_and_price(self):
+        job = self.make_job(self.shop_a)
+        ShopPricingTier.objects.bulk_create(
+            [
+                ShopPricingTier(shop=self.shop_a, min_pages=1, rate_per_page="10.00"),
+                ShopPricingTier(shop=self.shop_a, min_pages=2, rate_per_page="3.00"),
+                ShopPricingTier(shop=self.shop_a, min_pages=11, rate_per_page="2.00"),
+            ]
+        )
+        self.client.force_login(self.owner_a)
+        response = self.client.post(
+            reverse("staff_dashboard:update_job_price", args=[job.uuid]),
+            {"billable_pages": 12},
+        )
+        self.assertRedirects(
+            response, reverse("staff_dashboard:job_detail", args=[job.uuid])
+        )
+        job.refresh_from_db()
+        self.assertEqual(job.billable_pages, 12)
+        self.assertEqual(job.rate_per_page, 2)
+        self.assertEqual(job.estimated_price, 24)
+
+    def test_owner_cannot_update_another_shops_job_price(self):
+        job = self.make_job(self.shop_b)
+        ShopPricingTier.objects.create(
+            shop=self.shop_b, min_pages=1, rate_per_page="5.00"
+        )
+        self.client.force_login(self.owner_a)
+        response = self.client.post(
+            reverse("staff_dashboard:update_job_price", args=[job.uuid]),
+            {"billable_pages": 3},
+        )
+        self.assertEqual(response.status_code, 404)
+        job.refresh_from_db()
+        self.assertIsNone(job.estimated_price)
 
     def test_complete_job_can_return_to_jobs(self):
         job = self.make_job(self.shop_a)

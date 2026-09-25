@@ -15,7 +15,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import PrintJob, Shop, ShopRequestField, StaffProfile
+from .models import PrintJob, Shop, ShopPricingTier, ShopRequestField, StaffProfile
 from .preview import get_preview_page, preview_artifact_name
 
 User = get_user_model()
@@ -116,6 +116,40 @@ class PrintJobFlowTests(TestCase):
         success = self.client.get(response.url)
         self.assertContains(success, job.request_code)
         self.assertNotContains(success, job.document.name)
+
+    def test_upload_snapshots_tiered_page_price_including_copies(self):
+        ShopPricingTier.objects.bulk_create(
+            [
+                ShopPricingTier(shop=self.shop, min_pages=1, rate_per_page="10.00"),
+                ShopPricingTier(shop=self.shop, min_pages=2, rate_per_page="3.00"),
+                ShopPricingTier(shop=self.shop, min_pages=11, rate_per_page="2.00"),
+            ]
+        )
+        response = self.client.post(
+            reverse("printing:shop_upload", args=[self.shop.slug]),
+            self.upload_payload(document=pdf_file(pages=5)),
+        )
+        self.assertEqual(response.status_code, 302)
+        job = PrintJob.objects.get()
+        self.assertEqual(job.document_page_count, 5)
+        self.assertEqual(job.billable_pages, 10)
+        self.assertEqual(job.rate_per_page, 3)
+        self.assertEqual(job.estimated_price, 30)
+
+    def test_custom_page_range_counts_unique_pages_for_pricing(self):
+        ShopPricingTier.objects.create(
+            shop=self.shop, min_pages=1, rate_per_page="4.00"
+        )
+        payload = self.upload_payload(document=pdf_file(pages=8))
+        payload.update({"copies": 1, "page_choice": "custom", "page_range": "1-3, 3, 5"})
+        response = self.client.post(
+            reverse("printing:shop_upload", args=[self.shop.slug]), payload
+        )
+        self.assertEqual(response.status_code, 302)
+        job = PrintJob.objects.get()
+        self.assertEqual(job.document_page_count, 8)
+        self.assertEqual(job.billable_pages, 4)
+        self.assertEqual(job.estimated_price, 16)
 
     def test_college_fields_are_required_and_saved_with_each_request(self):
         self.shop.shop_type = Shop.ShopType.COLLEGE_UNIVERSITY

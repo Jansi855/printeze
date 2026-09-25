@@ -8,7 +8,13 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from printing.models import PrintJob, Shop, ShopRequestField, StaffProfile
+from printing.models import (
+    PrintJob,
+    Shop,
+    ShopPricingTier,
+    ShopRequestField,
+    StaffProfile,
+)
 from .models import AuditLog, BusinessProfile, ShopMembership, StaffInvitation
 
 User = get_user_model()
@@ -505,6 +511,10 @@ class BusinessPlatformTests(TestCase):
                 {"field_id": 1, "label": "Enrollment number", "value": "ENR-42"},
                 {"field_id": 2, "label": "Department", "value": "Physics"},
             ],
+            document_page_count=4,
+            billable_pages=12,
+            rate_per_page="2.00",
+            estimated_price="24.00",
         )
         self.client.force_login(owner)
         report_date = timezone.localdate().isoformat()
@@ -513,6 +523,8 @@ class BusinessPlatformTests(TestCase):
         self.assertContains(page, "4201")
         self.assertContains(page, "Asha Student")
         self.assertContains(page, "Enrollment number: ENR-42")
+        self.assertContains(page, "₹24.00")
+        self.assertContains(page, "Completed earnings")
         self.assertNotContains(page, "private-assignment.pdf")
 
         csv_report = self.client.get(
@@ -523,6 +535,8 @@ class BusinessPlatformTests(TestCase):
         self.assertIn("Enrollment number", csv_text)
         self.assertIn("ENR-42", csv_text)
         self.assertIn("Asha Student", csv_text)
+        self.assertIn("Estimated price (INR)", csv_text)
+        self.assertIn("24.00", csv_text)
 
         pdf_report = self.client.get(
             reverse("business:analytics_pdf"), {"date": report_date}
@@ -535,6 +549,53 @@ class BusinessPlatformTests(TestCase):
         self.assertIn("Asha Student", extracted)
         self.assertIn("ENR-42", extracted)
         self.assertIn("4201", extracted)
+        self.assertIn("INR 24.00", extracted)
+
+    def test_all_history_report_includes_jobs_from_other_dates_and_exports(self):
+        owner, shop = self.create_owner_shop()
+        old_job = PrintJob.objects.create(
+            request_code="3188",
+            customer_name="Historic Customer",
+            shop=shop,
+            original_filename="historic.pdf",
+            file_type="pdf",
+            file_size=1024,
+            copies=1,
+            status=PrintJob.Status.COMPLETED,
+            printed_at=timezone.now() - timedelta(days=30),
+            expires_at=timezone.now() + timedelta(hours=1),
+            billable_pages=5,
+            rate_per_page="3.00",
+            estimated_price="15.00",
+        )
+        PrintJob.objects.filter(pk=old_job.pk).update(
+            created_at=timezone.now() - timedelta(days=30)
+        )
+        self.client.force_login(owner)
+
+        daily = self.client.get(reverse("business:analytics"))
+        self.assertNotContains(daily, "Historic Customer")
+        history = self.client.get(reverse("business:analytics"), {"range": "all"})
+        self.assertContains(history, "All printing history")
+        self.assertContains(history, "Historic Customer")
+        self.assertContains(history, "₹15.00")
+
+        csv_report = self.client.get(
+            reverse("business:analytics_csv"), {"range": "all"}
+        )
+        self.assertIn("Historic Customer", csv_report.content.decode("utf-8-sig"))
+        self.assertIn(
+            'filename="abc-print-center-report-all-history.csv"',
+            csv_report["Content-Disposition"],
+        )
+        pdf_report = self.client.get(
+            reverse("business:analytics_pdf"), {"range": "all"}
+        )
+        document = pymupdf.open(stream=pdf_report.content, filetype="pdf")
+        extracted = "\n".join(page.get_text() for page in document)
+        document.close()
+        self.assertIn("All history", extracted)
+        self.assertIn("Historic Customer", extracted)
 
     def test_college_owner_can_manage_required_request_fields(self):
         owner, shop = self.create_owner_shop()
@@ -578,6 +639,16 @@ class BusinessPlatformTests(TestCase):
             "request-fields-0-sort_order": "0",
             "request-fields-1-sort_order": "0",
             "request-fields-2-sort_order": "0",
+            "pricing-TOTAL_FORMS": "3",
+            "pricing-INITIAL_FORMS": "0",
+            "pricing-MIN_NUM_FORMS": "0",
+            "pricing-MAX_NUM_FORMS": "20",
+            "pricing-0-min_pages": "1",
+            "pricing-0-rate_per_page": "10.00",
+            "pricing-1-min_pages": "2",
+            "pricing-1-rate_per_page": "3.00",
+            "pricing-2-min_pages": "11",
+            "pricing-2-rate_per_page": "2.00",
         }
         for index, opening_hour in enumerate(shop.opening_hours.all()):
             data[f"hours-{index}-id"] = str(opening_hour.pk)
@@ -589,6 +660,10 @@ class BusinessPlatformTests(TestCase):
             ShopRequestField.objects.filter(
                 shop=shop, label="Enrollment number", placeholder="2026CS1042"
             ).exists()
+        )
+        self.assertEqual(
+            list(shop.pricing_tiers.values_list("min_pages", "rate_per_page")),
+            [(1, 10), (2, 3), (11, 2)],
         )
         response = self.client.get(reverse("business:settings"))
         self.assertContains(response, "Required request information")

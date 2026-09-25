@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model, password_validation
 from django.core.exceptions import ValidationError
 from django.forms import BaseInlineFormSet, inlineformset_factory
 
-from printing.models import Shop, ShopRequestField
+from printing.models import Shop, ShopPricingTier, ShopRequestField
 from .models import ShopOpeningHour
 
 User = get_user_model()
@@ -179,6 +179,50 @@ RequestFieldFormSet = inlineformset_factory(
     extra=3,
     can_delete=True,
     max_num=10,
+    validate_max=True,
+)
+
+
+class PricingTierForm(forms.ModelForm):
+    class Meta:
+        model = ShopPricingTier
+        fields = ["min_pages", "rate_per_page"]
+        widgets = {
+            "min_pages": forms.NumberInput(attrs={"min": 1, "step": 1}),
+            "rate_per_page": forms.NumberInput(
+                attrs={"min": "0.01", "step": "0.01"}
+            ),
+        }
+
+
+class BasePricingTierFormSet(BaseInlineFormSet):
+    def clean(self):
+        super().clean()
+        if any(self.errors):
+            return
+        thresholds = sorted(
+            form.cleaned_data["min_pages"]
+            for form in self.forms
+            if form.cleaned_data
+            and not form.cleaned_data.get("DELETE")
+            and form.cleaned_data.get("min_pages")
+        )
+        if not thresholds:
+            return
+        if thresholds[0] != 1:
+            raise ValidationError("The first pricing threshold must start at 1 page.")
+        if len(thresholds) != len(set(thresholds)):
+            raise ValidationError("Each pricing threshold must be unique.")
+
+
+PricingTierFormSet = inlineformset_factory(
+    Shop,
+    ShopPricingTier,
+    form=PricingTierForm,
+    formset=BasePricingTierFormSet,
+    extra=3,
+    can_delete=True,
+    max_num=20,
     validate_max=True,
 )
 

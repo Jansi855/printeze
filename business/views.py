@@ -1,6 +1,7 @@
 import io
 import secrets
 from datetime import timedelta
+from decimal import Decimal
 from urllib.parse import urlencode
 
 import qrcode
@@ -25,6 +26,7 @@ from .forms import (
     AccountForm,
     OpeningHourFormSet,
     OwnerRegistrationForm,
+    PricingTierFormSet,
     RequestFieldFormSet,
     ShopSettingsForm,
     ShopSetupForm,
@@ -221,10 +223,15 @@ def dashboard(request):
         completed_today=Count(
             "pk", filter=Q(status=PrintJob.Status.COMPLETED, printed_at__date=today)
         ),
+        earnings_today=Sum(
+            "estimated_price",
+            filter=Q(status=PrintJob.Status.COMPLETED, printed_at__date=today),
+        ),
         expired_today=Count(
             "pk", filter=Q(status=PrintJob.Status.EXPIRED, updated_at__date=today)
         ),
     )
+    stats["earnings_today"] = stats["earnings_today"] or Decimal("0.00")
     checklist = {
         "approved": shop.status == Shop.Status.ACTIVE,
         "configured": any((shop.supports_bw, shop.supports_color)),
@@ -299,6 +306,11 @@ def settings_view(request):
         )
     form = ShopSettingsForm(request.POST or None, instance=shop)
     formset = OpeningHourFormSet(request.POST or None, instance=shop, prefix="hours")
+    pricing_formset = PricingTierFormSet(
+        request.POST or None,
+        instance=shop,
+        prefix="pricing",
+    )
     request_field_formset = None
     if shop.has_institution_features:
         request_field_formset = RequestFieldFormSet(
@@ -313,10 +325,12 @@ def settings_view(request):
         request.method == "POST"
         and form.is_valid()
         and formset.is_valid()
+        and pricing_formset.is_valid()
         and request_fields_valid
     ):
         form.save()
         formset.save()
+        pricing_formset.save()
         if request_field_formset is not None:
             request_field_formset.save()
         audit("STORE_SETTINGS_UPDATED", actor=request.user, shop=shop, obj=shop)
@@ -329,6 +343,7 @@ def settings_view(request):
             "shop": shop,
             "form": form,
             "formset": formset,
+            "pricing_formset": pricing_formset,
             "request_field_formset": request_field_formset,
         },
     )
@@ -503,6 +518,7 @@ def analytics(request):
         color=Count("pk", filter=Q(color_mode=PrintJob.ColorMode.COLOR)),
     )
     selected_date = parse_date(request.GET.get("date", "")) or today
+    report_all = request.GET.get("range") == "all"
     daily = list(
         jobs.filter(created_at__date__gte=today - timedelta(days=13))
         .annotate(day=TruncDate("created_at"))
@@ -510,12 +526,11 @@ def analytics(request):
         .annotate(total=Count("pk"))
         .order_by("day")
     )
-    report_jobs = list(
-        jobs.filter(created_at__date=selected_date).order_by("created_at", "pk")
-    )
+    report_queryset = jobs.all() if report_all else jobs.filter(created_at__date=selected_date)
+    report_jobs = list(report_queryset.order_by("created_at", "pk"))
     for job in report_jobs:
         job.report_metadata = metadata_text(job)
-    report_stats = jobs.filter(created_at__date=selected_date).aggregate(
+    report_stats = report_queryset.aggregate(
         total=Count("pk"),
         completed=Count("pk", filter=Q(status=PrintJob.Status.COMPLETED)),
         pending=Count(
@@ -525,8 +540,13 @@ def analytics(request):
         cancelled=Count("pk", filter=Q(status=PrintJob.Status.CANCELLED)),
         expired=Count("pk", filter=Q(status=PrintJob.Status.EXPIRED)),
         copies=Sum("copies"),
+        earnings=Sum(
+            "estimated_price",
+            filter=Q(status=PrintJob.Status.COMPLETED),
+        ),
     )
     report_stats["copies"] = report_stats["copies"] or 0
+    report_stats["earnings"] = report_stats["earnings"] or Decimal("0.00")
     return render(
         request,
         "business/analytics.html",
@@ -535,6 +555,7 @@ def analytics(request):
             "stats": stats,
             "daily": daily,
             "selected_date": selected_date,
+            "report_all": report_all,
             "report_jobs": report_jobs,
             "report_stats": report_stats,
         },
@@ -545,13 +566,17 @@ def _daily_report_data(request):
     shop = _owner_shop(request)
     if not request.user.is_superuser and shop.status != Shop.Status.ACTIVE:
         return shop, None, None, None
-    selected_date = parse_date(request.GET.get("date", "")) or timezone.localdate()
-    jobs = list(
-        shop.print_jobs.filter(created_at__date=selected_date).order_by(
-            "created_at", "pk"
-        )
+    report_all = request.GET.get("range") == "all"
+    selected_date = None if report_all else (
+        parse_date(request.GET.get("date", "")) or timezone.localdate()
     )
-    summary = shop.print_jobs.filter(created_at__date=selected_date).aggregate(
+    report_queryset = shop.print_jobs.all()
+    if selected_date is not None:
+        report_queryset = report_queryset.filter(created_at__date=selected_date)
+    jobs = list(
+        report_queryset.order_by("created_at", "pk")
+    )
+    summary = report_queryset.aggregate(
         total=Count("pk"),
         completed=Count("pk", filter=Q(status=PrintJob.Status.COMPLETED)),
         pending=Count(
@@ -561,8 +586,13 @@ def _daily_report_data(request):
         cancelled=Count("pk", filter=Q(status=PrintJob.Status.CANCELLED)),
         expired=Count("pk", filter=Q(status=PrintJob.Status.EXPIRED)),
         copies=Sum("copies"),
+        earnings=Sum(
+            "estimated_price",
+            filter=Q(status=PrintJob.Status.COMPLETED),
+        ),
     )
     summary["copies"] = summary["copies"] or 0
+    summary["earnings"] = summary["earnings"] or Decimal("0.00")
     return shop, selected_date, jobs, summary
 
 
@@ -570,7 +600,7 @@ def _daily_report_data(request):
 @require_GET
 def analytics_csv(request):
     shop, selected_date, jobs, _summary = _daily_report_data(request)
-    if selected_date is None:
+    if jobs is None:
         return redirect("business:dashboard")
     return csv_response(shop, selected_date, jobs)
 
@@ -579,7 +609,7 @@ def analytics_csv(request):
 @require_GET
 def analytics_pdf(request):
     shop, selected_date, jobs, summary = _daily_report_data(request)
-    if selected_date is None:
+    if jobs is None:
         return redirect("business:dashboard")
     return pdf_response(shop, selected_date, jobs, summary)
 

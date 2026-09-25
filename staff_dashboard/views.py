@@ -1,5 +1,6 @@
 import logging
 from datetime import timedelta
+from decimal import Decimal
 
 import qrcode
 from django.contrib import messages
@@ -21,8 +22,10 @@ from printing.preview import (
     get_print_page,
     prepare_preview,
 )
+from printing.pricing import rate_for_pages
 from printing.services import complete_print_job, terminate_print_job
 
+from .forms import JobPriceForm
 from .services import document_unavailable_reason, jobs_for_user, shops_for_user
 
 logger = logging.getLogger("printing")
@@ -215,8 +218,57 @@ def job_detail(request, job_uuid):
     return render(
         request,
         "staff/job_detail.html",
-        {"job": job, "unavailable_reason": unavailable_reason},
+        {
+            "job": job,
+            "unavailable_reason": unavailable_reason,
+            "price_form": JobPriceForm(initial={"billable_pages": job.billable_pages}),
+            "has_pricing": job.shop.pricing_tiers.exists(),
+        },
     )
+
+
+@login_required
+@require_POST
+def update_job_price(request, job_uuid):
+    job = _authorized_job(request, job_uuid)
+    if job.status in {
+        PrintJob.Status.CANCELLED,
+        PrintJob.Status.EXPIRED,
+        PrintJob.Status.FAILED,
+    }:
+        messages.error(request, "Pricing cannot be changed for this request.")
+        return redirect("staff_dashboard:job_detail", job_uuid=job.uuid)
+    form = JobPriceForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Enter a valid chargeable page count.")
+        return redirect("staff_dashboard:job_detail", job_uuid=job.uuid)
+    billable_pages = form.cleaned_data["billable_pages"]
+    rate = rate_for_pages(list(job.shop.pricing_tiers.all()), billable_pages)
+    if rate is None:
+        messages.error(request, "Configure per-page pricing in Store settings first.")
+        return redirect("staff_dashboard:job_detail", job_uuid=job.uuid)
+    job.billable_pages = billable_pages
+    job.rate_per_page = rate
+    job.estimated_price = (Decimal(billable_pages) * rate).quantize(Decimal("0.01"))
+    job.save(
+        update_fields=["billable_pages", "rate_per_page", "estimated_price", "updated_at"]
+    )
+    from business.services import audit
+
+    audit(
+        "JOB_PRICE_UPDATED",
+        actor=request.user,
+        shop=job.shop,
+        obj=job,
+        metadata={
+            "request_code": job.request_code,
+            "billable_pages": billable_pages,
+            "rate_per_page": str(rate),
+            "estimated_price": str(job.estimated_price),
+        },
+    )
+    messages.success(request, f"Price updated to ₹{job.estimated_price:.2f}.")
+    return redirect("staff_dashboard:job_detail", job_uuid=job.uuid)
 
 
 @login_required

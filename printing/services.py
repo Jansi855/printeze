@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from .models import PrintJob
 from .preview import delete_preview_artifacts
+from .pricing import pricing_snapshot
 
 logger = logging.getLogger("printing")
 
@@ -36,15 +37,23 @@ def create_print_jobs(*, form, shop):
     )}
     preferences["request_metadata"] = form.request_metadata
     expires_at = timezone.now() + timedelta(minutes=settings.PRINT_JOB_EXPIRY_MINUTES)
+    tiers = list(shop.pricing_tiers.all())
     try:
         with transaction.atomic():
             for uploaded in form.documents:
                 filename = Path(uploaded.name).name[:255]
+                price = pricing_snapshot(
+                    file_type=Path(filename).suffix.lower().lstrip("."),
+                    source=uploaded,
+                    page_range=preferences["page_range"],
+                    copies=preferences["copies"],
+                    tiers=tiers,
+                )
                 job = PrintJob(
                     **preferences, shop=shop, upload_batch=batch,
                     request_code=generate_request_code(), document=uploaded,
                     original_filename=filename, file_type=Path(filename).suffix.lower().lstrip("."),
-                    file_size=uploaded.size, expires_at=expires_at,
+                    file_size=uploaded.size, expires_at=expires_at, **price,
                 )
                 jobs.append(job)
                 job.save()
@@ -67,6 +76,7 @@ def create_print_jobs_from_storage(*, upload):
     """Create jobs for a verified resumable upload without copying its objects."""
     jobs = []
     expires_at = timezone.now() + timedelta(minutes=settings.PRINT_JOB_EXPIRY_MINUTES)
+    tiers = list(upload.shop.pricing_tiers.all())
     for uploaded_file in upload.files.all():
         job = PrintJob(
             uuid=uploaded_file.job_uuid,
@@ -81,6 +91,23 @@ def create_print_jobs_from_storage(*, upload):
             expires_at=expires_at,
         )
         job.save()
+        try:
+            with job.document.storage.open(job.document.name, "rb") as source:
+                price = pricing_snapshot(
+                    file_type=job.file_type,
+                    source=source,
+                    page_range=job.page_range,
+                    copies=job.copies,
+                    tiers=tiers,
+                )
+            for field, value in price.items():
+                setattr(job, field, value)
+            job.save(update_fields=[*price, "updated_at"])
+        except Exception:
+            logger.exception(
+                "Could not calculate print job pricing",
+                extra={"job_uuid": str(job.uuid), "shop_id": upload.shop_id},
+            )
         jobs.append(job)
     for job in jobs:
         logger.info(

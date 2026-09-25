@@ -93,6 +93,38 @@ class ShopRequestField(models.Model):
         return f"{self.shop.name} · {self.label}"
 
 
+class ShopPricingTier(models.Model):
+    """Per-page rate that applies from a chargeable-page threshold onward."""
+
+    shop = models.ForeignKey(
+        Shop,
+        on_delete=models.CASCADE,
+        related_name="pricing_tiers",
+    )
+    min_pages = models.PositiveIntegerField(
+        validators=[MinValueValidator(1)],
+        verbose_name="From page count",
+    )
+    rate_per_page = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        validators=[MinValueValidator(0.01)],
+        verbose_name="Rate per page (₹)",
+    )
+
+    class Meta:
+        ordering = ["min_pages", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["shop", "min_pages"],
+                name="unique_shop_pricing_threshold",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.shop.name} · {self.min_pages}+ pages @ ₹{self.rate_per_page}"
+
+
 class StaffProfile(models.Model):
     """Historical profile records; these roles do not grant application access."""
     class Role(models.TextChoices):
@@ -164,6 +196,10 @@ class PrintJob(models.Model):
     expires_at = models.DateTimeField(db_index=True)
     completed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="completed_print_jobs")
     request_metadata = models.JSONField(default=list, blank=True)
+    document_page_count = models.PositiveIntegerField(null=True, blank=True)
+    billable_pages = models.PositiveIntegerField(null=True, blank=True)
+    rate_per_page = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    estimated_price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]

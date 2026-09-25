@@ -1368,6 +1368,23 @@ input[type=file] {
   margin: 0
 }
 
+.job-price-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.job-price-form>div {
+  display: grid;
+  gap: 6px;
+}
+
+.job-price-form small {
+  color: var(--muted);
+}
+
 .danger-link {
   border: 0;
   background: transparent;
@@ -2350,6 +2367,27 @@ textarea:focus {
   margin-top: 20px
 }
 
+.pricing-fields {
+  margin: 2rem 0;
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #f7faf5;
+}
+
+.pricing-tier-grid {
+  display: grid;
+  gap: 0.8rem;
+  margin-top: 1rem;
+}
+
+.pricing-tier-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) auto;
+  align-items: end;
+  gap: 0.9rem;
+}
+
 .request-field-row {
   display: grid;
   grid-template-columns: 1fr 1fr 100px auto;
@@ -2698,6 +2736,7 @@ textarea:focus {
   }
 
   .request-field-row,
+  .pricing-tier-row,
   .report-summary {
     grid-template-columns: 1fr 1fr
   }
@@ -6332,3 +6371,6 @@ textarea:focus-visible {
 @media(prefers-reduced-motion:reduce){.dashboard-page-enter,.dashboard-loader,.request-toast,.request-toast.is-leaving{transition:none!important;animation:none!important}.dashboard-loader-mark{animation:none!important}}
 
 .qr-standalone-link{display:inline-flex;align-items:center;gap:9px;margin-top:14px;color:#286547;font-size:12px;font-weight:700;text-decoration:none}.qr-standalone-link:hover{text-decoration:underline}.qr-standalone-link img{width:38px;height:38px;border:1px solid #d9e6d5;border-radius:5px;background:#fff;padding:2px}
+
+@media(min-width:901px){.shopkeeper-stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:481px) and (max-width:900px){.shopkeeper-stats article:last-child{grid-column:auto}}

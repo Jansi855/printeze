@@ -5,6 +5,7 @@ from django import forms
 from django.conf import settings
 
 from .models import PrintJob
+from .pricing import selected_page_count
 
 ALLOWED_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png", ".doc", ".docx"}
 ALLOWED_MIME_TYPES = {
@@ -183,6 +184,11 @@ class PrintJobForm(forms.ModelForm):
                 self.add_error("page_range", "Enter the pages to print.")
             elif len(page_range) > 100 or any(ch not in "0123456789,- " for ch in page_range):
                 self.add_error("page_range", "Use page numbers, commas, and hyphens only.")
+            else:
+                try:
+                    selected_page_count(page_range)
+                except (TypeError, ValueError):
+                    self.add_error("page_range", "Enter valid pages such as 1-3, 5.")
         else:
             cleaned["page_range"] = ""
         return cleaned

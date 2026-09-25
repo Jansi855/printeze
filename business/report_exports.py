@@ -35,6 +35,11 @@ def _csv_safe(value):
     return text
 
 
+def _report_filename(shop, selected_date, extension):
+    period = selected_date.isoformat() if selected_date else "all-history"
+    return f"{shop.slug}-report-{period}.{extension}"
+
+
 def csv_response(shop, selected_date, jobs):
     labels = []
     for job in jobs:
@@ -43,7 +48,7 @@ def csv_response(shop, selected_date, jobs):
                 labels.append(item["label"])
 
     response = HttpResponse(content_type="text/csv; charset=utf-8")
-    filename = f"{shop.slug}-daily-report-{selected_date.isoformat()}.csv"
+    filename = _report_filename(shop, selected_date, "csv")
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
     response.write("\ufeff")
     writer = csv.writer(response)
@@ -59,6 +64,9 @@ def csv_response(shop, selected_date, jobs):
             "Sides",
             "Pages",
             "Orientation",
+            "Billable pages",
+            "Rate per page (INR)",
+            "Estimated price (INR)",
             "Status",
             "Completed",
         ]
@@ -68,7 +76,9 @@ def csv_response(shop, selected_date, jobs):
         writer.writerow(
             [
                 _csv_safe(job.request_code),
-                timezone.localtime(job.created_at).strftime("%H:%M:%S"),
+                timezone.localtime(job.created_at).strftime(
+                    "%H:%M:%S" if selected_date else "%Y-%m-%d %H:%M:%S"
+                ),
                 _csv_safe(job.customer_name),
                 *[_csv_safe(values.get(label, "")) for label in labels],
                 job.copies,
@@ -77,6 +87,9 @@ def csv_response(shop, selected_date, jobs):
                 job.get_print_side_display(),
                 job.pages_display,
                 job.get_orientation_display(),
+                job.billable_pages or "",
+                job.rate_per_page if job.rate_per_page is not None else "",
+                job.estimated_price if job.estimated_price is not None else "",
                 job.get_status_display(),
                 timezone.localtime(job.printed_at).strftime("%H:%M:%S")
                 if job.printed_at
@@ -96,7 +109,11 @@ def pdf_response(shop, selected_date, jobs, summary):
         leftMargin=12 * mm,
         topMargin=14 * mm,
         bottomMargin=14 * mm,
-        title=f"{shop.name} daily report - {selected_date.isoformat()}",
+        title=(
+            f"{shop.name} daily report - {selected_date.isoformat()}"
+            if selected_date
+            else f"{shop.name} all-history report"
+        ),
         author="Printeze",
     )
     styles = getSampleStyleSheet()
@@ -137,7 +154,11 @@ def pdf_response(shop, selected_date, jobs, summary):
     story = [
         Paragraph(escape(shop.name), title_style),
         Paragraph(
-            f"Detailed daily printing report | {selected_date.strftime('%d %B %Y')}",
+            (
+                f"Detailed daily printing report | {selected_date.strftime('%d %B %Y')}"
+                if selected_date
+                else "Detailed printing report | All history"
+            ),
             subtitle_style,
         ),
         Spacer(1, 5 * mm),
@@ -150,6 +171,7 @@ def pdf_response(shop, selected_date, jobs, summary):
             paragraph("Cancelled", header_style),
             paragraph("Expired", header_style),
             paragraph("Total copies", header_style),
+            paragraph("Completed earnings", header_style),
         ],
         [
             paragraph(summary["total"]),
@@ -158,9 +180,10 @@ def pdf_response(shop, selected_date, jobs, summary):
             paragraph(summary["cancelled"]),
             paragraph(summary["expired"]),
             paragraph(summary["copies"]),
+            paragraph(f"INR {summary['earnings']:.2f}"),
         ],
     ]
-    summary_table = Table(summary_data, colWidths=[43 * mm] * 6)
+    summary_table = Table(summary_data, colWidths=[37 * mm] * 7)
     summary_table.setStyle(
         TableStyle(
             [
@@ -183,6 +206,7 @@ def pdf_response(shop, selected_date, jobs, summary):
             paragraph("Customer", header_style),
             paragraph("Institution details", header_style),
             paragraph("Print settings", header_style),
+            paragraph("Price", header_style),
             paragraph("Status", header_style),
         ]
     ]
@@ -195,15 +219,24 @@ def pdf_response(shop, selected_date, jobs, summary):
         rows.append(
             [
                 paragraph(job.request_code),
-                paragraph(timezone.localtime(job.created_at).strftime("%H:%M")),
+                paragraph(
+                    timezone.localtime(job.created_at).strftime(
+                        "%H:%M" if selected_date else "%d %b %Y %H:%M"
+                    )
+                ),
                 paragraph(job.customer_name),
                 paragraph(metadata_text(job) or "-"),
                 paragraph(settings),
+                paragraph(
+                    f"INR {job.estimated_price:.2f} | {job.billable_pages} pages x INR {job.rate_per_page:.2f}"
+                    if job.estimated_price is not None
+                    else "Not calculated"
+                ),
                 paragraph(job.get_status_display()),
             ]
         )
     if len(rows) == 1:
-        rows.append([paragraph("No print requests were received on this date.")] + [""] * 5)
+        rows.append([paragraph("No print requests were received on this date.")] + [""] * 6)
 
     detail_table = Table(
         rows,
@@ -211,7 +244,7 @@ def pdf_response(shop, selected_date, jobs, summary):
         splitByRow=1,
         splitInRow=0,
         hAlign="LEFT",
-        colWidths=[17 * mm, 17 * mm, 39 * mm, 70 * mm, 85 * mm, 27 * mm],
+        colWidths=[15 * mm, 15 * mm, 32 * mm, 55 * mm, 68 * mm, 45 * mm, 25 * mm],
     )
     detail_table.setStyle(
         TableStyle(
@@ -244,7 +277,7 @@ def pdf_response(shop, selected_date, jobs, summary):
 
     document.build(story, onFirstPage=add_footer, onLaterPages=add_footer)
     response = HttpResponse(output.getvalue(), content_type="application/pdf")
-    filename = f"{shop.slug}-daily-report-{selected_date.isoformat()}.pdf"
+    filename = _report_filename(shop, selected_date, "pdf")
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
     response["X-Content-Type-Options"] = "nosniff"
     return response
