@@ -3,9 +3,9 @@ import re
 from django import forms
 from django.contrib.auth import get_user_model, password_validation
 from django.core.exceptions import ValidationError
-from django.forms import inlineformset_factory
+from django.forms import BaseInlineFormSet, inlineformset_factory
 
-from printing.models import Shop
+from printing.models import Shop, ShopRequestField
 from .models import ShopOpeningHour
 
 User = get_user_model()
@@ -125,6 +125,62 @@ class OpeningHourForm(forms.ModelForm):
 
 
 OpeningHourFormSet = inlineformset_factory(Shop, ShopOpeningHour, form=OpeningHourForm, extra=0, can_delete=False)
+
+
+class RequestFieldForm(forms.ModelForm):
+    class Meta:
+        model = ShopRequestField
+        fields = ["label", "placeholder", "sort_order"]
+        labels = {
+            "label": "Field name",
+            "placeholder": "Example / hint",
+            "sort_order": "Order",
+        }
+        widgets = {
+            "label": forms.TextInput(attrs={"placeholder": "e.g. Enrollment number"}),
+            "placeholder": forms.TextInput(attrs={"placeholder": "e.g. 2026CS1042"}),
+            "sort_order": forms.NumberInput(attrs={"min": 0, "max": 100}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["sort_order"].required = False
+
+    def clean_label(self):
+        return " ".join(self.cleaned_data["label"].split())
+
+    def clean_sort_order(self):
+        return self.cleaned_data.get("sort_order") or 0
+
+
+class BaseRequestFieldFormSet(BaseInlineFormSet):
+    def clean(self):
+        super().clean()
+        if any(self.errors):
+            return
+        labels = []
+        for form in self.forms:
+            if not form.cleaned_data or form.cleaned_data.get("DELETE"):
+                continue
+            label = form.cleaned_data.get("label", "").casefold()
+            if label:
+                labels.append(label)
+        if len(labels) > 10:
+            raise ValidationError("Configure no more than 10 request fields.")
+        if len(labels) != len(set(labels)):
+            raise ValidationError("Each request field must have a unique name.")
+
+
+RequestFieldFormSet = inlineformset_factory(
+    Shop,
+    ShopRequestField,
+    form=RequestFieldForm,
+    formset=BaseRequestFieldFormSet,
+    extra=3,
+    can_delete=True,
+    max_num=10,
+    validate_max=True,
+)
 
 
 class AccountForm(forms.Form):

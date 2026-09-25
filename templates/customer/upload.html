@@ -7,6 +7,7 @@
     {% if request.GET.upload_error == "too_large" %}<div class="alert alert-error">That request was too large. Choose no more than {{ form.max_upload_files }} files, with each file no larger than {{ form.max_upload_size_mb }} MB.</div>{% elif request.GET.upload_error == "expired" %}<div class="alert alert-error">The previous upload could not be safely resubmitted. Please select your files again.</div>{% endif %}
     {% if form.non_field_errors %}<div class="alert alert-error">{{ form.non_field_errors }}</div>{% endif %}
     <div class="form-group"><label for="{{ form.customer_name.id_for_label }}">Your name <span>*</span></label>{{ form.customer_name }}{% for error in form.customer_name.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
+    {% if form.request_fields %}<div class="institution-request-fields"><span class="kicker">INSTITUTION DETAILS</span><p>{{ shop.name }} requires the following information for each print request.</p><div class="form-grid">{% for field in form.request_fields %}<div class="form-group"><label for="{{ field.id_for_label }}">{{ field.label }} <span>*</span></label>{{ field }}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>{% endfor %}</div></div>{% endif %}
     <div class="form-group"><label for="{{ form.document.id_for_label }}">Documents <span>*</span></label><label class="file-drop" for="{{ form.document.id_for_label }}"><span class="upload-symbol">↑</span><strong>Upload Files</strong><small>PDF, JPG, PNG, DOC or DOCX · max {{ form.max_upload_size_mb }} MB each · up to {{ form.max_upload_files }} files</small><span id="file-name" class="file-selected" aria-live="polite">No files selected</span></label>{{ form.document }}<ul id="selected-files" class="selected-files" aria-label="Selected files"></ul>{% if form.is_bound %}<small class="field-error">Please select your files again before retrying.</small>{% endif %}{% for error in form.document.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
     <details class="additional-settings">
       <summary class="additional-settings-summary">
@@ -36,6 +37,7 @@
       <div><dt>Printing at</dt><dd id="review-shop">{{ shop.name }}</dd></div>
       <div><dt>Documents</dt><dd id="review-document"></dd></div>
       <div><dt>Customer</dt><dd id="review-customer"></dd></div>
+      {% for field in form.request_fields %}<div><dt>{{ field.label }}</dt><dd data-review-field="{{ field.name }}"></dd></div>{% endfor %}
       <div><dt>Printing</dt><dd id="review-colour"></dd></div>
       <div><dt>Paper</dt><dd id="review-paper"></dd></div>
       <div><dt>Sides</dt><dd id="review-sides"></dd></div>

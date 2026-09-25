@@ -2327,6 +2327,66 @@ textarea:focus {
   gap: 0 20px
 }
 
+.institution-fields {
+  margin: 30px 0;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #f7faf5
+}
+
+.institution-fields h2 {
+  margin: 5px 0
+}
+
+.institution-fields>div>p {
+  color: var(--muted);
+  margin-top: 6px
+}
+
+.request-field-grid {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px
+}
+
+.request-field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 100px auto;
+  gap: 12px;
+  align-items: end;
+  padding: 14px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px
+}
+
+.request-field-row .form-group {
+  margin: 0
+}
+
+.request-field-delete {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--danger);
+  font-weight: 700
+}
+
+.institution-request-fields {
+  margin: 18px 0 24px;
+  padding: 20px;
+  border: 1px solid #cdddcf;
+  border-radius: 14px;
+  background: #f4f8f2
+}
+
+.institution-request-fields>p {
+  margin: 5px 0 18px;
+  color: var(--muted)
+}
+
 .business-body {
   background: #eef1ed
 }
@@ -2468,6 +2528,71 @@ textarea:focus {
   width: 100%
 }
 
+.report-panel {
+  margin-bottom: 20px
+}
+
+.report-heading,
+.report-date-form,
+.report-actions {
+  display: flex;
+  align-items: end;
+  gap: 12px
+}
+
+.report-heading {
+  justify-content: space-between;
+  margin-bottom: 20px
+}
+
+.report-heading h2 {
+  margin: 4px 0 0
+}
+
+.report-date-form label {
+  font-size: 13px;
+  font-weight: 700
+}
+
+.report-date-form input {
+  width: auto
+}
+
+.report-summary {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 16px
+}
+
+.report-summary article {
+  padding: 14px;
+  border-radius: 12px;
+  background: #f4f7f3
+}
+
+.report-summary span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px
+}
+
+.report-summary strong {
+  font: 800 28px Manrope
+}
+
+.report-actions {
+  margin-bottom: 18px
+}
+
+.report-table {
+  min-width: 1040px
+}
+
+.report-empty-cell {
+  color: var(--muted)
+}
+
 .activity-list article {
   display: flex;
   gap: 14px;
@@ -2570,6 +2695,21 @@ textarea:focus {
   .owner-grid,
   .qr-owner {
     grid-template-columns: 1fr
+  }
+
+  .request-field-row,
+  .report-summary {
+    grid-template-columns: 1fr 1fr
+  }
+
+  .report-heading,
+  .report-date-form {
+    align-items: stretch;
+    flex-direction: column
+  }
+
+  .report-date-form input {
+    width: 100%
   }
 
   .hour-row {
@@ -5499,6 +5639,11 @@ textarea:focus-visible {
   .stats-grid,
   .owner-stats,
   .shopkeeper-stats {
+    grid-template-columns: 1fr
+  }
+
+  .request-field-row,
+  .report-summary {
     grid-template-columns: 1fr
   }
 

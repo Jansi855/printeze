@@ -192,10 +192,12 @@ def validate_preferences(data, shop):
             field: [error["message"] for error in errors]
             for field, errors in form.errors.get_json_data().items()
         })
-    return {name: form.cleaned_data[name] for name in (
+    preferences = {name: form.cleaned_data[name] for name in (
         "customer_name", "color_mode", "copies", "paper_size", "print_side",
         "page_range", "orientation", "comment",
     )}
+    preferences["request_metadata"] = form.request_metadata
+    return preferences
 
 
 def validate_file_descriptions(files, shop):

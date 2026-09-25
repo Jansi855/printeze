@@ -10,17 +10,25 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import Case, Count, IntegerField, Q, Value, When
+from django.db.models import Case, Count, IntegerField, Q, Sum, Value, When
 from django.db.models.functions import TruncDate
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from printing.models import PrintJob, Shop
 from core.throttling import request_allowed
-from .forms import AccountForm, OpeningHourFormSet, OwnerRegistrationForm, ShopSettingsForm, ShopSetupForm
+from .forms import (
+    AccountForm,
+    OpeningHourFormSet,
+    OwnerRegistrationForm,
+    RequestFieldFormSet,
+    ShopSettingsForm,
+    ShopSetupForm,
+)
 from .models import BusinessProfile, QRDesign, ShopOpeningHour
 from .qr_poster import (
     POSTER_SIZE,
@@ -31,6 +39,7 @@ from .qr_poster import (
     render_poster,
     validate_settings,
 )
+from .report_exports import csv_response, metadata_text, pdf_response
 from .services import audit, unique_shop_slug
 
 User = get_user_model()
@@ -290,16 +299,38 @@ def settings_view(request):
         )
     form = ShopSettingsForm(request.POST or None, instance=shop)
     formset = OpeningHourFormSet(request.POST or None, instance=shop, prefix="hours")
-    if request.method == "POST" and form.is_valid() and formset.is_valid():
+    request_field_formset = None
+    if shop.has_institution_features:
+        request_field_formset = RequestFieldFormSet(
+            request.POST or None,
+            instance=shop,
+            prefix="request-fields",
+        )
+    request_fields_valid = (
+        request_field_formset is None or request_field_formset.is_valid()
+    )
+    if (
+        request.method == "POST"
+        and form.is_valid()
+        and formset.is_valid()
+        and request_fields_valid
+    ):
         form.save()
         formset.save()
+        if request_field_formset is not None:
+            request_field_formset.save()
         audit("STORE_SETTINGS_UPDATED", actor=request.user, shop=shop, obj=shop)
         messages.success(request, "Store settings updated.")
         return redirect("business:settings")
     return render(
         request,
         "business/settings.html",
-        {"shop": shop, "form": form, "formset": formset},
+        {
+            "shop": shop,
+            "form": form,
+            "formset": formset,
+            "request_field_formset": request_field_formset,
+        },
     )
 
 
@@ -471,18 +502,86 @@ def analytics(request):
         bw=Count("pk", filter=Q(color_mode=PrintJob.ColorMode.BW)),
         color=Count("pk", filter=Q(color_mode=PrintJob.ColorMode.COLOR)),
     )
-    daily = (
-        jobs.filter(created_at__date__gte=today - timedelta(days=6))
+    selected_date = parse_date(request.GET.get("date", "")) or today
+    daily = list(
+        jobs.filter(created_at__date__gte=today - timedelta(days=13))
         .annotate(day=TruncDate("created_at"))
         .values("day")
         .annotate(total=Count("pk"))
         .order_by("day")
     )
+    report_jobs = list(
+        jobs.filter(created_at__date=selected_date).order_by("created_at", "pk")
+    )
+    for job in report_jobs:
+        job.report_metadata = metadata_text(job)
+    report_stats = jobs.filter(created_at__date=selected_date).aggregate(
+        total=Count("pk"),
+        completed=Count("pk", filter=Q(status=PrintJob.Status.COMPLETED)),
+        pending=Count(
+            "pk",
+            filter=Q(status__in=[PrintJob.Status.PENDING, PrintJob.Status.PRINTING]),
+        ),
+        cancelled=Count("pk", filter=Q(status=PrintJob.Status.CANCELLED)),
+        expired=Count("pk", filter=Q(status=PrintJob.Status.EXPIRED)),
+        copies=Sum("copies"),
+    )
+    report_stats["copies"] = report_stats["copies"] or 0
     return render(
         request,
         "business/analytics.html",
-        {"shop": shop, "stats": stats, "daily": daily},
+        {
+            "shop": shop,
+            "stats": stats,
+            "daily": daily,
+            "selected_date": selected_date,
+            "report_jobs": report_jobs,
+            "report_stats": report_stats,
+        },
     )
+
+
+def _daily_report_data(request):
+    shop = _owner_shop(request)
+    if not request.user.is_superuser and shop.status != Shop.Status.ACTIVE:
+        return shop, None, None, None
+    selected_date = parse_date(request.GET.get("date", "")) or timezone.localdate()
+    jobs = list(
+        shop.print_jobs.filter(created_at__date=selected_date).order_by(
+            "created_at", "pk"
+        )
+    )
+    summary = shop.print_jobs.filter(created_at__date=selected_date).aggregate(
+        total=Count("pk"),
+        completed=Count("pk", filter=Q(status=PrintJob.Status.COMPLETED)),
+        pending=Count(
+            "pk",
+            filter=Q(status__in=[PrintJob.Status.PENDING, PrintJob.Status.PRINTING]),
+        ),
+        cancelled=Count("pk", filter=Q(status=PrintJob.Status.CANCELLED)),
+        expired=Count("pk", filter=Q(status=PrintJob.Status.EXPIRED)),
+        copies=Sum("copies"),
+    )
+    summary["copies"] = summary["copies"] or 0
+    return shop, selected_date, jobs, summary
+
+
+@login_required(login_url="login")
+@require_GET
+def analytics_csv(request):
+    shop, selected_date, jobs, _summary = _daily_report_data(request)
+    if selected_date is None:
+        return redirect("business:dashboard")
+    return csv_response(shop, selected_date, jobs)
+
+
+@login_required(login_url="login")
+@require_GET
+def analytics_pdf(request):
+    shop, selected_date, jobs, summary = _daily_report_data(request)
+    if selected_date is None:
+        return redirect("business:dashboard")
+    return pdf_response(shop, selected_date, jobs, summary)
 
 
 @login_required(login_url="login")

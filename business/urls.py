@@ -20,6 +20,8 @@ urlpatterns = [
     path("qr/design/save/", views.qr_design_save, name="qr_design_save"),
     path("qr/design/reset/", views.qr_design_reset, name="qr_design_reset"),
     path("analytics/", views.analytics, name="analytics"),
+    path("analytics/report.csv", views.analytics_csv, name="analytics_csv"),
+    path("analytics/report.pdf", views.analytics_pdf, name="analytics_pdf"),
     path("activity/", views.activity, name="activity"),
     path("account/", views.account, name="account"),
 ]

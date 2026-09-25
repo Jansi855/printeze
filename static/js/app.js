@@ -107,6 +107,9 @@ document.addEventListener("DOMContentLoaded", () => {
         "review-orientation": fieldValue("orientation"),
       };
       Object.entries(values).forEach(([id, value]) => { document.getElementById(id).textContent = value; });
+      review.querySelectorAll("[data-review-field]").forEach(output => {
+        output.textContent = fieldValue(output.dataset.reviewField);
+      });
       uploadRequest.hidden = true;
       review.hidden = false;
       review.scrollIntoView({ behavior: "smooth", block: "start" });

@@ -15,7 +15,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import PrintJob, Shop, StaffProfile
+from .models import PrintJob, Shop, ShopRequestField, StaffProfile
 from .preview import get_preview_page, preview_artifact_name
 
 User = get_user_model()
@@ -116,6 +116,57 @@ class PrintJobFlowTests(TestCase):
         success = self.client.get(response.url)
         self.assertContains(success, job.request_code)
         self.assertNotContains(success, job.document.name)
+
+    def test_college_fields_are_required_and_saved_with_each_request(self):
+        self.shop.shop_type = Shop.ShopType.COLLEGE_UNIVERSITY
+        self.shop.save(update_fields=["shop_type"])
+        enrollment = ShopRequestField.objects.create(
+            shop=self.shop,
+            label="Enrollment number",
+            placeholder="2026CS1042",
+        )
+        department = ShopRequestField.objects.create(
+            shop=self.shop,
+            label="Department",
+            sort_order=2,
+        )
+
+        upload_page = self.client.get(
+            reverse("printing:shop_upload", args=[self.shop.slug])
+        )
+        self.assertContains(upload_page, "Enrollment number")
+        self.assertContains(upload_page, "Department")
+
+        missing = self.client.post(
+            reverse("printing:shop_upload", args=[self.shop.slug]),
+            self.upload_payload(),
+        )
+        self.assertEqual(missing.status_code, 200)
+        self.assertContains(missing, "This field is required")
+        self.assertEqual(PrintJob.objects.count(), 0)
+
+        payload = self.upload_payload()
+        payload[f"request_field_{enrollment.pk}"] = "ENR-42"
+        payload[f"request_field_{department.pk}"] = "Computer Science"
+        created = self.client.post(
+            reverse("printing:shop_upload", args=[self.shop.slug]), payload
+        )
+        self.assertEqual(created.status_code, 302)
+        self.assertEqual(
+            PrintJob.objects.get().request_metadata,
+            [
+                {
+                    "field_id": enrollment.pk,
+                    "label": "Enrollment number",
+                    "value": "ENR-42",
+                },
+                {
+                    "field_id": department.pk,
+                    "label": "Department",
+                    "value": "Computer Science",
+                },
+            ],
+        )
 
     def test_customer_uploads_valid_image(self):
         response = self.client.post(

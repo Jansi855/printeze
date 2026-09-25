@@ -3,7 +3,12 @@ from django.urls import reverse
 from django.utils.html import format_html
 from django.core.exceptions import ValidationError
 
-from .models import PrintJob, Shop
+from .models import PrintJob, Shop, ShopRequestField
+
+
+class ShopRequestFieldInline(admin.TabularInline):
+    model = ShopRequestField
+    extra = 0
 
 
 @admin.register(Shop)
@@ -14,6 +19,7 @@ class ShopAdmin(admin.ModelAdmin):
     search_fields = ("name", "slug", "city", "owner__email")
     readonly_fields = ("uuid", "slug", "created_at", "submitted_at", "reviewed_at", "reviewed_by")
     actions = ("approve_shops", "reject_shops", "suspend_shops", "reactivate_shops")
+    inlines = (ShopRequestFieldInline,)
 
     @admin.display(description="Reports")
     def reports(self, obj):
@@ -51,5 +57,5 @@ class PrintJobAdmin(admin.ModelAdmin):
     list_display = ("request_code", "customer_name", "shop", "status", "copies", "created_at", "expires_at")
     list_filter = ("status", "shop", "color_mode", "paper_size")
     search_fields = ("request_code", "customer_name", "original_filename", "uuid")
-    readonly_fields = ("uuid", "created_at", "updated_at", "printed_at")
+    readonly_fields = ("uuid", "request_metadata", "created_at", "updated_at", "printed_at")
     exclude = ("document",)

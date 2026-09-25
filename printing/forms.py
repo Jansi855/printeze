@@ -101,6 +101,7 @@ class PrintJobForm(forms.ModelForm):
         self.documents = []
         self.max_upload_size_mb = settings.MAX_UPLOAD_SIZE_MB
         self.max_upload_files = settings.MAX_UPLOAD_FILES
+        self.request_field_names = []
         self.fields["document"].required = files_required
         if not shop:
             return
@@ -113,6 +114,21 @@ class PrintJobForm(forms.ModelForm):
         if shop.supports_images:
             accepted.extend([".jpg", ".jpeg", ".png"])
         self.fields["document"].widget.attrs["accept"] = ",".join(accepted)
+        if shop.has_institution_features:
+            for configured in shop.request_fields.all():
+                name = f"request_field_{configured.pk}"
+                self.request_field_names.append(name)
+                self.fields[name] = forms.CharField(
+                    label=configured.label,
+                    max_length=200,
+                    required=True,
+                    widget=forms.TextInput(
+                        attrs={
+                            "placeholder": configured.placeholder,
+                            "autocomplete": "off",
+                        }
+                    ),
+                )
 
     def clean_customer_name(self):
         return " ".join(self.cleaned_data["customer_name"].split())
@@ -170,3 +186,24 @@ class PrintJobForm(forms.ModelForm):
         else:
             cleaned["page_range"] = ""
         return cleaned
+
+    @property
+    def request_fields(self):
+        return [self[name] for name in self.request_field_names]
+
+    @property
+    def request_metadata(self):
+        if not self.is_bound or not self.is_valid():
+            return []
+        configured = {
+            f"request_field_{field.pk}": field
+            for field in self.shop.request_fields.all()
+        }
+        return [
+            {
+                "field_id": field.pk,
+                "label": field.label,
+                "value": self.cleaned_data[name].strip(),
+            }
+            for name, field in configured.items()
+        ]

@@ -24,6 +24,7 @@ class Shop(models.Model):
         CYBER_CAFE = "CYBER_CAFE", "Cyber cafe"
         LIBRARY = "LIBRARY", "Library"
         COLLEGE_PRINT_CENTER = "COLLEGE_PRINT_CENTER", "College print center"
+        COLLEGE_UNIVERSITY = "COLLEGE_UNIVERSITY", "College / university"
         OTHER = "OTHER", "Other"
 
     uuid = models.UUIDField(default=uuidlib.uuid4, unique=True, editable=False)
@@ -63,6 +64,33 @@ class Shop(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def has_institution_features(self):
+        return self.shop_type in {
+            self.ShopType.COLLEGE_PRINT_CENTER,
+            self.ShopType.COLLEGE_UNIVERSITY,
+        }
+
+
+class ShopRequestField(models.Model):
+    """Extra information an institution asks customers to provide."""
+
+    shop = models.ForeignKey(
+        Shop,
+        on_delete=models.CASCADE,
+        related_name="request_fields",
+    )
+    label = models.CharField(max_length=80)
+    placeholder = models.CharField(max_length=120, blank=True)
+    sort_order = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["sort_order", "pk"]
+
+    def __str__(self):
+        return f"{self.shop.name} · {self.label}"
 
 
 class StaffProfile(models.Model):
@@ -135,6 +163,7 @@ class PrintJob(models.Model):
     printed_at = models.DateTimeField(null=True, blank=True)
     expires_at = models.DateTimeField(db_index=True)
     completed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="completed_print_jobs")
+    request_metadata = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ["-created_at"]

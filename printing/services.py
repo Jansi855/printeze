@@ -34,6 +34,7 @@ def create_print_jobs(*, form, shop):
         "customer_name", "color_mode", "copies", "paper_size", "print_side",
         "page_range", "orientation", "comment",
     )}
+    preferences["request_metadata"] = form.request_metadata
     expires_at = timezone.now() + timedelta(minutes=settings.PRINT_JOB_EXPIRY_MINUTES)
     try:
         with transaction.atomic():

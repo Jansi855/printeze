@@ -1,5 +1,6 @@
 import re
 from datetime import timedelta
+import pymupdf
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import mail
@@ -7,7 +8,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from printing.models import Shop, StaffProfile
+from printing.models import PrintJob, Shop, ShopRequestField, StaffProfile
 from .models import AuditLog, BusinessProfile, ShopMembership, StaffInvitation
 
 User = get_user_model()
@@ -484,6 +485,114 @@ class BusinessPlatformTests(TestCase):
             self.client.get(reverse("business:analytics")).status_code, 200
         )
         self.assertEqual(self.client.get(reverse("business:activity")).status_code, 200)
+
+    def test_daily_report_shows_details_and_downloads_pdf_and_csv(self):
+        owner, shop = self.create_owner_shop()
+        PrintJob.objects.create(
+            request_code="4201",
+            customer_name="Asha Student",
+            shop=shop,
+            original_filename="private-assignment.pdf",
+            file_type="pdf",
+            file_size=2048,
+            copies=3,
+            color_mode=PrintJob.ColorMode.COLOR,
+            print_side=PrintJob.PrintSide.DOUBLE,
+            status=PrintJob.Status.COMPLETED,
+            printed_at=timezone.now(),
+            expires_at=timezone.now() + timedelta(hours=1),
+            request_metadata=[
+                {"field_id": 1, "label": "Enrollment number", "value": "ENR-42"},
+                {"field_id": 2, "label": "Department", "value": "Physics"},
+            ],
+        )
+        self.client.force_login(owner)
+        report_date = timezone.localdate().isoformat()
+
+        page = self.client.get(reverse("business:analytics"), {"date": report_date})
+        self.assertContains(page, "4201")
+        self.assertContains(page, "Asha Student")
+        self.assertContains(page, "Enrollment number: ENR-42")
+        self.assertNotContains(page, "private-assignment.pdf")
+
+        csv_report = self.client.get(
+            reverse("business:analytics_csv"), {"date": report_date}
+        )
+        self.assertEqual(csv_report["Content-Type"], "text/csv; charset=utf-8")
+        csv_text = csv_report.content.decode("utf-8-sig")
+        self.assertIn("Enrollment number", csv_text)
+        self.assertIn("ENR-42", csv_text)
+        self.assertIn("Asha Student", csv_text)
+
+        pdf_report = self.client.get(
+            reverse("business:analytics_pdf"), {"date": report_date}
+        )
+        self.assertEqual(pdf_report["Content-Type"], "application/pdf")
+        self.assertTrue(pdf_report.content.startswith(b"%PDF"))
+        document = pymupdf.open(stream=pdf_report.content, filetype="pdf")
+        extracted = "\n".join(page.get_text() for page in document)
+        document.close()
+        self.assertIn("Asha Student", extracted)
+        self.assertIn("ENR-42", extracted)
+        self.assertIn("4201", extracted)
+
+    def test_college_owner_can_manage_required_request_fields(self):
+        owner, shop = self.create_owner_shop()
+        shop.shop_type = Shop.ShopType.COLLEGE_UNIVERSITY
+        shop.save(update_fields=["shop_type"])
+        self.client.force_login(owner)
+        self.client.get(reverse("business:settings"))
+        data = {
+            "name": shop.name,
+            "address": "Campus Road",
+            "locality": "",
+            "city": "Pune",
+            "district": "",
+            "state": "Maharashtra",
+            "pin_code": "411001",
+            "country": "India",
+            "latitude": "",
+            "longitude": "",
+            "phone": "9876543210",
+            "alternate_contact": "",
+            "description": "Campus print centre",
+            "accepting_jobs": "on",
+            "supports_bw": "on",
+            "supports_color": "on",
+            "supports_a4": "on",
+            "supports_a3": "on",
+            "supports_single_sided": "on",
+            "supports_double_sided": "on",
+            "supports_pdf": "on",
+            "supports_images": "on",
+            "hours-TOTAL_FORMS": "7",
+            "hours-INITIAL_FORMS": "7",
+            "hours-MIN_NUM_FORMS": "0",
+            "hours-MAX_NUM_FORMS": "1000",
+            "request-fields-TOTAL_FORMS": "3",
+            "request-fields-INITIAL_FORMS": "0",
+            "request-fields-MIN_NUM_FORMS": "0",
+            "request-fields-MAX_NUM_FORMS": "10",
+            "request-fields-0-label": "Enrollment number",
+            "request-fields-0-placeholder": "2026CS1042",
+            "request-fields-0-sort_order": "0",
+            "request-fields-1-sort_order": "0",
+            "request-fields-2-sort_order": "0",
+        }
+        for index, opening_hour in enumerate(shop.opening_hours.all()):
+            data[f"hours-{index}-id"] = str(opening_hour.pk)
+            data[f"hours-{index}-day_of_week"] = str(opening_hour.day_of_week)
+            data[f"hours-{index}-is_closed"] = "on"
+        saved = self.client.post(reverse("business:settings"), data)
+        self.assertRedirects(saved, reverse("business:settings"))
+        self.assertTrue(
+            ShopRequestField.objects.filter(
+                shop=shop, label="Enrollment number", placeholder="2026CS1042"
+            ).exists()
+        )
+        response = self.client.get(reverse("business:settings"))
+        self.assertContains(response, "Required request information")
+        self.assertContains(response, "Enrollment number")
 
     def test_main_library_existing_defaults_remain_active(self):
         shop = Shop.objects.create(name="Main Library", slug="main-library")
