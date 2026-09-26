@@ -1,6 +1,9 @@
+import csv
+import io
 import re
-from datetime import timedelta
+from decimal import Decimal
 import pymupdf
+from datetime import datetime, timedelta
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import mail
@@ -429,6 +432,92 @@ class BusinessPlatformTests(TestCase):
         self.assertEqual(report.status_code, 200)
         self.assertEqual(report.context["shop"], shop)
 
+    def test_superuser_shop_navigation_preserves_selected_shop(self):
+        _, shop = self.create_owner_shop()
+        _, other_shop = self.create_owner_shop("other-navigation@example.com", "Other navigation shop")
+        root = User.objects.create_superuser(
+            "navigation-root", "navigation-root@example.com", self.password
+        )
+        PrintJob.objects.create(
+            request_code="1201", customer_name="Selected customer", shop=shop,
+            original_filename="selected.pdf", file_type="pdf", file_size=100,
+            status=PrintJob.Status.PENDING, expires_at=timezone.now() + timedelta(days=1),
+        )
+        PrintJob.objects.create(
+            request_code="1202", customer_name="Other customer", shop=other_shop,
+            original_filename="other.pdf", file_type="pdf", file_size=100,
+            status=PrintJob.Status.PENDING, expires_at=timezone.now() + timedelta(days=1),
+        )
+        self.client.force_login(root)
+        response = self.client.get(
+            reverse("business:dashboard"), {"shop": str(shop.uuid)}
+        )
+        self.assertEqual(response.status_code, 200)
+        for route in ("dashboard", "qr", "analytics", "settings", "account"):
+            url = reverse(f"business:{route}")
+            self.assertContains(response, f'href="{url}?shop={shop.uuid}"')
+        self.assertContains(response, f'href="{reverse("staff_dashboard:jobs")}?shop={shop.uuid}"')
+        self.assertContains(response, "data-dashboard-recent-url=")
+        self.assertContains(
+            response,
+            f'data-dashboard-recent-url="{reverse("business:dashboard_jobs_fragment")}?shop={shop.uuid}"',
+        )
+        jobs = self.client.get(reverse("staff_dashboard:jobs"), {"shop": str(shop.uuid)})
+        self.assertEqual(jobs.context["shop"], shop)
+        self.assertContains(jobs, "1201")
+        self.assertNotContains(jobs, "1202")
+        self.assertContains(jobs, "Shop Settings")
+        self.assertEqual(jobs.content.decode().count('aria-current="page"'), 1)
+        self.assertNotContains(jobs, 'class="platform-header"')
+        detail = self.client.get(
+            reverse("staff_dashboard:job_detail", args=[PrintJob.objects.get(request_code="1201").uuid]),
+            {"shop": str(shop.uuid)},
+        )
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.context["shop"], shop)
+        self.assertContains(detail, f'href="{reverse("staff_dashboard:jobs")}?shop={shop.uuid}"')
+        self.assertEqual(detail.content.decode().count('aria-current="page"'), 1)
+        fragment = self.client.get(reverse("staff_dashboard:jobs_fragment"), {"shop": str(shop.uuid)})
+        self.assertContains(fragment, "1201")
+        self.assertNotContains(fragment, "1202")
+        updates = self.client.get(
+            reverse("staff_dashboard:jobs_updates"),
+            {"shop": str(shop.uuid), "since": (timezone.now() - timedelta(minutes=1)).isoformat()},
+        )
+        self.assertEqual(len(updates.json()["new_jobs"]), 1)
+        self.assertIn(f"?shop={shop.uuid}", updates.json()["new_jobs"][0]["url"])
+        global_jobs = self.client.get(reverse("staff_dashboard:jobs"))
+        self.assertContains(global_jobs, 'class="platform-header"')
+
+    def test_shopkeeper_navigation_is_consistent_and_marks_only_current_section(self):
+        owner, shop = self.create_owner_shop()
+        self.client.force_login(owner)
+        pages = (
+            (reverse("business:dashboard"), "Dashboard"),
+            (reverse("staff_dashboard:jobs"), "Jobs"),
+            (reverse("business:qr"), "QR"),
+            (reverse("business:analytics"), "Reports"),
+            (reverse("business:settings"), "Shop Settings"),
+        )
+        canonical_links = ("Dashboard", "Jobs", "QR", "Reports", "Shop Settings")
+        for url, active_label in pages:
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                html = response.content.decode()
+                self.assertIn("notification-popover", html)
+                self.assertIn("profile-popover", html)
+                self.assertIn('class="dashboard-logout', html)
+                start = html.index('<div class="dashboard-nav-links">')
+                end = html.index("</div>", start)
+                nav = html[start:end]
+                for label in canonical_links:
+                    self.assertIn(label, nav)
+                self.assertEqual(nav.count('aria-current="page"'), 1)
+                active_link = re.search(r'<a[^>]*class="active"[^>]*>(.*?)</a>', nav, re.S)
+                self.assertIsNotNone(active_link)
+                self.assertIn(active_label, active_link.group(1))
+
     def test_shared_login_works_without_staff_flag(self):
         owner, shop = self.create_owner_shop()
         self.assertFalse(owner.is_staff)
@@ -676,3 +765,267 @@ class BusinessPlatformTests(TestCase):
         self.assertEqual(shop.status, Shop.Status.ACTIVE)
         self.assertTrue(shop.is_active)
         self.assertTrue(shop.accepting_jobs)
+
+
+@override_settings(TIME_ZONE="Asia/Kolkata")
+class ActivityReportTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user("report-owner")
+        cls.shop = Shop.objects.create(owner=cls.owner, name="Report shop", slug="report-shop")
+        cls.other_owner = User.objects.create_user("other-report-owner")
+        cls.other_shop = Shop.objects.create(owner=cls.other_owner, name="Secret shop", slug="secret-shop")
+
+    def setUp(self):
+        self.client.force_login(self.owner)
+        self.url = reverse("business:analytics")
+
+    def job(self, when, *, shop=None, status=PrintJob.Status.COMPLETED, copies=1, color=PrintJob.ColorMode.BW, name="Local customer"):
+        job = PrintJob.objects.create(
+            shop=shop or self.shop, request_code="4821", customer_name=name,
+            original_filename="private-document.pdf", document="private/never-open.pdf",
+            file_type="pdf", file_size=100, copies=copies, color_mode=color,
+            status=status, expires_at=timezone.now() + timedelta(days=1),
+        )
+        PrintJob.objects.filter(pk=job.pk).update(created_at=timezone.make_aware(datetime.fromisoformat(when)))
+        return job
+
+    def assert_jobs(self, params, expected):
+        response = self.client.get(self.url, params)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual({job.pk for job in response.context["report_jobs"]}, {job.pk for job in expected})
+        return response
+
+    def test_day_and_date_only_bookmarks_include_local_boundaries(self):
+        self.job("2026-09-25T23:59:59.999999")
+        first = self.job("2026-09-26T00:00:00")
+        last = self.job("2026-09-26T23:59:59.999999")
+        self.job("2026-09-27T00:00:00")
+        for params in ({"period": "day", "date": "2026-09-26"}, {"date": "2026-09-26"}):
+            response = self.assert_jobs(params, [first, last])
+            self.assertContains(response, "Saturday, 26 September 2026")
+            self.assertNotContains(response, "private-document.pdf")
+            self.assertNotContains(response, "private/never-open.pdf")
+
+    def test_range_totals_daily_breakdown_and_boundaries(self):
+        self.job("2026-09-19T23:59:59.999999")
+        first = self.job("2026-09-20T00:00:00", copies=2)
+        last = self.job("2026-09-26T23:59:59.999999", copies=4, color=PrintJob.ColorMode.COLOR)
+        pending = self.job("2026-09-21T12:00:00", status=PrintJob.Status.PENDING, copies=3)
+        printing = self.job("2026-09-22T12:00:00", status=PrintJob.Status.PRINTING)
+        expired = self.job("2026-09-22T12:00:00", status=PrintJob.Status.EXPIRED)
+        cancelled = self.job("2026-09-23T12:00:00", status=PrintJob.Status.CANCELLED)
+        failed = self.job("2026-09-23T12:00:00", status=PrintJob.Status.FAILED)
+        self.job("2026-09-27T00:00:00")
+        response = self.assert_jobs({"period": "range", "start_date": "2026-09-20", "end_date": "2026-09-26"},
+                                    [first, last, pending, printing, expired, cancelled, failed])
+        report = response.context["report"]
+        self.assertEqual(report["totals"], {"requests": 7, "completed": 2, "in_progress": 2, "copies": 13,
+                                             "expired": 1, "cancelled": 1, "failed": 1, "bw": 6, "color": 1, "earnings": Decimal("0.00")})
+        for key in ("requests", "completed", "copies"):
+            self.assertEqual(sum(day[key] for day in report["daily"]), report["totals"][key])
+        self.assertContains(response, "₹0.00")
+
+    def test_month_lengths_and_leap_year(self):
+        for year, month, last_day in [(2026, 9, 30), (2024, 2, 29), (2026, 2, 28), (2026, 7, 31)]:
+            with self.subTest(year=year, month=month):
+                first = self.job(f"{year}-{month:02d}-01T00:00:00")
+                last = self.job(f"{year}-{month:02d}-{last_day}T23:59:59.999999")
+                self.job(f"{year}-{month+1:02d}-01T00:00:00")
+                self.assert_jobs({"period": "month", "month": month, "year": year}, [first, last])
+
+    def test_year_boundaries(self):
+        self.job("2025-12-31T23:59:59.999999")
+        first = self.job("2026-01-01T00:00:00")
+        last = self.job("2026-12-31T23:59:59.999999")
+        self.job("2027-01-01T00:00:00")
+        self.assert_jobs({"period": "year", "year": "2026"}, [first, last])
+
+    def test_malformed_filters_fail_cleanly_for_web_and_exports(self):
+        invalid = [
+            {"period": "range", "start_date": "2026-09-26", "end_date": "2026-09-20"},
+            {"period": "range", "end_date": "2026-09-20"},
+            {"period": "range", "start_date": "2026-09-20"},
+            {"period": "day"}, {"period": "day", "date": "bad"},
+            {"period": "day", "date": "2026-02-29"},
+            {"period": "day", "date": "2026-9-1"},
+            {"period": "day", "date": "9999-12-31"},
+            {"period": "unknown"}, {"period": ""},
+            {"period": "month", "month": "13", "year": "2026"},
+            {"period": "month", "month": "2"},
+            {"period": "month", "year": "2026"},
+            {"period": "year", "year": "2026 OR 1=1"},
+            {"period": "year", "year": "99999999999999999999999"},
+            {"period": "year", "year": "0"},
+            {"period": ["day", "year"], "year": "2026", "date": "2026-09-26"},
+            {"period": "year", "year": ["2025", "2026"]},
+            {"start_date": "2026-09-20", "end_date": "2026-09-26"},
+            {"month": "9", "year": "2026"},
+            {"period": "range", "start_date": "2026-09-20", "end_date": ["2026-09-26", "2026-09-27"]},
+        ]
+        for params in invalid:
+            for export in (None, "pdf", "excel"):
+                with self.subTest(params=params, export=export):
+                    query = dict(params)
+                    if export:
+                        query["export"] = export
+                    response = self.client.get(self.url, query)
+                    self.assertContains(response, "Please correct the report filters.", status_code=400)
+                    self.assertNotIn("Content-Disposition", response)
+                    self.assertIsNone(response.context["report"])
+        response = self.client.get(self.url, invalid[0])
+        self.assertContains(response, "The start date cannot be later than the end date.", status_code=400)
+        self.assertEqual(self.client.get(self.url, {"export": "bad"}).status_code, 400)
+
+    def test_all_export_periods_match_web_and_ignore_other_shop_parameter(self):
+        import pymupdf
+
+        self.job("2026-09-26T23:59:59.999999", copies=7, name="Included customer")
+        self.job("2025-09-26T12:00:00", name="Outside customer")
+        self.job("2026-09-26T12:00:00", shop=self.other_shop, copies=999, name="Secret customer")
+        for params, filename in [
+            ({"period": "day", "date": "2026-09-26"}, "2026-09-26"),
+            ({"period": "range", "start_date": "2026-09-20", "end_date": "2026-09-26"}, "2026-09-20-to-2026-09-26"),
+            ({"period": "month", "month": "9", "year": "2026"}, "september-2026"),
+            ({"period": "year", "year": "2026"}, "2026"),
+        ]:
+            params["shop"] = str(self.other_shop.uuid)
+            response = self.client.get(self.url, params)
+            self.assertEqual(response.context["report"]["totals"]["requests"], 1)
+            self.assertEqual(response.context["report"]["totals"]["copies"], 7)
+            self.assertNotContains(response, "Secret customer")
+            for export, extension in [("pdf", "pdf"), ("excel", "csv")]:
+                with self.subTest(params=params, export=export):
+                    exported = self.client.get(self.url, {**params, "export": export})
+                    self.assertEqual(exported.status_code, 200)
+                    self.assertEqual(exported["Content-Disposition"], f'attachment; filename="printeze-report-{filename}.{extension}"')
+                    if export == "pdf":
+                        with pymupdf.open(stream=exported.content, filetype="pdf") as document:
+                            text = "\n".join(page.get_text() for page in document)
+                        for label, value in response.context["report"]["summary"]:
+                            self.assertIn(f"{label}\n{value}\n", text)
+                    else:
+                        text = exported.content.decode("utf-8-sig")
+                        rows = list(csv.reader(io.StringIO(text)))
+                        for label, value in response.context["report"]["summary"]:
+                            self.assertIn([label, str(value)], rows)
+                    self.assertIn("Included customer", text)
+                    self.assertNotIn("Secret customer", text)
+                    self.assertNotIn("Outside customer", text)
+                    self.assertNotIn("private-document.pdf", text)
+                    self.assertNotIn("private/never-open.pdf", text)
+                    self.assertEqual(exported["Cache-Control"], "private, no-store")
+
+    def test_empty_future_report_and_exports(self):
+        params = {"period": "month", "month": "12", "year": "2099"}
+        response = self.assert_jobs(params, [])
+        self.assertContains(response, "No printing activity was found for this period.")
+        self.assertTrue(all(value == 0 for value in response.context["report"]["totals"].values()))
+        for export in ("pdf", "excel"):
+            self.assertEqual(self.client.get(self.url, {**params, "export": export}).status_code, 200)
+
+    def test_merged_exports_preserve_completed_earnings_and_metadata_for_every_period(self):
+        completed = self.job("2026-09-26T12:00:00")
+        PrintJob.objects.filter(pk=completed.pk).update(
+            estimated_price=Decimal("24.00"),
+            request_metadata=[{"label": "Enrollment number", "value": "ENR-42"}],
+        )
+        for status in (PrintJob.Status.PENDING, PrintJob.Status.CANCELLED, PrintJob.Status.EXPIRED):
+            job = self.job("2026-09-26T12:00:00", status=status)
+            PrintJob.objects.filter(pk=job.pk).update(estimated_price=Decimal("99.00"))
+        other = self.job("2026-09-26T12:00:00", shop=self.other_shop, name="Private other shop")
+        PrintJob.objects.filter(pk=other.pk).update(estimated_price=Decimal("1000.00"))
+        for params in (
+            {"period": "day", "date": "2026-09-26"},
+            {"period": "range", "start_date": "2026-09-20", "end_date": "2026-09-26"},
+            {"period": "month", "month": "9", "year": "2026"},
+            {"period": "year", "year": "2026"},
+            {"period": "all"},
+        ):
+            params["shop"] = str(self.other_shop.uuid)
+            page = self.client.get(self.url, params)
+            self.assertEqual(page.context["report"]["totals"]["earnings"], Decimal("24.00"))
+            self.assertContains(page, "Enrollment number: ENR-42")
+            if params["period"] != "day":
+                self.assertEqual(sum(row["earnings"] for row in page.context["report"]["daily"]), Decimal("24.00"))
+            for route in ("business:analytics_csv", "business:analytics_pdf"):
+                with self.subTest(params=params, route=route):
+                    response = self.client.get(reverse(route), params)
+                    self.assertEqual(response.status_code, 200)
+                    if route.endswith("pdf"):
+                        with pymupdf.open(stream=response.content, filetype="pdf") as document:
+                            text = "\n".join(page.get_text() for page in document)
+                        self.assertIn("Completed earnings\nINR 24.00", text)
+                    else:
+                        text = response.content.decode("utf-8-sig")
+                        self.assertIn(["Completed earnings", "INR 24.00"], list(csv.reader(io.StringIO(text))))
+                    self.assertIn("ENR-42", text)
+                    self.assertNotIn("Private other shop", text)
+                    self.assertEqual(response["Cache-Control"], "private, no-store")
+        for route in ("business:analytics_csv", "business:analytics_pdf"):
+            response = self.client.get(reverse(route), {"period": "day", "date": "2026-02-30"})
+            self.assertContains(response, "Please correct the report filters.", status_code=400)
+
+    def test_available_years_are_shop_scoped_and_current_year_always_present(self):
+        self.job("2021-01-01T00:00:00")
+        self.job("2012-01-01T00:00:00", shop=self.other_shop)
+        response = self.client.get(self.url)
+        self.assertIn(2021, response.context["report_years"])
+        self.assertIn(timezone.localdate().year, response.context["report_years"])
+        self.assertNotIn(2012, response.context["report_years"])
+
+    def test_exports_retain_authorization(self):
+        legacy = User.objects.create_user("legacy-report-staff")
+        StaffProfile.objects.create(user=legacy, shop=self.shop, role=StaffProfile.Role.STAFF)
+        customer = User.objects.create_user("report-customer")
+        for user in (legacy, customer):
+            self.client.force_login(user)
+            for export in ("pdf", "excel", ""):
+                self.assertEqual(self.client.get(self.url, {"export": export, "shop": str(self.shop.uuid)}).status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.client.get(self.url, {"export": "pdf"}).status_code, 302)
+        self.client.force_login(self.owner)
+        self.shop.status = Shop.Status.SUSPENDED
+        self.shop.save(update_fields=["status"])
+        for export in ("pdf", "excel"):
+            self.assertRedirects(self.client.get(self.url, {"export": export}), reverse("business:dashboard"))
+        root = User.objects.create_superuser("report-root", "root@example.com", "password")
+        self.client.force_login(root)
+        for export in ("pdf", "excel"):
+            self.assertEqual(self.client.get(self.url, {"export": export, "shop": str(self.shop.uuid)}).status_code, 200)
+        self.assertEqual(self.client.get(self.url, {"export": "pdf", "shop": "invalid-uuid"}).status_code, 404)
+
+    def test_pagination_does_not_limit_export_and_csv_neutralizes_formulas(self):
+        for number in range(55):
+            self.job("2026-09-26T12:00:00", name=f"Customer {number}")
+        self.job("2026-09-26T12:00:00", name="=HYPERLINK(\"https://example.com\")")
+        params = {"period": "day", "date": "2026-09-26"}
+        response = self.client.get(self.url, params)
+        self.assertEqual(len(response.context["report_jobs"]), 50)
+        self.assertEqual(response.context["report"]["totals"]["requests"], 56)
+        exported = self.client.get(self.url, {**params, "export": "excel"})
+        rows = list(csv.reader(io.StringIO(exported.content.decode("utf-8-sig"))))
+        self.assertEqual(len([row for row in rows if row and row[0] == "4821"]), 56)
+        self.assertIn("'=HYPERLINK", exported.content.decode())
+        import pymupdf
+        exported = self.client.get(self.url, {**params, "export": "pdf"})
+        with pymupdf.open(stream=exported.content, filetype="pdf") as document:
+            self.assertGreater(len(document), 1)
+            text = "\n".join(page.get_text() for page in document)
+        self.assertEqual(text.count("4821"), 56)
+        self.assertIn("Customer 54", text)
+
+    def test_report_query_count_does_not_grow_per_job(self):
+        from .forms import ReportPeriodForm
+        from .services import build_activity_report, resolve_report_period
+
+        form = ReportPeriodForm({"period": "month", "month": "9", "year": "2026"})
+        self.assertTrue(form.is_valid())
+        period = resolve_report_period(form.cleaned_data)
+        for count in (1, 15):
+            for _ in range(count):
+                self.job("2026-09-26T12:00:00")
+            with self.assertNumQueries(3):
+                report = build_activity_report(self.shop, period)
+                for job in report["jobs"]:
+                    tuple(getattr(job, name) for name in ("created_at", "request_code", "customer_name", "color_mode", "copies", "status"))

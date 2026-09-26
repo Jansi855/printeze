@@ -3207,6 +3207,10 @@ textarea:focus {
   font: 650 14px DM Sans
 }
 
+.platform-header nav a.active {
+  color: var(--lime)
+}
+
 .platform-header nav form {
   margin: 0
 }
@@ -6423,6 +6427,29 @@ textarea:focus-visible {
 .qr-live-card .qr-preview-stage{min-height:0;margin:0;padding:28px;background:#f0f6ec}
 .qr-live-card .qr-poster-preview{width:min(100%,500px)}
 .qr-main-actions{display:grid;justify-items:center;gap:14px;padding:22px 0 0}
+.activity-report { margin-bottom: 24px; min-width: 0; }
+.report-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; margin: 24px 0; }
+.report-controls > div { flex: 1 1 160px; min-width: 0; }
+.report-controls [hidden] { display: none; }
+.report-controls label { display: block; margin-bottom: 8px; }
+.report-controls input, .report-controls select { width: 100%; min-width: 0; }
+.report-controls input[type="date"] { min-height: 48px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: inherit; font: inherit; }
+.report-summary { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.report-summary .report-earnings { background: #edf3ed; color: #193d30; }
+.report-summary .report-earnings strong { font-size: 22px; }
+.report-note { font-size: 13px; color: #64756a; }
+.activity-report .table-wrap { max-width: 100%; margin: 16px 0 24px; }
+.activity-report table { width: 100%; min-width: 580px; border-collapse: collapse; text-align: left; }
+.activity-report th { padding: 12px 16px; background: #fafbf8; color: #64756a; font-size: 12px; white-space: nowrap; }
+.activity-report td { padding: 14px 16px; border-top: 1px solid #e7ebe7; }
+.activity-report td { overflow-wrap: anywhere; }
+.activity-report td:first-child { white-space: nowrap; }
+.report-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 24px; }
+@media (max-width: 600px) {
+  .report-controls { flex-direction: column; align-items: stretch; }
+  .report-controls > div { flex: auto; width: 100%; }
+  .report-actions .button { width: 100%; justify-content: center; }
+}
 .qr-export-actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;width:100%}
 .qr-export-actions .button{min-width:190px;justify-content:center;text-align:center}
 .qr-export-actions .button span{display:grid;gap:2px}

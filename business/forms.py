@@ -1,3 +1,4 @@
+import calendar
 import re
 
 from django import forms
@@ -9,6 +10,42 @@ from printing.models import Shop, ShopPricingTier, ShopRequestField
 from .models import ShopOpeningHour
 
 User = get_user_model()
+
+
+class ReportPeriodForm(forms.Form):
+    period = forms.ChoiceField(label="Report period", choices=[
+        ("day", "Specific day"), ("range", "Date range"),
+        ("month", "Monthly"), ("year", "Yearly"), ("all", "Entire history"),
+    ])
+    date = forms.DateField(required=False, input_formats=["%Y-%m-%d"], widget=forms.DateInput(attrs={"type": "date"}))
+    start_date = forms.DateField(label="From date", required=False, input_formats=["%Y-%m-%d"], widget=forms.DateInput(attrs={"type": "date"}))
+    end_date = forms.DateField(label="To date", required=False, input_formats=["%Y-%m-%d"], widget=forms.DateInput(attrs={"type": "date"}))
+    month = forms.TypedChoiceField(required=False, coerce=int, choices=[("", "Choose a month"), *[(i, calendar.month_name[i]) for i in range(1, 13)]])
+    year = forms.IntegerField(required=False, min_value=2, max_value=9998, widget=forms.NumberInput(attrs={"list": "report-years", "placeholder": "YYYY"}))
+
+    def clean(self):
+        cleaned = super().clean()
+        if hasattr(self.data, "getlist"):
+            for name in (*self.fields, "export"):
+                if len(self.data.getlist(name)) > 1:
+                    raise ValidationError("Provide only one value for each report filter.")
+        required = {
+            "day": ("date",), "range": ("start_date", "end_date"),
+            "month": ("month", "year"), "year": ("year",),
+        }.get(cleaned.get("period"), ())
+        for name in required:
+            if not cleaned.get(name) and name not in self.errors:
+                self.add_error(name, "This field is required.")
+        for name in ("date", "start_date", "end_date"):
+            value = cleaned.get(name)
+            if value and not 2 <= value.year <= 9998:
+                self.add_error(name, "Choose a date between years 0002 and 9998.")
+            if value and not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", self.data.get(name, "")):
+                self.add_error(name, "Enter a date in YYYY-MM-DD format.")
+        if cleaned.get("period") == "range" and cleaned.get("start_date") and cleaned.get("end_date"):
+            if cleaned["start_date"] > cleaned["end_date"]:
+                self.add_error("end_date", "The start date cannot be later than the end date.")
+        return cleaned
 
 
 def clean_phone(value):

@@ -1,4 +1,56 @@
 document.addEventListener("DOMContentLoaded", () => {
+  const form = document.getElementById("report-controls");
+  if (!form) return;
+  const period = form.elements.period;
+  const start = form.elements.start_date;
+  const end = form.elements.end_date;
+  const button = form.querySelector('button[type="submit"]');
+  let submitting = false;
+  const validateRange = () => {
+    end.setCustomValidity(period.value === "range" && start.value && end.value && start.value > end.value
+      ? "The start date cannot be later than the end date." : "");
+  };
+  const switchPeriod = () => {
+    form.querySelectorAll("[data-report-periods]").forEach(group => {
+      const active = group.dataset.reportPeriods.split(" ").includes(period.value);
+      group.hidden = !active;
+      group.querySelectorAll("input, select").forEach(input => {
+        input.disabled = !active;
+        input.required = active;
+      });
+    });
+    validateRange();
+  };
+  period.addEventListener("change", () => {
+    // Defaults are supplied only when changing modes, preserving invalid input on reload.
+    const today = form.dataset.today;
+    for (const name of ["date", "start_date", "end_date"]) {
+      if (!form.elements[name].value) form.elements[name].value = today;
+    }
+    if (!form.elements.year.value) form.elements.year.value = today.slice(0, 4);
+    if (!form.elements.month.value) form.elements.month.value = String(Number(today.slice(5, 7)));
+    switchPeriod();
+  });
+  start.addEventListener("input", validateRange);
+  end.addEventListener("input", validateRange);
+  form.addEventListener("submit", event => {
+    validateRange();
+    if (submitting || !form.reportValidity()) { event.preventDefault(); return; }
+    submitting = true;
+    button.disabled = true;
+    button.textContent = "Loading report…";
+    form.setAttribute("aria-busy", "true");
+  });
+  window.addEventListener("pageshow", () => {
+    submitting = false;
+    button.disabled = false;
+    button.textContent = "Show report";
+    form.removeAttribute("aria-busy");
+  });
+  switchPeriod();
+});
+
+document.addEventListener("DOMContentLoaded", () => {
   const siteMenu = document.querySelector(".site-menu");
   const siteNav = document.querySelector("#site-nav");
   if (siteMenu && siteNav) {

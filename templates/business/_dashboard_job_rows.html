@@ -2,7 +2,7 @@
 <article class="dashboard-job" data-job-id="{{ job.uuid }}">
 
   <div class="dashboard-request-main">
-    <a class="code-link" href="{% url 'staff_dashboard:job_detail' job.uuid %}"
+    <a class="code-link" href="{% url 'staff_dashboard:job_detail' job.uuid %}{% if user.is_superuser %}?shop={{ shop.uuid }}{% endif %}"
       aria-label="Open details for request {{ job.request_code }}">
       {{ job.request_code }}
     </a>
@@ -43,26 +43,26 @@
 
       {% if job.is_previewable %}
 
-      <a class="button button-small button-secondary" href="{% url 'staff_dashboard:preview' job.uuid %}"
+      <a class="button button-small button-secondary" href="{% url 'staff_dashboard:preview' job.uuid %}{% if user.is_superuser %}?shop={{ shop.uuid }}{% endif %}"
         target="_blank" rel="noopener" aria-label="Preview request {{ job.request_code }}">
         Preview
       </a>
 
-      <a class="button button-small" href="{% url 'staff_dashboard:print_page' job.uuid %}" target="_blank"
+      <a class="button button-small" href="{% url 'staff_dashboard:print_page' job.uuid %}{% if user.is_superuser %}?shop={{ shop.uuid }}{% endif %}" target="_blank"
         rel="noopener" aria-label="Print request {{ job.request_code }}">
         Print
       </a>
 
       {% else %}
 
-      <a class="button button-small button-secondary" href="{% url 'staff_dashboard:job_detail' job.uuid %}"
+      <a class="button button-small button-secondary" href="{% url 'staff_dashboard:job_detail' job.uuid %}{% if user.is_superuser %}?shop={{ shop.uuid }}{% endif %}"
         aria-label="Open details for request {{ job.request_code }}">
         Open details
       </a>
 
       {% endif %}
 
-      <form method="post" action="{% url 'staff_dashboard:complete_job' job.uuid %}"
+      <form method="post" action="{% url 'staff_dashboard:complete_job' job.uuid %}{% if user.is_superuser %}?shop={{ shop.uuid }}{% endif %}"
         data-confirm="Complete request {{ job.request_code }}? The uploaded customer document and temporary preview pages will be permanently deleted from Printeze storage.">
         {% csrf_token %}
 
@@ -74,7 +74,7 @@
         </button>
       </form>
 
-      <form method="post" action="{% url 'staff_dashboard:cancel_job' job.uuid %}"
+      <form method="post" action="{% url 'staff_dashboard:cancel_job' job.uuid %}{% if user.is_superuser %}?shop={{ shop.uuid }}{% endif %}"
         data-confirm="Cancel request {{ job.request_code }}? The uploaded customer document and temporary preview pages will be permanently deleted.">
         {% csrf_token %}
 

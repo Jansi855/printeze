@@ -1,0 +1,19 @@
+<header class="platform-header">
+  <a class="brand brand-inverse" href="{% url 'platform:dashboard' %}">
+    {% include "includes/brand_mark.html" %}
+    <span>Printeze</span>
+    <small>Platform</small>
+  </a>
+  <button class="platform-menu" type="button" aria-expanded="false" aria-controls="platform-nav">Menu</button>
+  <nav id="platform-nav" aria-label="Platform navigation">
+    <a href="{% url 'platform:dashboard' %}"{% if request.resolver_match.namespace == 'platform' and request.resolver_match.url_name == 'dashboard' %} class="active" aria-current="page"{% endif %}>Platform Dashboard</a>
+    <a href="{% url 'platform:shops' %}"{% if request.resolver_match.namespace == 'platform' and request.resolver_match.url_name == 'shops' or request.resolver_match.namespace == 'platform' and request.resolver_match.url_name == 'shop_detail' or request.resolver_match.namespace == 'platform' and request.resolver_match.url_name == 'shop_qr' %} class="active" aria-current="page"{% endif %}>Shops</a>
+    <a href="{% url 'platform:approvals' %}"{% if request.resolver_match.namespace == 'platform' and request.resolver_match.url_name == 'approvals' %} class="active" aria-current="page"{% endif %}>Approvals</a>
+    <a href="{% url 'platform:reports' %}"{% if request.resolver_match.namespace == 'platform' and request.resolver_match.url_name == 'reports' %} class="active" aria-current="page"{% endif %}>Reports</a>
+    <a href="{% url 'platform:site_settings' %}"{% if request.resolver_match.namespace == 'platform' and request.resolver_match.url_name == 'site_settings' %} class="active" aria-current="page"{% endif %}>Site Settings</a>
+    <form method="post" action="{% url 'logout' %}">
+      {% csrf_token %}
+      <button type="submit">Logout</button>
+    </form>
+  </nav>
+</header>

@@ -37,7 +37,7 @@ class PlatformDashboardTests(TestCase):
         return [
             reverse("platform:dashboard"), reverse("platform:shops"), reverse("platform:approvals"),
             reverse("platform:reports"), reverse("platform:shop_detail", args=[self.pending.uuid]),
-            reverse("platform:shop_qr", args=[self.pending.uuid]),
+            reverse("platform:shop_qr", args=[self.pending.uuid]), reverse("platform:site_settings"),
         ]
 
     def test_platform_routes_are_superuser_only(self):
@@ -56,6 +56,22 @@ class PlatformDashboardTests(TestCase):
         response = self.client.post(reverse("login"), {"username": self.root.email, "password": self.password})
         self.assertRedirects(response, reverse("platform:dashboard"))
         self.assertNotEqual(response.url, reverse("admin:index"))
+
+    def test_platform_navigation_is_shared_and_marks_only_current_section(self):
+        self.client.force_login(self.root)
+        expected_links = (
+            "Platform Dashboard", "Shops", "Approvals", "Reports", "Site Settings", "Logout",
+        )
+        for url in self.platform_routes():
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                html = response.content.decode()
+                self.assertIn('class="platform-header"', html)
+                self.assertNotIn('class="dashboard-navbar"', html)
+                for label in expected_links:
+                    self.assertIn(label, html)
+                self.assertEqual(html.count('aria-current="page"'), 1)
 
     def test_shopkeeper_login_routes_to_dashboard_or_status_page(self):
         cases = [

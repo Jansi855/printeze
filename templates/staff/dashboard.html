@@ -50,6 +50,7 @@
   <section class="queue-card">
 
     <form class="queue-tools" method="get">
+      {% if user.is_superuser and shop %}<input type="hidden" name="shop" value="{{ shop.uuid }}">{% endif %}
 
       <div class="search-box">
         ⌕

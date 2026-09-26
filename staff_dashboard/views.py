@@ -1,4 +1,5 @@
 import logging
+import uuid
 from datetime import timedelta
 from decimal import Decimal
 
@@ -48,32 +49,66 @@ def _secure_response(response, *, object_origin=None):
 
 
 def _authorized_job(request, job_uuid):
-    return get_object_or_404(jobs_for_user(request.user), uuid=job_uuid)
+    return get_object_or_404(_jobs_for_request(request), uuid=job_uuid)
+
+
+def _shop_for_navigation(request, job=None):
+    if request.user.is_superuser:
+        selected = request.GET.get("shop")
+        if selected:
+            try:
+                selected = uuid.UUID(selected)
+            except (TypeError, ValueError):
+                raise Http404("Shop unavailable")
+            return get_object_or_404(Shop, uuid=selected)
+        return job.shop if job else None
+    try:
+        return request.user.owned_shop
+    except Shop.DoesNotExist:
+        return job.shop if job else None
+
+
+def _jobs_for_request(request):
+    jobs = jobs_for_user(request.user)
+    shop = _shop_for_navigation(request)
+    if request.user.is_superuser and request.GET.get("shop"):
+        jobs = jobs.filter(shop=shop)
+    return jobs
+
+
+def _shop_suffix(request, shop=None):
+    if request.user.is_superuser and shop:
+        return f"?shop={shop.uuid}"
+    return ""
+
+
+def _job_redirect(request, route_name, job):
+    suffix = _shop_suffix(request, _shop_for_navigation(request, job))
+    return redirect(f"{reverse(route_name, args=[job.uuid])}{suffix}")
 
 
 def _job_action_redirect(request, job, *, default="detail"):
     destination = request.POST.get("return_to", "").strip().lower()
+    shop = _shop_for_navigation(request, job)
+    suffix = _shop_suffix(request, shop)
 
     if destination == "dashboard":
-        return redirect("business:dashboard")
+        return redirect(f"{reverse('business:dashboard')}{suffix}")
 
     if destination == "jobs":
-        return redirect("staff_dashboard:jobs")
+        return redirect(f"{reverse('staff_dashboard:jobs')}{suffix}")
 
     if default == "jobs":
-        return redirect("staff_dashboard:jobs")
+        return redirect(f"{reverse('staff_dashboard:jobs')}{suffix}")
 
-    return redirect(
-        "staff_dashboard:job_detail",
-        job_uuid=job.uuid,
-    )
+    return redirect(f"{reverse('staff_dashboard:job_detail', args=[job.uuid])}{suffix}")
 
 
 def _unavailable_response(request, job, reason):
     response = render(
         request,
         "staff/document_unavailable.html",
-        {"job": job, "reason": reason},
+        {"job": job, "reason": reason, "shop": _shop_for_navigation(request, job)},
         status=410,
     )
     return _secure_response(response)
@@ -97,7 +132,7 @@ def _selected_job_status(request):
 
 
 def _filtered_jobs(request):
-    jobs = jobs_for_user(request.user)
+    jobs = _jobs_for_request(request)
 
     query = request.GET.get("q", "").strip()
     status = _selected_job_status(request)
@@ -123,7 +158,8 @@ def _filtered_jobs(request):
 
 @login_required
 def dashboard(request):
-    base = jobs_for_user(request.user)
+    shop = _shop_for_navigation(request)
+    base = _jobs_for_request(request)
     today = timezone.localdate()
     stats = base.aggregate(
         pending=Count("pk", filter=Q(status=PrintJob.Status.PENDING)),
@@ -143,6 +179,7 @@ def dashboard(request):
             "stats": stats,
             "status_choices": PrintJob.Status.choices,
             "selected_status": selected_status,
+            "shop": shop,
         },
     )
 
@@ -152,7 +189,11 @@ def dashboard(request):
 def jobs_fragment(request):
     jobs = _filtered_jobs(request)[:100]
     latest = jobs.first()
-    response = render(request, "staff/_job_rows.html", {"jobs": jobs})
+    response = render(
+        request,
+        "staff/_job_rows.html",
+        {"jobs": jobs, "shop": _shop_for_navigation(request)},
+    )
     response["X-Printeze-Latest"] = str(latest.uuid) if latest else ""
     return response
 
@@ -164,7 +205,7 @@ def jobs_updates(request):
     # Capture the upper bound before querying so jobs created during this request
     # are picked up by the next poll instead of falling between two cursors.
     cursor = timezone.now()
-    jobs = jobs_for_user(request.user)
+    jobs = _jobs_for_request(request)
     pending_count = jobs.filter(status=PrintJob.Status.PENDING).count()
     latest = jobs.order_by("-created_at").values_list("created_at", flat=True).first()
     since = parse_datetime(request.GET.get("since", ""))
@@ -194,9 +235,7 @@ def jobs_updates(request):
                     "summary": f"{job.get_paper_size_display()} • {job.get_color_mode_display()} • {job.copies} cop{'y' if job.copies == 1 else 'ies'}",
                     "source": "QR",
                     "created_at": job.created_at.isoformat(),
-                    "url": reverse(
-                        "staff_dashboard:job_detail", kwargs={"job_uuid": job.uuid}
-                    ),
+                    "url": f"{reverse('staff_dashboard:job_detail', kwargs={'job_uuid': job.uuid})}{_shop_suffix(request, job.shop)}",
                 }
             )
     response = JsonResponse(
@@ -223,6 +262,7 @@ def job_detail(request, job_uuid):
             "unavailable_reason": unavailable_reason,
             "price_form": JobPriceForm(initial={"billable_pages": job.billable_pages}),
             "has_pricing": job.shop.pricing_tiers.exists(),
+            "shop": _shop_for_navigation(request, job),
         },
     )
 
@@ -237,16 +277,16 @@ def update_job_price(request, job_uuid):
         PrintJob.Status.FAILED,
     }:
         messages.error(request, "Pricing cannot be changed for this request.")
-        return redirect("staff_dashboard:job_detail", job_uuid=job.uuid)
+        return _job_redirect(request, "staff_dashboard:job_detail", job)
     form = JobPriceForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Enter a valid chargeable page count.")
-        return redirect("staff_dashboard:job_detail", job_uuid=job.uuid)
+        return _job_redirect(request, "staff_dashboard:job_detail", job)
     billable_pages = form.cleaned_data["billable_pages"]
     rate = rate_for_pages(list(job.shop.pricing_tiers.all()), billable_pages)
     if rate is None:
         messages.error(request, "Configure per-page pricing in Store settings first.")
-        return redirect("staff_dashboard:job_detail", job_uuid=job.uuid)
+        return _job_redirect(request, "staff_dashboard:job_detail", job)
     job.billable_pages = billable_pages
     job.rate_per_page = rate
     job.estimated_price = (Decimal(billable_pages) * rate).quantize(Decimal("0.01"))
@@ -268,7 +308,7 @@ def update_job_price(request, job_uuid):
         },
     )
     messages.success(request, f"Price updated to ₹{job.estimated_price:.2f}.")
-    return redirect("staff_dashboard:job_detail", job_uuid=job.uuid)
+    return _job_redirect(request, "staff_dashboard:job_detail", job)
 
 
 @login_required
@@ -291,7 +331,7 @@ def mark_printing(request, job_uuid):
             "Print job marked printing",
             extra={"job_uuid": str(job.uuid), "user_id": request.user.pk},
         )
-    return redirect("staff_dashboard:job_detail", job_uuid=job.uuid)
+    return _job_redirect(request, "staff_dashboard:job_detail", job)
 
 
 @login_required
@@ -391,7 +431,12 @@ def preview_file(request, job_uuid):
     response = render(
         request,
         "staff/preview.html",
-        {"job": job, "page_count": page_count, "page_urls": page_urls},
+        {
+            "job": job,
+            "page_count": page_count,
+            "page_urls": page_urls,
+            "shop": _shop_for_navigation(request, job),
+        },
     )
     origin = object_delivery_origin(job.document.storage, job.document.name)
     return _secure_response(response, object_origin=origin)
@@ -478,7 +523,12 @@ def print_page(request, job_uuid):
     response = render(
         request,
         "staff/print_page.html",
-        {"job": job, "page_count": page_count, "page_urls": page_urls},
+        {
+            "job": job,
+            "page_count": page_count,
+            "page_urls": page_urls,
+            "shop": _shop_for_navigation(request, job),
+        },
     )
     return _secure_response(response)
 
@@ -512,6 +562,7 @@ def qr_page(request):
         {
             "shops": shops,
             "qr_cache_version": qr_cache_version(request),
+            "shop": _shop_for_navigation(request),
         },
     )
 

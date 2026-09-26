@@ -10,6 +10,7 @@ from django.contrib.auth import get_user_model, login
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Case, Count, IntegerField, Q, Sum, Value, When
 from django.db.models.functions import TruncDate
@@ -17,7 +18,6 @@ from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from printing.models import PrintJob, Shop
@@ -27,6 +27,7 @@ from .forms import (
     OpeningHourFormSet,
     OwnerRegistrationForm,
     PricingTierFormSet,
+    ReportPeriodForm,
     RequestFieldFormSet,
     ShopSettingsForm,
     ShopSetupForm,
@@ -42,7 +43,7 @@ from .qr_poster import (
     validate_settings,
 )
 from .report_exports import csv_response, metadata_text, pdf_response
-from .services import audit, unique_shop_slug
+from .services import audit, build_activity_report, resolve_report_period, unique_shop_slug
 
 User = get_user_model()
 QR_CACHE_MAX_AGE = 365 * 24 * 60 * 60
@@ -256,7 +257,9 @@ def dashboard_jobs_fragment(request):
     shop = _owner_shop(request)
     jobs = _dashboard_active_jobs(shop)[:8]
     response = render(
-        request, "business/_dashboard_job_rows.html", {"recent_jobs": jobs}
+        request,
+        "business/_dashboard_job_rows.html",
+        {"recent_jobs": jobs, "shop": shop},
     )
     response["Cache-Control"] = "private, no-store"
     return response
@@ -501,8 +504,11 @@ def qr_poster(request):
 
 
 @login_required(login_url="login")
-def analytics(request):
-    shop = _owner_shop(request)
+def analytics(request, *, export_format=None):
+    try:
+        shop = _owner_shop(request)
+    except ValidationError:
+        raise Http404("Shop unavailable")
     if not request.user.is_superuser and shop.status != Shop.Status.ACTIVE:
         return redirect("business:dashboard")
     jobs = shop.print_jobs.all()
@@ -517,8 +523,6 @@ def analytics(request):
         bw=Count("pk", filter=Q(color_mode=PrintJob.ColorMode.BW)),
         color=Count("pk", filter=Q(color_mode=PrintJob.ColorMode.COLOR)),
     )
-    selected_date = parse_date(request.GET.get("date", "")) or today
-    report_all = request.GET.get("range") == "all"
     daily = list(
         jobs.filter(created_at__date__gte=today - timedelta(days=13))
         .annotate(day=TruncDate("created_at"))
@@ -526,92 +530,68 @@ def analytics(request):
         .annotate(total=Count("pk"))
         .order_by("day")
     )
-    report_queryset = jobs.all() if report_all else jobs.filter(created_at__date=selected_date)
-    report_jobs = list(report_queryset.order_by("created_at", "pk"))
-    for job in report_jobs:
-        job.report_metadata = metadata_text(job)
-    report_stats = report_queryset.aggregate(
-        total=Count("pk"),
-        completed=Count("pk", filter=Q(status=PrintJob.Status.COMPLETED)),
-        pending=Count(
-            "pk",
-            filter=Q(status__in=[PrintJob.Status.PENDING, PrintJob.Status.PRINTING]),
-        ),
-        cancelled=Count("pk", filter=Q(status=PrintJob.Status.CANCELLED)),
-        expired=Count("pk", filter=Q(status=PrintJob.Status.EXPIRED)),
-        copies=Sum("copies"),
-        earnings=Sum(
-            "estimated_price",
-            filter=Q(status=PrintJob.Status.COMPLETED),
-        ),
-    )
-    report_stats["copies"] = report_stats["copies"] or 0
-    report_stats["earnings"] = report_stats["earnings"] or Decimal("0.00")
-    return render(
+    params = request.GET.copy()
+    # Keep production all-history and date-only bookmarks working.
+    if "period" not in params and params.get("range") == "all":
+        params["period"] = "all"
+    if "period" not in params and not any(key in params for key in ("start_date", "end_date", "month", "year")):
+        params["period"] = "day"
+        if "date" not in params:
+            params["date"] = today.isoformat()
+    form = ReportPeriodForm(params)
+    valid = form.is_valid()
+    export = export_format or request.GET.get("export")
+    if export is not None and export not in {"pdf", "excel"}:
+        form.add_error(None, "Choose a PDF or Excel export.")
+        valid = False
+    report, report_jobs, export_query = None, None, ""
+    years = {value.year for value in jobs.dates("created_at", "year")}
+    years.add(today.year)
+    if valid:
+        period = resolve_report_period(form.cleaned_data)
+        report = build_activity_report(shop, period)
+        if period["start"] is not None:
+            years.add(period["start"].year)
+        if export:
+            response = pdf_response(shop, report) if export == "pdf" else csv_response(shop, report)
+            # Existing download routes retain their established daily/history filenames.
+            if export_format and "period" not in request.GET:
+                suffix = period["start"].date().isoformat() if period["kind"] == "day" else "all-history"
+                extension = "pdf" if export == "pdf" else "csv"
+                response["Content-Disposition"] = f'attachment; filename="{shop.slug}-report-{suffix}.{extension}"'
+            response["Cache-Control"] = "private, no-store"
+            response["X-Content-Type-Options"] = "nosniff"
+            return response
+        filter_params = period["params"].copy()
+        if request.user.is_superuser:
+            filter_params["shop"] = str(shop.uuid)
+        export_query = urlencode(filter_params)
+        report_jobs = Paginator(report["jobs"], 50).get_page(request.GET.get("page"))
+    if report_jobs is not None:
+        for job in report_jobs:
+            job.report_metadata = metadata_text(job)
+    response = render(
         request,
         "business/analytics.html",
-        {
-            "shop": shop,
-            "stats": stats,
-            "daily": daily,
-            "selected_date": selected_date,
-            "report_all": report_all,
-            "report_jobs": report_jobs,
-            "report_stats": report_stats,
-        },
+        {"shop": shop, "stats": stats, "daily": daily, "report_form": form,
+         "report": report, "report_jobs": report_jobs, "export_query": export_query,
+         "report_years": sorted(years, reverse=True), "today": today},
+        status=200 if valid else 400,
     )
-
-
-def _daily_report_data(request):
-    shop = _owner_shop(request)
-    if not request.user.is_superuser and shop.status != Shop.Status.ACTIVE:
-        return shop, None, None, None
-    report_all = request.GET.get("range") == "all"
-    selected_date = None if report_all else (
-        parse_date(request.GET.get("date", "")) or timezone.localdate()
-    )
-    report_queryset = shop.print_jobs.all()
-    if selected_date is not None:
-        report_queryset = report_queryset.filter(created_at__date=selected_date)
-    jobs = list(
-        report_queryset.order_by("created_at", "pk")
-    )
-    summary = report_queryset.aggregate(
-        total=Count("pk"),
-        completed=Count("pk", filter=Q(status=PrintJob.Status.COMPLETED)),
-        pending=Count(
-            "pk",
-            filter=Q(status__in=[PrintJob.Status.PENDING, PrintJob.Status.PRINTING]),
-        ),
-        cancelled=Count("pk", filter=Q(status=PrintJob.Status.CANCELLED)),
-        expired=Count("pk", filter=Q(status=PrintJob.Status.EXPIRED)),
-        copies=Sum("copies"),
-        earnings=Sum(
-            "estimated_price",
-            filter=Q(status=PrintJob.Status.COMPLETED),
-        ),
-    )
-    summary["copies"] = summary["copies"] or 0
-    summary["earnings"] = summary["earnings"] or Decimal("0.00")
-    return shop, selected_date, jobs, summary
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 @login_required(login_url="login")
 @require_GET
 def analytics_csv(request):
-    shop, selected_date, jobs, _summary = _daily_report_data(request)
-    if jobs is None:
-        return redirect("business:dashboard")
-    return csv_response(shop, selected_date, jobs)
+    return analytics(request, export_format="excel")
 
 
 @login_required(login_url="login")
 @require_GET
 def analytics_pdf(request):
-    shop, selected_date, jobs, summary = _daily_report_data(request)
-    if jobs is None:
-        return redirect("business:dashboard")
-    return pdf_response(shop, selected_date, jobs, summary)
+    return analytics(request, export_format="pdf")
 
 
 @login_required(login_url="login")

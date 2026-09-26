@@ -1,12 +1,16 @@
+import calendar
 import hashlib
 import logging
 import secrets
-from datetime import timedelta
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.mail import send_mail
 from django.db import transaction
+from django.db.models import Count, Q, Sum
+from django.db.models.functions import TruncDate
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.text import slugify
@@ -15,6 +19,79 @@ from .models import AuditLog
 
 
 logger = logging.getLogger(__name__)
+
+
+def resolve_report_period(cleaned):
+    """Resolve validated inputs once; end is exclusive in the business timezone."""
+    kind = cleaned["period"]
+    if kind == "all":
+        return {"kind": kind, "start": None, "end": None,
+                "title": "All printing history", "heading": "ALL HISTORY REPORT",
+                "filename": "printeze-report-all-history", "params": {"period": "all"}}
+    if kind == "day":
+        start = end = cleaned["date"]
+        title, filename = start.strftime("%A, %d %B %Y"), start.isoformat()
+    elif kind == "range":
+        start, end = cleaned["start_date"], cleaned["end_date"]
+        title = f"{start:%d %B %Y} – {end:%d %B %Y}"
+        filename = f"{start.isoformat()}-to-{end.isoformat()}"
+    elif kind == "month":
+        year, month = cleaned["year"], cleaned["month"]
+        start, end = date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
+        title, filename = start.strftime("%B %Y"), start.strftime("%B-%Y").lower()
+    else:
+        start, end = date(cleaned["year"], 1, 1), date(cleaned["year"], 12, 31)
+        title = filename = str(cleaned["year"])
+    lower = datetime.combine(start, time.min)
+    upper = datetime.combine(end + timedelta(days=1), time.min)
+    if settings.USE_TZ:
+        lower, upper = timezone.make_aware(lower), timezone.make_aware(upper)
+    fields = {"day": ("date",), "range": ("start_date", "end_date"), "month": ("month", "year"), "year": ("year",)}[kind]
+    return {
+        "kind": kind, "start": lower, "end": upper, "title": title,
+        "heading": {"day": "DAILY REPORT", "range": "DATE RANGE REPORT", "month": "MONTHLY REPORT", "year": "YEARLY REPORT"}[kind],
+        "filename": f"printeze-report-{filename}",
+        "params": {"period": kind, **{key: str(cleaned[key]) for key in fields}},
+    }
+
+
+def build_activity_report(shop, period):
+    """Only retained operational metadata; no file access or inferred pricing."""
+    from printing.models import PrintJob
+
+    jobs = shop.print_jobs.all()
+    if period["start"] is not None:
+        jobs = jobs.filter(created_at__gte=period["start"], created_at__lt=period["end"])
+    metrics = {
+        "requests": Count("pk"),
+        "completed": Count("pk", filter=Q(status=PrintJob.Status.COMPLETED)),
+        "in_progress": Count("pk", filter=Q(status__in=[PrintJob.Status.PENDING, PrintJob.Status.PRINTING])),
+        "copies": Sum("copies", default=0),
+        "expired": Count("pk", filter=Q(status=PrintJob.Status.EXPIRED)),
+        "cancelled": Count("pk", filter=Q(status=PrintJob.Status.CANCELLED)),
+        "failed": Count("pk", filter=Q(status=PrintJob.Status.FAILED)),
+        "bw": Count("pk", filter=Q(color_mode=PrintJob.ColorMode.BW)),
+        "color": Count("pk", filter=Q(color_mode=PrintJob.ColorMode.COLOR)),
+        "earnings": Sum("estimated_price", filter=Q(status=PrintJob.Status.COMPLETED), default=Decimal("0.00")),
+    }
+    totals = jobs.aggregate(**metrics)
+    summary = [(label, totals[key]) for key, label in [
+        ("requests", "Requests"), ("completed", "Completed"), ("in_progress", "In progress"),
+        ("copies", "Total copies"), ("expired", "Expired"), ("cancelled", "Cancelled"),
+        ("failed", "Failed"), ("bw", "B&W"), ("color", "Colour"),
+    ]]
+    summary.append(("Completed earnings", f"INR {totals['earnings']:.2f}"))
+    daily = []
+    if period["kind"] != "day":
+        daily = list(jobs.order_by().annotate(day=TruncDate("created_at")).values("day").annotate(
+            **{key: metrics[key] for key in ("requests", "completed", "copies", "earnings")}
+        ).order_by("day"))
+    return {
+        "period": period, "totals": totals, "summary": summary, "daily": daily,
+        "jobs": jobs.defer("document", "original_filename", "comment").order_by("created_at", "pk"),
+        "generated_at": timezone.localtime() if settings.USE_TZ else timezone.now(),
+    }
+
 
 
 def unique_shop_slug(name):

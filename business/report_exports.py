@@ -29,18 +29,15 @@ def metadata_text(job):
 
 
 def _csv_safe(value):
-    text = str(value or "")
-    if text.startswith(("=", "+", "-", "@")):
+    text = "" if value is None else str(value)
+    if text.lstrip().startswith(("=", "+", "-", "@")):
         return f"'{text}"
     return text
 
 
-def _report_filename(shop, selected_date, extension):
-    period = selected_date.isoformat() if selected_date else "all-history"
-    return f"{shop.slug}-report-{period}.{extension}"
-
-
-def csv_response(shop, selected_date, jobs):
+def csv_response(shop, report):
+    jobs = list(report["jobs"])
+    selected_date = report["period"]["kind"] == "day"
     labels = []
     for job in jobs:
         for item in metadata_items(job):
@@ -48,7 +45,7 @@ def csv_response(shop, selected_date, jobs):
                 labels.append(item["label"])
 
     response = HttpResponse(content_type="text/csv; charset=utf-8")
-    filename = _report_filename(shop, selected_date, "csv")
+    filename = report["period"]["filename"] + ".csv"
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
     response.write("\ufeff")
     writer = csv.writer(response)
@@ -57,7 +54,7 @@ def csv_response(shop, selected_date, jobs):
             "Request code",
             "Received",
             "Customer",
-            *labels,
+            *[_csv_safe(label) for label in labels],
             "Copies",
             "Colour",
             "Paper",
@@ -85,7 +82,7 @@ def csv_response(shop, selected_date, jobs):
                 job.get_color_mode_display(),
                 job.get_paper_size_display(),
                 job.get_print_side_display(),
-                job.pages_display,
+                _csv_safe(job.pages_display),
                 job.get_orientation_display(),
                 job.billable_pages or "",
                 job.rate_per_page if job.rate_per_page is not None else "",
@@ -96,10 +93,28 @@ def csv_response(shop, selected_date, jobs):
                 else "",
             ]
         )
+    writer.writerow([])
+    writer.writerow(["Summary"])
+    writer.writerow(["Metric", "Value"])
+    writer.writerow(["Shop", _csv_safe(shop.name)])
+    writer.writerow(["Report period", report["period"]["title"]])
+    writer.writerow(["Generated", report["generated_at"].isoformat()])
+    writer.writerows(report["summary"])
+    if report["period"]["kind"] != "day":
+        writer.writerow([])
+        writer.writerow(["Daily breakdown"])
+        writer.writerow(["Date", "Requests", "Completed", "Copies", "Earnings (INR)"])
+        for row in report["daily"]:
+            writer.writerow([row["day"].isoformat(), row["requests"], row["completed"], row["copies"], f"{row['earnings']:.2f}"])
+    if not jobs:
+        writer.writerow(["No printing activity was found for this period."])
+    writer.writerow(["Customer document contents are never used for reports."])
     return response
 
 
-def pdf_response(shop, selected_date, jobs, summary):
+def pdf_response(shop, report):
+    jobs = list(report["jobs"])
+    selected_date = report["period"]["kind"] == "day"
     output = io.BytesIO()
     page_size = landscape(A4)
     document = SimpleDocTemplate(
@@ -109,11 +124,7 @@ def pdf_response(shop, selected_date, jobs, summary):
         leftMargin=12 * mm,
         topMargin=14 * mm,
         bottomMargin=14 * mm,
-        title=(
-            f"{shop.name} daily report - {selected_date.isoformat()}"
-            if selected_date
-            else f"{shop.name} all-history report"
-        ),
+        title=f"{shop.name} - {report['period']['title']}",
         author="Printeze",
     )
     styles = getSampleStyleSheet()
@@ -149,41 +160,20 @@ def pdf_response(shop, selected_date, jobs, summary):
     )
 
     def paragraph(value, style=cell_style):
-        return Paragraph(escape(str(value or "")), style)
+        return Paragraph(escape("" if value is None else str(value)), style)
 
     story = [
         Paragraph(escape(shop.name), title_style),
         Paragraph(
-            (
-                f"Detailed daily printing report | {selected_date.strftime('%d %B %Y')}"
-                if selected_date
-                else "Detailed printing report | All history"
-            ),
+            escape("Detailed printing report | All history" if report["period"]["kind"] == "all"
+                   else f"{report['period']['heading']} | {report['period']['title']}"),
             subtitle_style,
         ),
         Spacer(1, 5 * mm),
     ]
-    summary_data = [
-        [
-            paragraph("Requests", header_style),
-            paragraph("Completed", header_style),
-            paragraph("Pending", header_style),
-            paragraph("Cancelled", header_style),
-            paragraph("Expired", header_style),
-            paragraph("Total copies", header_style),
-            paragraph("Completed earnings", header_style),
-        ],
-        [
-            paragraph(summary["total"]),
-            paragraph(summary["completed"]),
-            paragraph(summary["pending"]),
-            paragraph(summary["cancelled"]),
-            paragraph(summary["expired"]),
-            paragraph(summary["copies"]),
-            paragraph(f"INR {summary['earnings']:.2f}"),
-        ],
-    ]
-    summary_table = Table(summary_data, colWidths=[37 * mm] * 7)
+    summary_data = [[paragraph("Metric", header_style), paragraph("Value", header_style)]]
+    summary_data.extend([[paragraph(label), paragraph(value)] for label, value in report["summary"]])
+    summary_table = Table(summary_data, colWidths=[90 * mm, 169 * mm], repeatRows=1)
     summary_table.setStyle(
         TableStyle(
             [
@@ -199,10 +189,25 @@ def pdf_response(shop, selected_date, jobs, summary):
     )
     story.extend([summary_table, Spacer(1, 6 * mm)])
 
+    if report["daily"]:
+        story.append(Paragraph("Daily breakdown", styles["Heading2"]))
+        daily_rows = [[paragraph(label, header_style) for label in ("Date", "Requests", "Completed", "Copies", "Earnings (INR)")]]
+        daily_rows.extend([
+            [paragraph(value) for value in (row["day"].isoformat(), row["requests"], row["completed"], row["copies"], f"{row['earnings']:.2f}")]
+            for row in report["daily"]
+        ])
+        daily_table = Table(daily_rows, repeatRows=1, colWidths=[51 * mm] * 5)
+        daily_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#166534")),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ]))
+        story.extend([daily_table, Spacer(1, 6 * mm)])
+
     rows = [
         [
             paragraph("Code", header_style),
-            paragraph("Time", header_style),
+            paragraph("Date / time", header_style),
             paragraph("Customer", header_style),
             paragraph("Institution details", header_style),
             paragraph("Print settings", header_style),
@@ -229,14 +234,14 @@ def pdf_response(shop, selected_date, jobs, summary):
                 paragraph(settings),
                 paragraph(
                     f"INR {job.estimated_price:.2f} | {job.billable_pages} pages x INR {job.rate_per_page:.2f}"
-                    if job.estimated_price is not None
-                    else "Not calculated"
+                    if job.estimated_price is not None and job.rate_per_page is not None
+                    else (f"INR {job.estimated_price:.2f}" if job.estimated_price is not None else "Not calculated")
                 ),
                 paragraph(job.get_status_display()),
             ]
         )
     if len(rows) == 1:
-        rows.append([paragraph("No print requests were received on this date.")] + [""] * 6)
+        rows.append([paragraph("No printing activity was found for this period.")] + [""] * 6)
 
     detail_table = Table(
         rows,
@@ -264,6 +269,7 @@ def pdf_response(shop, selected_date, jobs, summary):
         )
     )
     story.append(detail_table)
+    story.append(Paragraph("Customer document contents are never used for reports.", subtitle_style))
 
     generated = timezone.localtime().strftime("%d %b %Y, %H:%M")
 
@@ -277,7 +283,7 @@ def pdf_response(shop, selected_date, jobs, summary):
 
     document.build(story, onFirstPage=add_footer, onLaterPages=add_footer)
     response = HttpResponse(output.getvalue(), content_type="application/pdf")
-    filename = _report_filename(shop, selected_date, "pdf")
+    filename = report["period"]["filename"] + ".pdf"
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
     response["X-Content-Type-Options"] = "nosniff"
     return response

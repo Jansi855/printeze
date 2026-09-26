@@ -1,20 +1,43 @@
 {% extends "business/base_business.html" %}
 {% block title %}Reports · Printeze{% endblock %}
 {% block business_content %}
-<div class="dashboard-title"><div><span class="kicker">REPORTS</span><h1>Printing activity</h1><p>Review each day in detail and download the report as PDF or CSV. Customer document contents are never used for reports.</p></div></div>
+<div class="dashboard-title"><div><span class="kicker">REPORTS</span><h1>Printing activity</h1><p>Review printing activity by day, date range, month or year and download PDF or Excel-compatible reports. Customer document contents are never used for reports.</p></div></div>
 <div class="stats-grid owner-stats"><article><span>Today</span><strong>{{ stats.today }}</strong></article><article><span>This week</span><strong>{{ stats.week }}</strong></article><article><span>Completed</span><strong>{{ stats.completed }}</strong></article><article><span>Expired</span><strong>{{ stats.expired }}</strong></article><article><span>Cancelled</span><strong>{{ stats.cancelled }}</strong></article><article><span>B&amp;W / Colour</span><strong>{{ stats.bw }} / {{ stats.color }}</strong></article></div>
-
-<section class="panel report-panel">
-  <div class="report-heading">
-    <div class="report-heading-copy"><span class="kicker">{% if report_all %}HISTORY REPORT{% else %}DAILY REPORT{% endif %}</span><h2>{% if report_all %}All printing history{% else %}{{ selected_date|date:"l, d F Y" }}{% endif %}</h2><p>{% if report_all %}Every request received by this print counter.{% else %}Requests received on the selected day.{% endif %}</p></div>
-    <form method="get" class="report-filter-form{% if report_all %} report-filter-history{% endif %}" data-report-filter>{% if user.is_superuser %}<input type="hidden" name="shop" value="{{ shop.uuid }}">{% endif %}<div class="report-filter-field"><label for="report-period">Report period</label><select id="report-period" name="range" data-report-period><option value="all" {% if report_all %}selected{% endif %}>Entire history</option><option value="day" {% if not report_all %}selected{% endif %}>Specific day</option></select></div><div class="report-filter-field report-day-field" data-report-day-field {% if report_all %}hidden{% endif %}><label for="report-date">Date</label><input id="report-date" type="date" name="date" value="{{ selected_date|date:'Y-m-d' }}" {% if not report_all %}required{% endif %}></div><button class="button report-filter-submit" type="submit">Show report</button></form>
+<section class="panel activity-report">
+  {% if report %}<span class="kicker">{{ report.period.heading }}</span><h2>{{ report.period.title }}</h2><p>Printing activity recorded during the selected period.</p>{% else %}<h2>Select a report period</h2>{% endif %}
+  {% if report_form.errors %}<div class="alert alert-error" role="alert"><strong>Please correct the report filters.</strong>{{ report_form.non_field_errors }}{% for field in report_form %}{% for error in field.errors %}<p>{{ field.label }}: {{ error }}</p>{% endfor %}{% endfor %}</div>{% endif %}
+  <form method="get" class="report-controls" id="report-controls" data-today="{{ today|date:'Y-m-d' }}">
+    {% if user.is_superuser %}<input type="hidden" name="shop" value="{{ shop.uuid }}">{% endif %}
+    <div>{{ report_form.period.label_tag }}{{ report_form.period }}</div>
+    <div data-report-periods="day">{{ report_form.date.label_tag }}{{ report_form.date }}</div>
+    <div data-report-periods="range">{{ report_form.start_date.label_tag }}{{ report_form.start_date }}</div>
+    <div data-report-periods="range">{{ report_form.end_date.label_tag }}{{ report_form.end_date }}</div>
+    <div data-report-periods="month">{{ report_form.month.label_tag }}{{ report_form.month }}</div>
+    <div data-report-periods="month year">{{ report_form.year.label_tag }}{{ report_form.year }}<datalist id="report-years">{% for year in report_years %}<option value="{{ year }}">{% endfor %}</datalist></div>
+    {% if report.period.kind == "all" %}<input type="hidden" name="range" value="all">{% endif %}
+    <button type="submit" class="button">Show report</button>
+  </form>
+  {% if report %}
+  <div class="stats-grid report-summary">
+    <article><span>Requests</span><strong>{{ report.totals.requests }}</strong></article>
+    <article><span>Completed</span><strong>{{ report.totals.completed }}</strong></article>
+    <article><span>In progress</span><strong>{{ report.totals.in_progress }}</strong></article>
+    <article><span>Total copies</span><strong>{{ report.totals.copies }}</strong></article>
+    <article class="report-earnings"><span>Completed earnings</span><strong>₹{{ report.totals.earnings|floatformat:2 }}</strong></article>
   </div>
-  <div class="report-summary"><article><span>Requests</span><strong>{{ report_stats.total }}</strong></article><article><span>Completed</span><strong>{{ report_stats.completed }}</strong></article><article><span>In progress</span><strong>{{ report_stats.pending }}</strong></article><article><span>Total copies</span><strong>{{ report_stats.copies }}</strong></article><article><span>Completed earnings</span><strong>₹{{ report_stats.earnings|floatformat:2 }}</strong></article></div>
-  <div class="report-actions"><a class="button" href="{% url 'business:analytics_pdf' %}?{% if report_all %}range=all{% else %}date={{ selected_date|date:'Y-m-d' }}{% endif %}{% if user.is_superuser %}&amp;shop={{ shop.uuid }}{% endif %}">Download PDF</a><a class="button button-secondary" href="{% url 'business:analytics_csv' %}?{% if report_all %}range=all{% else %}date={{ selected_date|date:'Y-m-d' }}{% endif %}{% if user.is_superuser %}&amp;shop={{ shop.uuid }}{% endif %}">Download CSV</a></div>
-  <div class="table-wrap"><table class="queue-table report-table"><thead><tr><th>Request</th><th>Received</th><th>Customer</th><th>Institution details</th><th>Print settings</th><th>Price</th><th>Status</th></tr></thead><tbody>{% for job in report_jobs %}<tr><td><strong>{{ job.request_code }}</strong></td><td>{% if report_all %}{{ job.created_at|date:"d M Y, g:i A" }}{% else %}{{ job.created_at|date:"g:i A" }}{% endif %}</td><td><strong>{{ job.customer_name }}</strong></td><td>{% if job.report_metadata %}{{ job.report_metadata }}{% else %}<span class="report-empty-cell">—</span>{% endif %}</td><td><strong>{{ job.copies }}× {{ job.get_color_mode_display }}</strong><small>{{ job.get_paper_size_display }} · {{ job.get_print_side_display }} · {{ job.pages_display }} · {{ job.get_orientation_display }}</small></td><td>{% if job.estimated_price != None %}<strong>₹{{ job.estimated_price|floatformat:2 }}</strong><small>{{ job.billable_pages }} pages × ₹{{ job.rate_per_page|floatformat:2 }}</small>{% else %}<span class="report-empty-cell">Not calculated</span>{% endif %}</td><td><span class="status status-{{ job.status|lower }}">{{ job.get_status_display }}</span></td></tr>{% empty %}<tr><td colspan="7"><div class="empty-state"><strong>No requests in this report.</strong><p>Choose another day or download an empty report for your records.</p></div></td></tr>{% endfor %}</tbody></table></div>
+  <p>Expired: {{ report.totals.expired }} · Cancelled: {{ report.totals.cancelled }} · Failed: {{ report.totals.failed }} · B&amp;W: {{ report.totals.bw }} · Colour: {{ report.totals.color }}</p>
+  {% if not report.totals.requests %}<div class="empty-state"><strong>No printing activity was found for this period.</strong></div>{% endif %}
+  {% if report.daily %}
+  <h3>Daily breakdown</h3>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Daily breakdown"><table><thead><tr><th scope="col">Date</th><th scope="col">Requests</th><th scope="col">Completed</th><th scope="col">Copies</th><th scope="col">Earnings</th></tr></thead><tbody>{% for row in report.daily %}<tr><td>{{ row.day|date:'d M Y' }}</td><td>{{ row.requests }}</td><td>{{ row.completed }}</td><td>{{ row.copies }}</td><td>₹{{ row.earnings|floatformat:2 }}</td></tr>{% endfor %}</tbody></table></div>
+  {% endif %}
+  {% if report_jobs %}
+  <h3>Detailed jobs</h3>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Detailed jobs"><table><thead><tr><th scope="col">Date</th><th scope="col">Request</th><th scope="col">Customer</th><th scope="col">Institution details</th><th scope="col">Print type</th><th scope="col">Copies</th><th scope="col">Estimated price</th><th scope="col">Status</th></tr></thead><tbody>{% for job in report_jobs %}<tr><td>{{ job.created_at|date:'d M Y H:i' }}</td><td>{{ job.request_code }}</td><td>{{ job.customer_name }}</td><td>{{ job.report_metadata|default:"—" }}</td><td>{{ job.get_color_mode_display }} · {{ job.get_paper_size_display }} · {{ job.get_print_side_display }} · {{ job.pages_display }} · {{ job.get_orientation_display }}</td><td>{{ job.copies }}</td><td>{% if job.estimated_price != None %}₹{{ job.estimated_price|floatformat:2 }}{% else %}Not calculated{% endif %}</td><td>{{ job.get_status_display }}</td></tr>{% endfor %}</tbody></table></div>
+  {% if report_jobs.has_other_pages %}<nav class="report-actions" aria-label="Report pages">{% if report_jobs.has_previous %}<a href="?{{ export_query }}&amp;page={{ report_jobs.previous_page_number }}">Previous</a>{% endif %}<span>Page {{ report_jobs.number }} of {{ report_jobs.paginator.num_pages }}</span>{% if report_jobs.has_next %}<a href="?{{ export_query }}&amp;page={{ report_jobs.next_page_number }}">Next</a>{% endif %}</nav>{% endif %}
+  {% endif %}
+  <div class="report-actions"><a class="button" href="?{{ export_query }}&amp;export=pdf">Download PDF</a><a class="button button-secondary" href="?{{ export_query }}&amp;export=excel">Download Excel (CSV)</a></div>
+  {% endif %}
 </section>
-
-<section class="panel"><h2>Last 14 days</h2>{% if daily %}<div class="bar-list">{% for row in daily %}<div><span>{{ row.day|date:"d M" }}</span><meter min="0" max="{{ stats.week|default:1 }}" value="{{ row.total }}">{{ row.total }}</meter><strong>{{ row.total }}</strong></div>{% endfor %}</div>{% else %}<div class="empty-state"><strong>No printing activity yet.</strong></div>{% endif %}</section>
+<section class="panel"><h2>Last fourteen days</h2>{% if daily %}<div class="bar-list">{% for row in daily %}<div><span>{{ row.day }}</span><meter min="0" max="20" value="{{ row.total }}">{{ row.total }}</meter><strong>{{ row.total }}</strong></div>{% endfor %}</div>{% else %}<div class="empty-state"><strong>No printing activity yet.</strong></div>{% endif %}</section>
 {% endblock %}
-
-{% block dashboard_scripts %}{% load static %}<script src="{% static 'js/report-filters.js' %}" defer></script>{% endblock %}

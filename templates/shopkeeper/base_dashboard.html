@@ -4,7 +4,11 @@
 {% block body_class %}dashboard-body{% endblock %}
 {% block header %}
   {% with nav_shop=shop|default:user.owned_shop %}
-    {% include "shopkeeper/includes/navbar.html" with shop=nav_shop %}
+    {% if user.is_superuser and not nav_shop %}
+      {% include "platform/includes/navbar.html" %}
+    {% else %}
+      {% include "shopkeeper/includes/navbar.html" with shop=nav_shop %}
+    {% endif %}
   {% endwith %}
 {% endblock %}
 {% block content %}
