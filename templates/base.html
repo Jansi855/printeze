@@ -1,55 +1,38 @@
 {% load static %}
 <!doctype html>
 <html lang="en">
-
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description"
-    content="{% block meta_description %}Printeze lets customers scan a participating print shop's QR, upload a document, choose print settings, and receive a four-digit print OTP.{% endblock %}">
+  <meta name="description" content="{% block meta_description %}Printeze lets customers scan a participating print shop's QR, upload a document, choose print settings, and receive a four-digit print OTP.{% endblock %}">
   <meta name="robots" content="{% block robots %}index,follow{% endblock %}">
   <title>{% block title %}Printeze{% endblock %}</title>
   <link rel="canonical" href="{{ site_url }}{{ request.path }}">
-  <meta property="og:title"
-    content="{% block og_title %}Printeze — Scan, Upload &amp; Print Documents Privately{% endblock %}">
-  <meta property="og:description"
-    content="{% block og_description %}Scan a participating shop's QR, upload your document, choose print settings, and receive a four-digit print OTP.{% endblock %}">
+  <meta property="og:title" content="{% block og_title %}Printeze — Scan, Upload &amp; Print Documents Privately{% endblock %}">
+  <meta property="og:description" content="{% block og_description %}Scan a participating shop's QR, upload your document, choose print settings, and receive a four-digit print OTP.{% endblock %}">
   <meta property="og:url" content="{{ site_url }}{{ request.path }}">
   <meta property="og:type" content="website">
   <link rel="icon" href="{% static 'images/printer-mark.png' %}" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link
-    href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap"
-    rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  {% block extra_css %}{% endblock %}
   {% block head %}{% endblock %}
 </head>
-
 <body class="{% block body_class %}{% endblock %}">
   <a class="skip-link" href="#main">Skip to content</a>
   {% block header %}
   <header class="site-header">
-    <a class="brand" href="{% url 'home' %}" aria-label="Printeze home">{% include "includes/brand_mark.html"
-      %}<span>Printeze</span></a>
+    <a class="brand" href="{% url 'home' %}" aria-label="Printeze home">{% include "includes/brand_mark.html" %}<span>Printeze</span></a>
     <button class="site-menu" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
     <nav id="site-nav" aria-label="Main navigation">
       {% if not user.is_authenticated %}
-      <a href="{% url 'home' %}#how-it-works">How It Works</a><a href="{% url 'for_print_shops' %}">For Print Shops</a>
-      <a href="{% url 'about' %}">About</a><a href="{% url 'privacy' %}">Privacy</a>
-      <a href="{% url 'terms' %}">Terms</a><a href="{% url 'login' %}">Login</a><a class="button button-small"
-        href="{% url 'register' %}">Register Your Shop</a>
+        <a href="{% url 'home' %}#how-it-works">How It Works</a><a href="{% url 'for_print_shops' %}">For Print Shops</a><a href="{% url 'about' %}">About</a><a href="{% url 'privacy' %}">Privacy</a><a href="{% url 'terms' %}">Terms</a><a href="{% url 'login' %}">Login</a><a class="button button-small" href="{% url 'register' %}">Register Your Shop</a>
       {% elif user.is_superuser %}
-      <a href="{% url 'platform:dashboard' %}">Platform Dashboard</a><a href="{% url 'platform:shops' %}">Shops</a><a
-        href="{% url 'platform:approvals' %}">Approvals</a><a href="{% url 'platform:reports' %}">Reports</a><a
-        href="{% url 'platform:site_settings' %}">Site Settings</a>
-      <form class="nav-logout" method="post" action="{% url 'logout' %}">{% csrf_token %}<button
-          type="submit">Logout</button></form>
+        <a href="{% url 'platform:dashboard' %}">Platform Dashboard</a><a href="{% url 'platform:shops' %}">Shops</a><a href="{% url 'platform:approvals' %}">Approvals</a><a href="{% url 'platform:reports' %}">Reports</a><a href="{% url 'platform:site_settings' %}">Site Settings</a><form class="nav-logout" method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Logout</button></form>
       {% else %}
-      <a href="{% url 'business:dashboard' %}">Dashboard</a>{% if user.owned_shop.status == 'ACTIVE' %}<a
-        href="{% url 'staff_dashboard:dashboard' %}">Queue</a><a href="{% url 'business:qr' %}">QR</a><a
-        href="{% url 'business:analytics' %}">Reports</a>{% endif %}<form class="nav-logout" method="post"
-        action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Logout</button></form>
+        <a href="{% url 'business:dashboard' %}">Dashboard</a>{% if user.owned_shop.status == 'ACTIVE' %}<a href="{% url 'staff_dashboard:dashboard' %}">Queue</a><a href="{% url 'business:qr' %}">QR</a><a href="{% url 'business:analytics' %}">Reports</a>{% endif %}<form class="nav-logout" method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Logout</button></form>
       {% endif %}
     </nav>
   </header>
@@ -58,8 +41,7 @@
   {% block footer %}
   {% include "includes/footer.html" %}
   {% endblock %}
-  <script src="{% static 'js/app.js' %}" defer></script>
-  <script src="{% static 'js/business.js' %}" defer></script>{% block scripts %}{% endblock %}
+  <script src="{% static 'js/app.js' %}" defer></script><script src="{% static 'js/business.js' %}" defer></script>{% block scripts %}{% endblock %}
+  {% block extra_js %}{% endblock %}
 </body>
-
 </html>
