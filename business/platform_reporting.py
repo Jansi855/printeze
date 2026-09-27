@@ -3,7 +3,7 @@
 from django.db.models import Count
 from django.utils import timezone
 
-from printing.models import PrintJob
+from printing.models import PrintJob, Shop
 from .services import resolve_report_period
 
 
@@ -38,12 +38,13 @@ def build_platform_report(shop, period):
     breakdown = []
     if shop is None:
         breakdown = list(
-            completed.order_by().values("shop_id", "shop__name")
+            completed.order_by().values("shop_id", "shop__name", "shop__status")
             .annotate(count=Count("pk")).order_by("-count", "shop__name")
         )
     return {
         "period": period,
-        "scope": shop.name if shop is not None else "Entire Platform",
+        "scope": (f"{shop.name} (Deleted)" if shop.status == Shop.Status.ARCHIVED else shop.name)
+                 if shop is not None else "Entire Platform",
         "requests": requests.count(),
         "completed": completed.count(),
         "breakdown": breakdown,

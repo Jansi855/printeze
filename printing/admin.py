@@ -17,13 +17,18 @@ class ShopAdmin(admin.ModelAdmin):
     list_select_related = ("owner",)
     list_filter = ("status", "is_active", "city")
     search_fields = ("name", "slug", "city", "owner__email")
-    readonly_fields = ("uuid", "slug", "created_at", "submitted_at", "reviewed_at", "reviewed_by")
+    readonly_fields = ("uuid", "slug", "status", "created_at", "submitted_at", "reviewed_at", "reviewed_by")
     actions = ("approve_shops", "reject_shops", "suspend_shops", "reactivate_shops")
     inlines = (ShopRequestFieldInline,)
 
     def has_delete_permission(self, request, obj=None):
-        # Use the typed-name Platform confirmation and protected-record guard.
+        # Use the typed-name Platform confirmation and archival policy.
         return False
+
+    def has_change_permission(self, request, obj=None):
+        if obj is not None and obj.status == Shop.Status.ARCHIVED:
+            return False
+        return super().has_change_permission(request, obj)
 
     @admin.display(description="Reports")
     def reports(self, obj):

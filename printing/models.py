@@ -17,6 +17,7 @@ class Shop(models.Model):
         ACTIVE = "ACTIVE", "Active"
         SUSPENDED = "SUSPENDED", "Suspended"
         REJECTED = "REJECTED", "Rejected"
+        ARCHIVED = "ARCHIVED", "Deleted"
 
     class ShopType(models.TextChoices):
         PRINT_SHOP = "PRINT_SHOP", "Print shop"

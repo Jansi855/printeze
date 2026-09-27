@@ -31,7 +31,7 @@
   {% if report.completed == 0 %}<div class="platform-empty-report"><strong>{% if report.requests == 0 %}No print activity found{% else %}No completed print jobs yet{% endif %}</strong><p>There were no completed print jobs for this period. Try another date or report period.</p></div>{% endif %}
 </section>
 {% if is_platform_scope and report.completed > 0 %}
-<section class="platform-panel platform-breakdown"><h2>Shop breakdown</h2><div class="platform-table-wrap"><table class="platform-table platform-breakdown-table"><thead><tr><th>Shop</th><th class="numeric">Completed jobs</th></tr></thead><tbody>{% for row in report.breakdown %}<tr><td>{{ row.shop__name }}</td><td class="numeric">{{ row.count }}</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="platform-panel platform-breakdown"><h2>Shop breakdown</h2><div class="platform-table-wrap"><table class="platform-table platform-breakdown-table"><thead><tr><th>Shop</th><th class="numeric">Completed jobs</th></tr></thead><tbody>{% for row in report.breakdown %}<tr><td>{{ row.shop__name }}{% if row.shop__status == 'ARCHIVED' %} (Deleted){% endif %}</td><td class="numeric">{{ row.count }}</td></tr>{% endfor %}</tbody></table></div></section>
 {% endif %}
 {% endif %}
 {% endblock %}

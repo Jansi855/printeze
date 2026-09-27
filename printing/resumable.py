@@ -14,7 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .forms import PrintJobForm, validate_document_signature, validate_upload_metadata
-from .models import ResumableUpload, ResumableUploadFile
+from .models import ResumableUpload, ResumableUploadFile, Shop
 from .services import create_print_jobs_from_storage
 
 PART_SIZE = 5 * 1024 * 1024
@@ -390,6 +390,10 @@ def complete_upload(upload):
             locked = ResumableUpload.objects.select_for_update().get(pk=upload.pk)
             if locked.status == ResumableUpload.Status.COMPLETED:
                 return locked.first_job
+            active_shop = Shop.objects.select_for_update().get(pk=locked.shop_id)
+            if (active_shop.status != Shop.Status.ACTIVE or not active_shop.is_active
+                    or not active_shop.accepting_jobs):
+                raise ResumableUploadError("This shop is no longer accepting print requests.")
             first_job = locked.shop.print_jobs.filter(upload_batch=locked.upload_batch).order_by("created_at", "pk").first()
             if not first_job:
                 first_job = create_print_jobs_from_storage(upload=locked)[0]

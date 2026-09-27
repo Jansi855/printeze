@@ -21,7 +21,7 @@ from .resumable import (
     resumable_uploads_enabled,
     resume_upload,
 )
-from .services import UploadFailed, create_print_jobs
+from .services import ShopUnavailable, UploadFailed, create_print_jobs
 from core.throttling import request_allowed
 
 logger = logging.getLogger("printing")
@@ -88,7 +88,9 @@ def shop_upload(request, shop_slug):
     if shop.status in {Shop.Status.DRAFT, Shop.Status.PENDING_APPROVAL}:
         return render(request, "customer/shop_unavailable.html", {"shop": shop, "message": "This Printeze counter is not active yet."})
     if shop.status in {Shop.Status.REJECTED, Shop.Status.SUSPENDED}:
-        return render(request, "customer/shop_unavailable.html", {"shop": shop, "message": "This Printeze counter is currently unavailable."})
+        return render(request, "customer/shop_unavailable.html", {"shop": shop, "message": "This shop is currently unavailable for print requests."})
+    if shop.status == Shop.Status.ARCHIVED:
+        return render(request, "customer/shop_unavailable.html", {"shop": shop, "message": "This print shop is no longer available on Printeze."})
     if not shop.is_active:
         raise Http404("Shop is unavailable")
     if not shop.accepting_jobs:
@@ -114,6 +116,8 @@ def shop_upload(request, shop_slug):
             return render(request, "customer/upload.html", {"shop": shop, "form": form, "resumable_uploads": resumable_uploads_enabled()})
         try:
             jobs = create_print_jobs(form=form, shop=shop)
+        except ShopUnavailable:
+            return render(request, "customer/shop_unavailable.html", {"shop": shop, "message": "This shop is no longer accepting print requests."})
         except UploadFailed:
             form.add_error(None, "We couldn't save your files. Please select them again and retry.")
             return render(request, "customer/upload.html", {"shop": shop, "form": form, "resumable_uploads": resumable_uploads_enabled()}, status=503)
@@ -138,6 +142,8 @@ def submit_request(request, shop_slug):
         return JsonResponse({"error": "This request was already submitted or expired. Refresh the page and try again."}, status=409)
     try:
         jobs = create_print_jobs(form=form, shop=shop)
+    except ShopUnavailable:
+        return JsonResponse({"error": "This shop is no longer accepting print requests."}, status=409)
     except UploadFailed:
         return JsonResponse({"error": "We couldn't save your files. Please select them again and retry."}, status=503)
     request.session["upload_tokens"] = [item for item in tokens if item != token]

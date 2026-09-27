@@ -1,6 +1,7 @@
 from unittest.mock import patch
 from datetime import date, datetime, time
 from decimal import Decimal
+from types import SimpleNamespace
 
 from django.contrib import admin
 from django.contrib.auth import get_user_model
@@ -11,6 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from printing.models import PrintJob, Shop
+from printing.services import ShopUnavailable, create_print_jobs
 from .models import AuditLog, BusinessProfile, QRDesign
 from .qr_poster import make_qr_image, public_upload_url
 from .services import transition_shop
@@ -120,7 +122,7 @@ class PlatformDashboardTests(TestCase):
         self.assertNotContains(dashboard, "Ravi")
 
         shops = self.client.get(reverse("platform:shops"))
-        self.assertContains(shops, "All Shops")
+        self.assertContains(shops, "<h1>Shops</h1>", html=True)
         self.assertEqual(next(shop.total_jobs for shop in shops.context["shops"] if shop.pk == self.active.pk), 1)
         self.assertNotContains(shops, "assignment.pdf")
 
@@ -142,7 +144,7 @@ class PlatformDashboardTests(TestCase):
         self.assertContains(detail, self.owner.email)
         self.assertContains(detail, "9876543210")
         self.assertNotContains(detail, self.owner.password)
-        self.assertContains(detail, reverse("platform:shop_qr", args=[self.pending.uuid]))
+        self.assertNotContains(detail, reverse("platform:shop_qr", args=[self.pending.uuid]))
 
     def test_superuser_can_manage_qr_for_shops_in_every_status(self):
         self.client.force_login(self.root)
@@ -291,9 +293,13 @@ class PlatformDashboardTests(TestCase):
         self.pending.refresh_from_db()
         self.assertEqual(self.pending.status, Shop.Status.SUSPENDED)
         self.assertFalse(self.pending.accepting_jobs)
+        self.assertContains(self.client.get(reverse("printing:shop_upload", args=[self.pending.slug])), "currently unavailable")
+        stable_uuid = self.pending.uuid
         self.client.post(reverse("platform:reactivate_shop", args=[self.pending.uuid]))
         self.pending.refresh_from_db()
         self.assertEqual(self.pending.status, Shop.Status.ACTIVE)
+        self.assertEqual(self.pending.uuid, stable_uuid)
+        self.assertEqual(self.client.get(reverse("printing:shop_upload", args=[self.pending.slug])).status_code, 200)
 
         invalid = self.client.post(reverse("platform:approve_shop", args=[self.pending.uuid]), follow=True)
         self.assertContains(invalid, "This store is already active.")
@@ -583,20 +589,145 @@ class PlatformDashboardTests(TestCase):
         self.pending.save(update_fields=["status", "is_active"])
         self.assertEqual(self.client.get(reverse("staff_dashboard:jobs")).status_code, 200)
 
-    def test_delete_shop_requires_name_and_preserves_protected_records(self):
+    def test_delete_shop_requires_name_and_archives_protected_records(self):
         self.client.force_login(self.root)
         protected = reverse("platform:delete_shop", args=[self.active.uuid])
         self.assertContains(self.client.get(protected), self.active.name)
         self.assertEqual(self.client.post(protected, {"confirm_name": "wrong"}).status_code, 200)
         self.assertTrue(Shop.objects.filter(pk=self.active.pk).exists())
-        self.assertContains(self.client.post(protected, {"confirm_name": self.active.name}), "protected records")
+        self.assertEqual(self.client.post(protected, {"confirm_name": self.active.name.upper()}).status_code, 200)
+        self.assertEqual(self.client.post(protected, {"confirm_name": self.active.name}).status_code, 302)
+        self.active.refresh_from_db()
+        self.assertEqual(self.active.status, Shop.Status.ARCHIVED)
+        self.assertFalse(self.active.is_active)
+        self.assertFalse(self.active.accepting_jobs)
         self.assertTrue(Shop.objects.filter(pk=self.active.pk).exists())
-        empty = Shop.objects.create(name="Empty shop", slug="empty-shop")
+        self.assertEqual(PrintJob.objects.filter(shop=self.active).count(), 1)
+        self.assertTrue(AuditLog.objects.filter(shop=self.active, action="SHOP_ARCHIVED", actor=self.root).exists())
+        empty = Shop.objects.create(name="Empty application", slug="empty-application", status=Shop.Status.PENDING_APPROVAL, is_active=False, accepting_jobs=False)
+        self.assertEqual(self.client.post(reverse("platform:delete_shop", args=[empty.uuid]), {"confirm_name": "empty application"}).status_code, 200)
+        self.assertTrue(Shop.objects.filter(pk=empty.pk).exists())
         response = self.client.post(reverse("platform:delete_shop", args=[empty.uuid]), {"confirm_name": empty.name})
         self.assertRedirects(response, reverse("platform:shops"))
         self.assertFalse(Shop.objects.filter(pk=empty.pk).exists())
         self.client.force_login(self.owner)
         self.assertEqual(self.client.get(protected).status_code, 403)
+
+    def test_archived_shop_keeps_reports_and_rejects_old_qr_and_operations(self):
+        when = timezone.make_aware(datetime.combine(date(timezone.localdate().year - 1, 4, 15), time(12, 0)))
+        self._completed_job(self.active, when, "9301")
+        self._completed_job(self.pending, when, "9302")
+        report_url = reverse("platform:reports")
+        filters = {"period": "year", "year": str(when.year)}
+        self.client.force_login(self.root)
+        before = self.client.get(report_url, filters).context["report"]
+        scoped_before = self.client.get(report_url, {**filters, "shop": str(self.active.uuid)}).context["report"]
+        original_uuid = self.active.uuid
+        original_slug = self.active.slug
+        self.client.get(reverse("platform:shop_qr", args=[self.active.uuid]))
+        self.active.refresh_from_db()
+        original_qr_time = self.active.qr_generated_at
+
+        response = self.client.post(reverse("platform:delete_shop", args=[self.active.uuid]), {"confirm_name": self.active.name})
+        self.assertRedirects(response, reverse("platform:shops"))
+        self.active.refresh_from_db()
+        self.assertEqual((self.active.uuid, self.active.slug, self.active.qr_generated_at), (original_uuid, original_slug, original_qr_time))
+        self.assertTrue(QRDesign.objects.filter(shop=self.active).exists())
+        self.assertEqual(PrintJob.objects.filter(shop=self.active).count(), 2)
+        after = self.client.get(report_url, filters)
+        self.assertEqual(after.context["report"]["completed"], before["completed"])
+        self.assertContains(after, "Main Library (Deleted)")
+        self.assertNotContains(after, "PRIVATE CUSTOMER")
+        self.assertNotContains(after, "sensitive-filename.pdf")
+        scoped = self.client.get(report_url, {**filters, "shop": str(self.active.uuid)})
+        self.assertEqual(scoped.context["report"]["completed"], scoped_before["completed"])
+        self.assertContains(scoped, "Main Library (Deleted)")
+        self.assertNotContains(scoped, "PRIVATE CUSTOMER")
+        self.assertNotContains(scoped, "sensitive-filename.pdf")
+        for period_params in (
+            {"period": "day", "date": when.date().isoformat()},
+            {"period": "range", "start_date": when.date().isoformat(), "end_date": when.date().isoformat()},
+            {"period": "month", "month": str(when.month), "year": str(when.year)},
+        ):
+            with self.subTest(period=period_params["period"]):
+                historical = self.client.get(report_url, period_params)
+                self.assertEqual(historical.context["report"]["completed"], 2)
+                self.assertContains(historical, "Main Library (Deleted)")
+        self.assertContains(self.client.get(reverse("platform:shops"), {"status": "ARCHIVED"}), "Main Library")
+        self.assertNotContains(self.client.get(reverse("platform:shops")), "Main Library")
+        detail = self.client.get(reverse("platform:shop_detail", args=[self.active.uuid]))
+        self.assertContains(detail, "Historical Print Activity")
+        self.assertContains(detail, "platform-detail-grid-archived")
+        self.assertNotContains(detail, "platform-detail-aside")
+        self.assertNotContains(detail, "Print capabilities")
+        self.assertNotContains(detail, "Manage QR")
+        self.assertNotContains(detail, "Reactivate shop")
+        self.assertNotContains(detail, "Delete shop")
+        self.assertEqual(self.client.get(reverse("platform:shop_qr", args=[self.active.uuid])).status_code, 404)
+        shop_admin = admin.site._registry[Shop]
+        self.assertIn("status", shop_admin.readonly_fields)
+        self.assertFalse(shop_admin.has_change_permission(
+            self.client.get(reverse("platform:shops")).wsgi_request, self.active,
+        ))
+        self.assertEqual(self.client.post(reverse("platform:reactivate_shop", args=[self.active.uuid])).status_code, 302)
+        self.active.refresh_from_db()
+        self.assertEqual(self.active.status, Shop.Status.ARCHIVED)
+        upload_url = reverse("printing:shop_upload", args=[original_slug])
+        self.assertContains(self.client.get(upload_url), "no longer available on Printeze")
+        self.assertContains(self.client.post(upload_url), "no longer available on Printeze")
+        self.assertEqual(PrintJob.objects.filter(shop=self.active).count(), 2)
+        stale_form = SimpleNamespace(
+            cleaned_data={key: None for key in (
+                "customer_name", "color_mode", "copies", "paper_size", "print_side",
+                "page_range", "orientation", "comment",
+            )},
+            request_metadata=[], documents=[],
+        )
+        with self.assertRaises(ShopUnavailable):
+            create_print_jobs(form=stale_form, shop=self.active)
+
+    def test_pending_shop_with_history_is_archived_instead_of_hard_deleted(self):
+        PrintJob.objects.create(request_code="9303", customer_name="Test", shop=self.pending,
+                                original_filename="sample.pdf", file_type="pdf", file_size=100,
+                                status=PrintJob.Status.COMPLETED, expires_at=timezone.now())
+        self.client.force_login(self.root)
+        self.client.post(reverse("platform:delete_shop", args=[self.pending.uuid]), {"confirm_name": self.pending.name})
+        self.pending.refresh_from_db()
+        self.assertEqual(self.pending.status, Shop.Status.ARCHIVED)
+        self.assertEqual(PrintJob.objects.filter(shop=self.pending).count(), 1)
+        self.assertTrue(User.objects.filter(pk=self.owner.pk).exists())
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.get(reverse("business:dashboard")), "Store no longer available")
+        for route in ("business:settings", "business:qr", "business:analytics", "staff_dashboard:jobs"):
+            with self.subTest(route=route):
+                self.assertEqual(self.client.get(reverse(route)).status_code, 403)
+
+    def test_audited_pending_application_and_empty_active_shop_are_archived(self):
+        AuditLog.objects.create(actor=self.root, shop=self.pending, action="APPLICATION_REVIEWED")
+        empty_active = Shop.objects.create(name="Unused active shop", slug="unused-active-shop")
+        self.client.force_login(self.root)
+        for shop in (self.pending, empty_active):
+            with self.subTest(shop=shop.name):
+                self.client.post(reverse("platform:delete_shop", args=[shop.uuid]), {"confirm_name": shop.name})
+                shop.refresh_from_db()
+                self.assertEqual(shop.status, Shop.Status.ARCHIVED)
+                self.assertFalse(shop.is_active)
+                self.assertFalse(shop.accepting_jobs)
+                self.assertTrue(AuditLog.objects.filter(shop=shop, action="SHOP_ARCHIVED").exists())
+
+    def test_archive_failure_rolls_back_and_shows_safe_error(self):
+        self.client.force_login(self.root)
+        with patch("business.services.audit", side_effect=RuntimeError("audit unavailable")):
+            with self.assertLogs("business.platform_views", level="ERROR"):
+                response = self.client.post(
+                    reverse("platform:delete_shop", args=[self.active.uuid]),
+                    {"confirm_name": self.active.name},
+                )
+        self.assertContains(response, "No records were changed")
+        self.assertNotContains(response, "audit unavailable")
+        self.active.refresh_from_db()
+        self.assertEqual(self.active.status, Shop.Status.ACTIVE)
+        self.assertEqual(PrintJob.objects.filter(shop=self.active).count(), 1)
 
     def test_admin_cannot_bypass_private_job_routes_or_shop_delete_confirmation(self):
         self.assertNotIn(PrintJob, admin.site._registry)

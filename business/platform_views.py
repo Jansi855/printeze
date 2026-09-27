@@ -1,11 +1,12 @@
+import logging
 from datetime import timedelta
 from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
-from django.db.models import Count, ProtectedError, Q
+from django.db import DatabaseError
+from django.db.models import Count, Q
 from django.db.models.functions import TruncDate
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -18,8 +19,11 @@ from core.models import SiteSettings
 from printing.models import PrintJob, Shop
 from .forms import PlatformReportForm
 from .platform_reporting import build_platform_report, completed_count, platform_period
-from .services import transition_shop
+from .services import remove_shop, transition_shop
 from .views import build_qr_page_context
+
+
+logger = logging.getLogger(__name__)
 
 
 def platform_superuser_required(view):
@@ -56,7 +60,7 @@ def site_settings(request):
 @require_GET
 def dashboard(request):
     shop_stats = Shop.objects.aggregate(
-        total=Count("pk"),
+        total=Count("pk", filter=~Q(status=Shop.Status.ARCHIVED)),
         pending=Count("pk", filter=Q(status=Shop.Status.PENDING_APPROVAL)),
         active=Count("pk", filter=Q(status=Shop.Status.ACTIVE)),
         suspended=Count("pk", filter=Q(status=Shop.Status.SUSPENDED)),
@@ -66,7 +70,7 @@ def dashboard(request):
         completed=Count("pk", filter=Q(status=PrintJob.Status.COMPLETED)),
     )
     pending_shops = _shop_queryset().filter(status=Shop.Status.PENDING_APPROVAL).order_by("submitted_at", "created_at")[:8]
-    recent_shops = _shop_queryset().order_by("-created_at")[:6]
+    recent_shops = _shop_queryset().exclude(status=Shop.Status.ARCHIVED).order_by("-created_at")[:6]
     today = timezone.localdate()
     activity = {
         "today": completed_count(None, platform_period({"period": "today"})),
@@ -110,6 +114,8 @@ def shops(request):
         )
     if status in Shop.Status.values:
         queryset = queryset.filter(status=status)
+    elif status != "ALL":
+        queryset = queryset.exclude(status=Shop.Status.ARCHIVED)
     return render(request, "platform/shops.html", {
         "shops": queryset[:200], "status_choices": Shop.Status.choices, "selected_status": status, "query": query,
     })
@@ -136,13 +142,15 @@ def shop_detail(request, shop_uuid):
         "month": completed_count(shop, platform_period({"period": "month", "month": today.month, "year": today.year})),
         "year": completed_count(shop, platform_period({"period": "year", "year": today.year})),
     }
+    if shop.status == Shop.Status.ARCHIVED:
+        activity["total"] = shop.print_jobs.filter(status=PrintJob.Status.COMPLETED).count()
     return render(request, "platform/shop_detail.html", {"shop": shop, "activity": activity})
 
 
 @platform_superuser_required
 @require_GET
 def shop_qr(request, shop_uuid):
-    shop = get_object_or_404(_shop_queryset(), uuid=shop_uuid)
+    shop = get_object_or_404(_shop_queryset().exclude(status=Shop.Status.ARCHIVED), uuid=shop_uuid)
     return render(
         request,
         "platform/shop_qr.html",
@@ -195,27 +203,25 @@ def reactivate_shop(request, shop_uuid):
 @require_http_methods(["GET", "POST"])
 def delete_shop(request, shop_uuid):
     shop = get_object_or_404(_shop_queryset(), uuid=shop_uuid)
+    if shop.status == Shop.Status.ARCHIVED:
+        messages.error(request, "This shop has already been deleted from operations.")
+        return redirect("platform:shop_detail", shop_uuid=shop.uuid)
     if request.method == "POST":
-        if request.POST.get("confirm_name", "") != shop.name:
-            messages.error(request, "Type the exact shop name to confirm deletion.")
+        try:
+            result = remove_shop(actor=request.user, shop=shop,
+                                 confirm_name=request.POST.get("confirm_name", ""))
+        except ValidationError as exc:
+            messages.error(request, " ".join(exc.messages))
+        except DatabaseError:
+            logger.exception("Shop removal failed for shop %s", shop.uuid)
+            messages.error(request, "The shop could not be removed. No records were changed. Please try again.")
+        except Exception:
+            logger.exception("Shop removal failed for shop %s", shop.uuid)
+            messages.error(request, "The shop could not be removed. No records were changed. Please try again.")
         else:
-            try:
-                with transaction.atomic():
-                    locked = get_object_or_404(Shop.objects.select_for_update(), pk=shop.pk)
-                    blocked = any(manager.exists() for manager in (
-                        locked.print_jobs, locked.resumable_uploads, locked.audit_logs,
-                        locked.staff_profiles, locked.memberships, locked.staff_invitations,
-                        locked.feedback,
-                    ))
-                    if not blocked:
-                        locked.delete()
-            except ProtectedError:
-                blocked = True
-            if blocked:
-                messages.error(request, "This shop has protected records and cannot be deleted. Suspend it instead; existing records are preserved.")
-            else:
-                messages.success(request, "Shop deleted.")
-                return redirect("platform:shops")
+            messages.success(request, "Application deleted." if result == "deleted" else
+                             "Shop deleted from active operations. Historical records remain available.")
+            return redirect("platform:shops")
     return render(request, "platform/shop_delete.html", {"shop": shop})
 
 

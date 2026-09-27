@@ -2245,6 +2245,11 @@ textarea:focus {
   color: #883737
 }
 
+.status-archived {
+  background: #e7e9e8;
+  color: #3e5148
+}
+
 .auth-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(380px, 520px);
@@ -3446,6 +3451,10 @@ textarea:focus {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 360px;
   gap: 20px
+}
+
+.platform-detail-grid-archived {
+  grid-template-columns: minmax(0, 1fr)
 }
 
 .detail-section dl {

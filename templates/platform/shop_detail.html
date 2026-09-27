@@ -8,9 +8,10 @@
     <span class="kicker">SHOP DETAIL</span>
     <div class="platform-shop-heading"><h1>{{ shop.name }}</h1><span class="status status-{{ shop.status|lower }}">{{ shop.get_status_display }}</span></div>
     <p>{% if shop.locality %}{{ shop.locality }}{% elif shop.city %}{{ shop.city }}{% else %}Location not provided{% endif %}{% if shop.state %}, {{ shop.state }}{% endif %}</p>
+    {% if shop.status == 'ARCHIVED' %}<p class="platform-action-note">This shop has been removed from active Printeze operations. Historical print activity is retained for reporting.</p>{% endif %}
   </div>
 </div>
-<div class="platform-detail-grid">
+<div class="platform-detail-grid{% if shop.status == 'ARCHIVED' %} platform-detail-grid-archived{% endif %}">
   <div class="platform-detail-main">
     <section class="platform-panel detail-section"><h2>Owner Information</h2><dl>
       <div><dt>Name</dt><dd>{{ shop.owner.get_full_name|default:"Not provided" }}</dd></div>
@@ -25,14 +26,15 @@
       <div><dt>Contact</dt><dd>{{ shop.phone|default:"—" }}</dd></div>
       <div><dt>Submitted</dt><dd>{{ shop.submitted_at|date:"d M Y, g:i A"|default:"Not recorded" }}</dd></div>
     </dl>{% if shop.latitude != None and shop.longitude != None %}<a class="text-link" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat={{ shop.latitude|unlocalize }}&amp;mlon={{ shop.longitude|unlocalize }}#map=17/{{ shop.latitude|unlocalize }}/{{ shop.longitude|unlocalize }}">View registered location on map →</a>{% endif %}</section>
-    <section class="platform-panel detail-section"><h2>Print capabilities</h2><div class="capability-list"><span>{% if shop.supports_bw %}✓{% else %}—{% endif %} B&amp;W</span><span>{% if shop.supports_color %}✓{% else %}—{% endif %} Colour</span><span>{% if shop.supports_a4 %}✓{% else %}—{% endif %} A4</span><span>{% if shop.supports_a3 %}✓{% else %}—{% endif %} A3</span><span>{% if shop.supports_single_sided %}✓{% else %}—{% endif %} Single-sided</span><span>{% if shop.supports_double_sided %}✓{% else %}—{% endif %} Double-sided</span></div></section>
-    <section class="platform-panel detail-section"><div class="panel-heading"><h2>Print Activity</h2><a class="text-link" href="{% url 'platform:reports' %}?shop={{ shop.uuid }}&amp;period=today">View report →</a></div><dl>
+    {% if shop.status != 'ARCHIVED' %}<section class="platform-panel detail-section"><h2>Print capabilities</h2><div class="capability-list"><span>{% if shop.supports_bw %}✓{% else %}—{% endif %} B&amp;W</span><span>{% if shop.supports_color %}✓{% else %}—{% endif %} Colour</span><span>{% if shop.supports_a4 %}✓{% else %}—{% endif %} A4</span><span>{% if shop.supports_a3 %}✓{% else %}—{% endif %} A3</span><span>{% if shop.supports_single_sided %}✓{% else %}—{% endif %} Single-sided</span><span>{% if shop.supports_double_sided %}✓{% else %}—{% endif %} Double-sided</span></div></section>{% endif %}
+    <section class="platform-panel detail-section"><div class="panel-heading"><h2>{% if shop.status == 'ARCHIVED' %}Historical Print Activity{% else %}Print Activity{% endif %}</h2><a class="text-link" href="{% url 'platform:reports' %}?shop={{ shop.uuid }}&amp;period=today">View report →</a></div><dl>
+      {% if shop.status == 'ARCHIVED' %}<div><dt>Total completed jobs</dt><dd>{{ activity.total }}</dd></div>{% endif %}
       <div><dt>Today</dt><dd>{{ activity.today }}</dd></div><div><dt>This week</dt><dd>{{ activity.week }}</dd></div><div><dt>This month</dt><dd>{{ activity.month }}</dd></div><div><dt>This year</dt><dd>{{ activity.year }}</dd></div>
     </dl></section>
   </div>
-  <aside class="platform-detail-aside">
-    <section class="platform-panel platform-actions"><h2>Platform Actions</h2><p class="platform-card-intro">Manage this shop's QR and operating status.</p>
-      <a class="button button-secondary button-wide" href="{% url 'platform:shop_qr' shop.uuid %}">Manage QR</a>
+  {% if shop.status != 'ARCHIVED' %}<aside class="platform-detail-aside">
+    <section class="platform-panel platform-actions"><h2>Platform Actions</h2><p class="platform-card-intro">Manage this shop's operating status.</p>
+      {% if shop.status == 'ACTIVE' or shop.status == 'SUSPENDED' %}<a class="button button-secondary button-wide" href="{% url 'platform:shop_qr' shop.uuid %}">Manage QR</a>{% endif %}
       {% if shop.status == 'PENDING_APPROVAL' %}
       <form method="post" action="{% url 'platform:approve_shop' shop.uuid %}">{% csrf_token %}<button class="button button-wide" type="submit">Approve shop</button></form>
       <form method="post" action="{% url 'platform:reject_shop' shop.uuid %}">{% csrf_token %}<label for="rejection-reason">Rejection reason</label><textarea id="rejection-reason" name="rejection_reason" required maxlength="1000"></textarea><button class="button platform-button-warning button-wide" type="submit">Reject shop</button></form>
@@ -42,7 +44,7 @@
       <form method="post" action="{% url 'platform:reactivate_shop' shop.uuid %}">{% csrf_token %}<button class="button button-wide" type="submit">Reactivate shop</button></form>
       {% elif shop.status == 'REJECTED' %}<p class="platform-action-note">This submission was rejected. The Shopkeeper can update and resubmit it.</p>{% endif %}
     </section>
-    <section class="platform-panel platform-danger-zone"><span class="kicker">DANGER ZONE</span><h2>Delete shop</h2><p>Deleting a shop is permanent and may affect associated platform records. Shops with protected records cannot be deleted.</p><a class="button platform-button-danger button-wide" href="{% url 'platform:delete_shop' shop.uuid %}">Delete shop</a></section>
-  </aside>
+    <section class="platform-panel platform-danger-zone"><span class="kicker">DANGER ZONE</span><h2>{% if shop.status == 'PENDING_APPROVAL' %}Delete application{% else %}Delete shop{% endif %}</h2><p>{% if shop.status == 'PENDING_APPROVAL' %}Remove this pending registration. If protected history exists, the shop will be archived and its records retained.{% else %}Remove this shop permanently from active Printeze operations. Historical print activity will remain available in platform reports.{% endif %}</p><a class="button platform-button-danger button-wide" href="{% url 'platform:delete_shop' shop.uuid %}">{% if shop.status == 'PENDING_APPROVAL' %}Delete application{% else %}Delete shop{% endif %}</a></section>
+  </aside>{% endif %}
 </div>
 {% endblock %}

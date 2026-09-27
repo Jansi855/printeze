@@ -9,6 +9,7 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.mail import send_mail
 from django.db import transaction
+from django.db.models import ProtectedError
 from django.db.models import Count, Q, Sum
 from django.db.models.functions import TruncDate
 from django.urls import reverse
@@ -166,3 +167,46 @@ def transition_shop(*, actor, shop, target_status, rejection_reason="", upload_u
 
             transaction.on_commit(notify_owner)
     return locked
+
+
+def remove_shop(*, actor, shop, confirm_name):
+    """Delete an unused pending application; archive every established shop."""
+    from printing.models import Shop
+
+    if not actor.is_active or not actor.is_superuser:
+        raise PermissionDenied("Only superusers can remove shops.")
+    with transaction.atomic():
+        locked = Shop.objects.select_for_update().get(pk=shop.pk)
+        if locked.status == Shop.Status.ARCHIVED:
+            raise ValidationError("This shop has already been deleted from operations.")
+        if confirm_name != locked.name:
+            raise ValidationError("Type the exact shop name to confirm deletion.")
+
+        protected = any(manager.exists() for manager in (
+            locked.print_jobs, locked.resumable_uploads, locked.audit_logs,
+            locked.staff_profiles, locked.memberships, locked.staff_invitations,
+            locked.feedback,
+        ))
+        if locked.status == Shop.Status.PENDING_APPROVAL and not protected:
+            try:
+                shop_uuid, shop_name = str(locked.uuid), locked.name
+                locked.delete()
+            except ProtectedError:
+                # A newly protected relation must never be removed by a cascade.
+                protected = True
+            else:
+                audit("SHOP_APPLICATION_DELETED", actor=actor, metadata={
+                    "shop_uuid": shop_uuid, "shop_name": shop_name,
+                })
+                return "deleted"
+
+        previous_status = locked.status
+        locked.status = Shop.Status.ARCHIVED
+        locked.is_active = False
+        locked.accepting_jobs = False
+        locked.reviewed_at = timezone.now()
+        locked.reviewed_by = actor
+        locked.save(update_fields=["status", "is_active", "accepting_jobs", "reviewed_at", "reviewed_by"])
+        audit("SHOP_ARCHIVED", actor=actor, shop=locked, obj=locked,
+              metadata={"previous_status": previous_status})
+        return "archived"

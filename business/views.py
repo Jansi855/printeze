@@ -58,10 +58,13 @@ def qr_cache_version(request):
     return version
 
 
-def _owner_shop(request):
+def _owner_shop(request, *, allow_archived=False):
     if request.user.is_superuser:
         raise PermissionDenied("Platform administrators cannot access shop operations.")
-    return get_object_or_404(Shop, owner=request.user)
+    shop = get_object_or_404(Shop, owner=request.user)
+    if shop.status == Shop.Status.ARCHIVED and not allow_archived:
+        raise PermissionDenied("This shop is no longer available for operations.")
+    return shop
 
 
 def _qr_shop(request):
@@ -77,7 +80,7 @@ def _qr_shop(request):
 
 
 def _qr_is_available(request, shop):
-    return request.user.is_superuser or shop.status == Shop.Status.ACTIVE
+    return shop.status != Shop.Status.ARCHIVED and (request.user.is_superuser or shop.status == Shop.Status.ACTIVE)
 
 
 def build_qr_page_context(request, shop, *, platform_mode=False):
@@ -224,7 +227,7 @@ def dashboard(request):
         and not Shop.objects.filter(owner=request.user).exists()
     ):
         return redirect("business:setup")
-    shop = _owner_shop(request)
+    shop = _owner_shop(request, allow_archived=True)
     if shop.status != Shop.Status.ACTIVE:
         return render(request, "business/store_status.html", {"shop": shop})
     today = timezone.localdate()
@@ -267,6 +270,8 @@ def dashboard(request):
 @require_GET
 def dashboard_jobs_fragment(request):
     shop = _owner_shop(request)
+    if shop.status != Shop.Status.ACTIVE:
+        raise PermissionDenied("An active shop is required.")
     jobs = _dashboard_active_jobs(shop)[:8]
     response = render(
         request,
@@ -315,6 +320,8 @@ def submit_shop(request):
 @require_http_methods(["GET", "POST"])
 def settings_view(request):
     shop = _owner_shop(request)
+    if shop.status == Shop.Status.SUSPENDED:
+        return redirect("business:dashboard")
     for day, _label in ShopOpeningHour.Day.choices:
         ShopOpeningHour.objects.get_or_create(
             shop=shop, day_of_week=day, defaults={"is_closed": True}

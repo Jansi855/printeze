@@ -95,7 +95,7 @@
             Shop Settings
           </a>
 
-        {% else %}
+        {% elif shop.status != 'ARCHIVED' and shop.status != 'SUSPENDED' %}
 
           <a
             href="{% url 'business:settings' %}"
@@ -211,7 +211,7 @@
               {{ user.get_full_name|default:user.get_username }}
             </span>
 
-            {% if shop %}
+            {% if shop and shop.status != 'ARCHIVED' %}
               <a
                 href="{% url 'business:account' %}"
                 data-dashboard-link
@@ -219,7 +219,7 @@
                 Account
               </a>
 
-              <a href="{% url 'business:settings' %}" data-dashboard-link>Shop Settings</a>
+              {% if shop.status != 'SUSPENDED' %}<a href="{% url 'business:settings' %}" data-dashboard-link>Shop Settings</a>{% endif %}
             {% endif %}
 
             <form

@@ -63,6 +63,9 @@ class PlatformReportForm(ReportPeriodForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["shop"].queryset = Shop.objects.order_by("name", "pk")
+        self.fields["shop"].label_from_instance = lambda shop: (
+            f"{shop.name} (Deleted)" if shop.status == Shop.Status.ARCHIVED else shop.name
+        )
 
     def clean(self):
         cleaned = super().clean()

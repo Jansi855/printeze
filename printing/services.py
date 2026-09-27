@@ -8,7 +8,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from .models import PrintJob
+from .models import PrintJob, Shop
 from .preview import delete_preview_artifacts
 from .pricing import pricing_snapshot
 
@@ -27,6 +27,10 @@ class UploadFailed(Exception):
     pass
 
 
+class ShopUnavailable(UploadFailed):
+    pass
+
+
 def create_print_jobs(*, form, shop):
     """Save the validated selection together, retaining each job's file lifecycle."""
     batch = uuid.uuid4()
@@ -40,6 +44,10 @@ def create_print_jobs(*, form, shop):
     tiers = list(shop.pricing_tiers.all())
     try:
         with transaction.atomic():
+            locked_shop = Shop.objects.select_for_update().get(pk=shop.pk)
+            if (locked_shop.status != Shop.Status.ACTIVE or not locked_shop.is_active
+                    or not locked_shop.accepting_jobs):
+                raise ShopUnavailable("This shop is no longer accepting print requests.")
             for uploaded in form.documents:
                 filename = Path(uploaded.name).name[:255]
                 price = pricing_snapshot(
@@ -57,6 +65,8 @@ def create_print_jobs(*, form, shop):
                 )
                 jobs.append(job)
                 job.save()
+    except ShopUnavailable:
+        raise
     except Exception as exc:
         # Database rollback does not roll back private storage writes.
         for job in jobs:
