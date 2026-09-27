@@ -1,5 +1,4 @@
 import logging
-import uuid
 from datetime import timedelta
 from decimal import Decimal
 
@@ -53,15 +52,6 @@ def _authorized_job(request, job_uuid):
 
 
 def _shop_for_navigation(request, job=None):
-    if request.user.is_superuser:
-        selected = request.GET.get("shop")
-        if selected:
-            try:
-                selected = uuid.UUID(selected)
-            except (TypeError, ValueError):
-                raise Http404("Shop unavailable")
-            return get_object_or_404(Shop, uuid=selected)
-        return job.shop if job else None
     try:
         return request.user.owned_shop
     except Shop.DoesNotExist:
@@ -69,16 +59,10 @@ def _shop_for_navigation(request, job=None):
 
 
 def _jobs_for_request(request):
-    jobs = jobs_for_user(request.user)
-    shop = _shop_for_navigation(request)
-    if request.user.is_superuser and request.GET.get("shop"):
-        jobs = jobs.filter(shop=shop)
-    return jobs
+    return jobs_for_user(request.user)
 
 
 def _shop_suffix(request, shop=None):
-    if request.user.is_superuser and shop:
-        return f"?shop={shop.uuid}"
     return ""
 
 

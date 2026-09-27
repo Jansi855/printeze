@@ -116,9 +116,9 @@ class PrintShopFeedbackTests(TestCase):
     def test_superuser_cannot_use_dashboard_shop_override_to_submit_feedback(self):
         user = get_user_model().objects.create_superuser("feedback-admin", "admin@example.com", "Feedback-test-72!")
         self.client.force_login(user)
-        self.assertEqual(self.client.post(f"{self.url}?shop={self.shop.uuid}", self.data).status_code, 404)
+        self.assertEqual(self.client.post(f"{self.url}?shop={self.shop.uuid}", self.data).status_code, 403)
         page = self.client.get(f"{reverse('business:dashboard')}?shop={self.shop.uuid}")
-        self.assertNotContains(page, "data-feedback-open")
+        self.assertRedirects(page, reverse("platform:dashboard"))
         self.assertFalse(PrintShopFeedback.objects.exists())
 
     def test_csrf_is_required_and_valid_token_is_accepted(self):
@@ -200,7 +200,7 @@ class PrintShopFeedbackTests(TestCase):
         user.is_superuser = True
         user.save(update_fields=["is_superuser"])
         response = self.client.get(f"{reverse('business:dashboard')}?shop={self.shop.uuid}")
-        self.assertNotContains(response, "data-feedback-reminder")
+        self.assertRedirects(response, reverse("platform:dashboard"))
 
     def test_reminder_is_not_rendered_on_feedback_or_success_page(self):
         self.assertNotContains(self.client.get(self.url), "data-feedback-reminder")

@@ -1,4 +1,5 @@
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods
 
@@ -9,6 +10,8 @@ from .feedback_forms import PrintShopFeedbackForm
 @login_required(login_url="login")
 @require_http_methods(["GET", "POST"])
 def feedback(request):
+    if request.user.is_superuser:
+        raise PermissionDenied("Platform administrators cannot submit shopkeeper feedback.")
     shop = get_object_or_404(Shop, owner=request.user)
     rating = request.GET.get("rating", "")
     initial = {"rating": rating} if rating in {"1", "2", "3", "4", "5"} else {}
@@ -26,6 +29,8 @@ def feedback(request):
 @login_required(login_url="login")
 @require_GET
 def feedback_success(request):
+    if request.user.is_superuser:
+        raise PermissionDenied("Platform administrators cannot access shopkeeper feedback.")
     shop = get_object_or_404(Shop, owner=request.user)
     if request.session.get("printeze_feedback_submitted") != shop.pk:
         return redirect("business:feedback")

@@ -16,4 +16,5 @@ urlpatterns = [
     path("shops/<uuid:shop_uuid>/reject/", views.reject_shop, name="reject_shop"),
     path("shops/<uuid:shop_uuid>/suspend/", views.suspend_shop, name="suspend_shop"),
     path("shops/<uuid:shop_uuid>/reactivate/", views.reactivate_shop, name="reactivate_shop"),
+    path("shops/<uuid:shop_uuid>/delete/", views.delete_shop, name="delete_shop"),
 ]

@@ -3028,7 +3028,7 @@ textarea:focus {
   .site-header>nav .nav-logout button {
     width: 100%;
     padding: 10px 12px;
-    text-align: left
+    text-align: left;
   }
 }
 
@@ -3251,17 +3251,6 @@ textarea:focus {
   max-width: 700px
 }
 
-.platform-badge {
-  border: 1px solid #a1bc5e;
-  background: #e9f5c9;
-  color: #405916;
-  border-radius: 99px;
-  padding: 7px 11px;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: .12em
-}
-
 .platform-stats {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -3405,21 +3394,6 @@ textarea:focus {
 
 .recent-shop small {
   color: var(--muted)
-}
-
-.technical-panel {
-  background: #17251f;
-  color: #fff
-}
-
-.technical-panel p {
-  color: #b9c3bd
-}
-
-.technical-panel .button-secondary {
-  background: transparent;
-  color: #fff;
-  border-color: #647169
 }
 
 .platform-filters {
@@ -3566,11 +3540,6 @@ textarea:focus {
   .platform-title {
     align-items: flex-start;
     display: block
-  }
-
-  .platform-badge {
-    display: inline-flex;
-    margin-top: 12px
   }
 
   .platform-stats {
@@ -3796,39 +3765,6 @@ textarea:focus-visible {
 
 .footer-heart {
   color: #c65370
-}
-
-.site-settings-form {
-  max-width: 900px
-}
-
-.site-settings-form fieldset {
-  min-width: 0
-}
-
-.site-settings-form legend {
-  font: 800 22px Manrope;
-  padding: 0 8px
-}
-
-.site-settings-form .form-group {
-  margin-bottom: 20px
-}
-
-.site-settings-form label {
-  display: block;
-  font-weight: 700;
-  margin-bottom: 6px
-}
-
-.site-settings-form small {
-  display: block;
-  color: var(--muted);
-  margin-top: 6px
-}
-
-.site-settings-form .errorlist {
-  color: var(--danger)
 }
 
 .about-preview {
@@ -6464,7 +6400,6 @@ textarea:focus-visible {
 .qr-save-state:empty,.qr-action-error:empty{display:none}
 .qr-platform-manager>.back-link{display:inline-flex;margin-bottom:18px}
 .qr-admin-notice{width:min(100%,720px);margin:14px auto 0;padding:12px 16px;border:1px solid #e4d8a9;border-radius:12px;background:#fff9df;color:#665525;font-size:13px;line-height:1.5}
-.platform-actions>.button{margin-bottom:14px}
 @keyframes qr-editor-open{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:900px){.qr-customizer.is-editing .qr-management-layout{width:min(100%,720px);grid-template-columns:1fr}}
 @media(max-width:480px){.qr-management-layout{margin-top:16px}.qr-live-card{padding:12px}.qr-live-card .qr-preview-stage{padding:12px}.qr-export-actions{display:grid;grid-template-columns:1fr}.qr-export-actions .button{width:100%}.qr-main-actions>.button{width:100%;justify-content:center}.qr-controls-card{padding:18px}}
@@ -6476,3 +6411,132 @@ textarea:focus-visible {
 
 @media(min-width:901px){.shopkeeper-stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(min-width:481px) and (max-width:900px){.shopkeeper-stats article:last-child{grid-column:auto}}
+
+/* Aggregate platform reporting and confirmed shop deletion. */
+.platform-report-filters .form-group { margin: 0; min-width: 0 }
+.platform-report-fields { display: grid; grid-template-columns: minmax(200px,1.3fr) minmax(170px,1fr) repeat(2,minmax(150px,1fr)); gap: 16px; align-items: start; max-width: 960px }
+.platform-report-fields .platform-field-year { max-width: 180px }
+.platform-report-actions { display: flex; justify-content: flex-end; max-width: 960px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line) }
+.platform-report-actions .button { min-width: 150px }
+.platform-report-result { margin-block: 22px }
+.platform-report-result h2 { margin: 8px 0 18px }
+.platform-report-stats { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 0 }
+.platform-report-note { margin: 16px 0 0; color: #64756a; font-size: 13px }
+.platform-breakdown-table { min-width: 0 }
+.platform-empty-report { margin-top: 20px; padding: 24px; border: 1px dashed #cbd8c9; border-radius: 12px; background: #f8faf6; text-align: center }
+.platform-empty-report strong { display: block; font: 800 17px Manrope,sans-serif }
+.platform-empty-report p { margin: 5px 0 0; color: var(--muted); font-size: 14px }
+.platform-delete-confirmation { max-width: 720px }
+.platform-delete-confirmation form { display: grid; gap: 12px; max-width: 400px; margin-top: 22px }
+.platform-delete-confirmation input { width: 100% }
+.platform-delete-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 8px }
+
+/* Shared Platform dashboard details. */
+.platform-body .platform-shell { min-width: 0 }
+.platform-body .platform-panel, .platform-body .platform-stats article { border-color: #dde5dc }
+.platform-overview-stats article { min-width: 0; box-shadow: 0 8px 24px rgba(20,36,29,.035) }
+.platform-overview-stats span { min-height: 2.8em; line-height: 1.4 }
+.platform-dashboard-grid { grid-template-columns: minmax(0,1fr) minmax(280px,340px); align-items: stretch; margin-bottom: 20px }
+.platform-dashboard-grid > .platform-panel { margin-bottom: 0 }
+.platform-activity-chart { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 12px; height: 210px; margin: 24px 0 18px; padding: 0 10px }
+.platform-chart-day { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; color: #506457 }
+.platform-chart-track { display: flex; align-items: end; width: 100%; height: 150px; padding: 0 5px; border-bottom: 1px solid #d9e4d8; background: repeating-linear-gradient(to top, #edf2eb 0, #edf2eb 1px, transparent 1px, transparent 38px) }
+.platform-chart-bar { display: block; width: min(100%,46px); min-height: 0; margin-inline: auto; border-radius: 7px 7px 0 0; background: linear-gradient(180deg,#6da665,#275d40) }
+.platform-chart-day strong { font: 800 12px Manrope,sans-serif }
+.platform-chart-day small { color: var(--muted); font-size: 11px }
+.platform-activity-totals { display: flex; flex-wrap: wrap; gap: 10px; border-top: 1px solid var(--line); padding-top: 16px }
+.platform-activity-totals span { display: inline-flex; gap: 8px; align-items: center; border-radius: 9px; background: #f4f7f2; padding: 8px 12px; color: var(--muted); font-size: 12px }
+.platform-activity-totals strong { color: #214b35; font: 800 15px Manrope,sans-serif }
+.platform-quick-actions h2 { margin: 5px 0 16px }
+.platform-quick-actions > a { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 0; border-top: 1px solid var(--line); font-weight: 750; color: #244834 }
+.platform-quick-actions > a:hover, .platform-quick-actions > a:focus-visible { color: #397f53 }
+.platform-quick-actions > a small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; font-weight: 500 }
+.platform-table td, .platform-table th { white-space: nowrap }
+.platform-table td:first-child, .platform-table td:nth-child(2) { white-space: normal; overflow-wrap: anywhere }
+.platform-shops-table { min-width: 1040px }
+.platform-shops-table th:first-child, .platform-shops-table td:first-child { min-width: 180px }
+.platform-shops-table th:nth-child(2), .platform-shops-table td:nth-child(2) { min-width: 200px; overflow-wrap: break-word }
+.platform-table .numeric { text-align: right; font-variant-numeric: tabular-nums }
+.platform-report-filters [hidden] { display: none !important }
+.platform-report-stats article small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px }
+.platform-settings-layout { display: grid; grid-template-columns: 235px minmax(0,1fr); gap: 20px; align-items: start }
+.platform-settings-nav { position: sticky; top: 18px; display: grid; gap: 4px; margin: 0 }
+.platform-settings-nav h2 { margin: 2px 0 10px }
+.platform-settings-nav a { display: block; padding: 10px 12px; border-radius: 9px; color: #31533e; font-weight: 700 }
+.platform-settings-nav a:hover, .platform-settings-nav a:focus-visible { background: #eaf2e8 }
+.platform-settings-layout .site-settings-form { min-width: 0 }
+.platform-settings-card { scroll-margin-top: 20px }
+.platform-settings-card h2 { margin: 0 0 18px }
+.platform-settings-fields { display: grid; gap: 20px }
+.platform-settings-fields .form-group { margin: 0 }
+.platform-settings-fields .platform-field { max-width: 680px }
+.platform-settings-fields [data-field="contact_email"] { max-width: 480px }
+.platform-settings-fields [data-field="contact_phone"] { max-width: 300px }
+.platform-settings-fields [data-field="about_content"], .platform-settings-fields [data-field="terms_content"], .platform-settings-fields [data-field="terms_governing_law"] { max-width: 820px }
+.platform-settings-fields [data-field="terms_effective_date"] { max-width: 250px }
+.platform-settings-fields [data-field="about_content"] textarea { height: 220px }
+.platform-settings-fields [data-field="terms_content"] textarea { height: 150px }
+.platform-settings-submit { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 0 28px }
+.platform-settings-submit p { margin: 0; color: var(--muted); font-size: 13px }
+.platform-shop-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 12px }
+.platform-shop-heading h1 { margin-bottom: 2px }
+.platform-shop-heading .status { padding: 5px 10px; border: 1px solid currentColor; font-size: 11px !important }
+.platform-detail-main, .platform-detail-aside { min-width: 0 }
+.platform-card-intro, .platform-action-note { margin: 0 0 18px; color: var(--muted); font-size: 14px }
+.platform-actions .button { min-height: 46px }
+.platform-actions form { margin-top: 12px }
+.platform-actions textarea { min-height: 84px }
+.platform-danger-zone { border-color: #ead6d3 !important }
+.platform-danger-zone .kicker { color: #a13636 }
+.platform-danger-zone h2 { margin: 5px 0 8px }
+.platform-danger-zone p { margin: 0 0 18px; color: var(--muted); font-size: 13px }
+.platform-body .platform-field label, .platform-delete-confirmation label { display: block; margin-bottom: 7px; color: #32483a; font-size: 13px; font-weight: 750 }
+.platform-body .platform-field input:not([type="checkbox"]), .platform-body .platform-field select, .platform-body .platform-field textarea, .platform-delete-confirmation input { display: block; width: 100%; max-width: 100%; min-width: 0; min-height: 46px; padding: 10px 13px; border: 1px solid #cbd7cc; border-radius: 10px; background-color: #fff; color: var(--ink); font: inherit; box-shadow: 0 1px 2px rgba(20,36,29,.025) }
+.platform-body .platform-field textarea { min-height: 110px; resize: vertical; line-height: 1.5 }
+.platform-body .platform-field input::placeholder, .platform-body .platform-field textarea::placeholder { color: #8a978d }
+.platform-body .platform-field input:focus-visible, .platform-body .platform-field select:focus-visible, .platform-body .platform-field textarea:focus-visible, .platform-delete-confirmation input:focus-visible { outline: 3px solid rgba(58,125,80,.2); outline-offset: 1px; border-color: #357850 }
+.platform-body .platform-field.has-error input, .platform-body .platform-field.has-error select, .platform-body .platform-field.has-error textarea { border-color: #ba4a4a }
+.platform-field-help { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; line-height: 1.5 }
+.platform-field-errors .errorlist, .platform-field > .errorlist, .platform-form-errors .errorlist { margin: 6px 0 0; padding: 0; list-style: none; color: #a23131; font-size: 12px }
+.platform-form-errors { margin: 14px 0; padding: 10px 13px; border: 1px solid #e8bcbc; border-radius: 10px; background: #fff5f4 }
+.platform-body .button:focus-visible, .platform-body .danger-button:focus-visible, .platform-header a:focus-visible, .platform-header button:focus-visible, .platform-settings-nav a:focus-visible { outline: 3px solid #a5d273; outline-offset: 3px }
+.platform-body .button:disabled, .platform-body .danger-button:disabled { opacity: .55; cursor: not-allowed; transform: none; box-shadow: none }
+.platform-body .platform-button-warning { background: #fff8eb; border-color: #cc9850; color: #7b4a0b }
+.platform-body .platform-button-warning:hover { background: #fff0d5; box-shadow: 0 5px 14px rgba(123,74,11,.1) }
+.platform-body .platform-button-danger { background: #aa3737; border-color: #aa3737; color: #fff }
+.platform-body .platform-button-danger:hover { background: #8d2727; border-color: #8d2727; box-shadow: 0 5px 14px rgba(120,30,30,.18) }
+.platform-body .danger-button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px }
+.platform-body .danger-button:hover { background: #fff1f0 }
+.qr-platform-manager .qr-work-card { border-color: #dde5dc; border-radius: 18px; box-shadow: 0 12px 35px rgba(20,36,29,.05) }
+.qr-platform-manager .qr-management-layout, .qr-platform-manager.is-editing .qr-management-layout { width: 100%; grid-template-columns: minmax(0,1fr) minmax(280px,350px); margin-top: 24px }
+.qr-platform-manager .qr-live-card { grid-column: 1; grid-row: 1 / span 2 }
+.qr-platform-manager .qr-live-card .qr-card-heading { display: block; padding-bottom: 14px }
+.qr-platform-manager .qr-live-card .qr-preview-stage { margin-top: 18px }
+.qr-platform-actions-card { grid-column: 2 }
+.qr-platform-actions-card h2 { margin: 0 0 6px; font: 800 22px Manrope,sans-serif }
+.qr-platform-actions-card p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5 }
+.qr-platform-actions-card .qr-main-actions { justify-items: stretch; padding-top: 22px }
+.qr-platform-actions-card .qr-main-actions > .button, .qr-platform-actions-card .qr-export-actions .button { width: 100%; min-width: 0; justify-content: center }
+.qr-platform-actions-card .qr-export-actions { display: grid; grid-template-columns: 1fr }
+.qr-platform-manager.is-editing .qr-controls-card { grid-column: 2 }
+@media(max-width:1050px) {
+  .platform-dashboard-grid, .platform-settings-layout { grid-template-columns: 1fr }
+  .platform-report-fields { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .platform-settings-nav { position: static; display: flex; flex-wrap: wrap; align-items: center; gap: 6px }
+  .platform-settings-nav .kicker, .platform-settings-nav h2 { display: none }
+  .qr-platform-manager .qr-management-layout, .qr-platform-manager.is-editing .qr-management-layout { grid-template-columns: 1fr }
+  .qr-platform-manager .qr-live-card, .qr-platform-actions-card, .qr-platform-manager.is-editing .qr-controls-card { grid-column: 1; grid-row: auto }
+}
+@media(max-width:700px) {
+  .platform-report-fields { grid-template-columns: 1fr }
+  .platform-report-actions { justify-content: stretch }
+  .platform-report-actions .button { width: 100% }
+  .platform-settings-submit { align-items: stretch; flex-direction: column }
+  .platform-settings-submit .button { width: 100% }
+  .platform-activity-chart { gap: 5px; padding: 0; height: 190px }
+  .platform-chart-track { height: 135px; padding: 0 2px }
+  .platform-activity-totals span { flex: 1 1 auto; justify-content: space-between }
+  .platform-settings-nav { padding: 12px }
+  .platform-settings-nav a { padding: 8px }
+  .platform-header nav.open a, .platform-header nav.open button { text-align: left; width: 100% }
+}

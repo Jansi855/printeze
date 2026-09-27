@@ -1,17 +1,23 @@
+from datetime import timedelta
 from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import Count, Q
+from django.db import transaction
+from django.db.models import Count, ProtectedError, Q
+from django.db.models.functions import TruncDate
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from django.conf import settings
 from core.forms import SiteSettingsForm
 from core.models import SiteSettings
 
 from printing.models import PrintJob, Shop
+from .forms import PlatformReportForm
+from .platform_reporting import build_platform_report, completed_count, platform_period
 from .services import transition_shop
 from .views import build_qr_page_context
 
@@ -61,8 +67,33 @@ def dashboard(request):
     )
     pending_shops = _shop_queryset().filter(status=Shop.Status.PENDING_APPROVAL).order_by("submitted_at", "created_at")[:8]
     recent_shops = _shop_queryset().order_by("-created_at")[:6]
+    today = timezone.localdate()
+    activity = {
+        "today": completed_count(None, platform_period({"period": "today"})),
+        "month": completed_count(None, platform_period({"period": "month", "month": today.month, "year": today.year})),
+        "year": completed_count(None, platform_period({"period": "year", "year": today.year})),
+    }
+    week_start = today - timedelta(days=6)
+    week_period = platform_period({"period": "range", "start_date": week_start, "end_date": today})
+    daily_counts = dict(
+        PrintJob.objects.filter(
+            status=PrintJob.Status.COMPLETED,
+            printed_at__gte=week_period["start"],
+            printed_at__lt=week_period["end"],
+        ).order_by().annotate(day=TruncDate("printed_at"))
+        .values("day").annotate(count=Count("pk")).values_list("day", "count")
+    )
+    peak = max(daily_counts.values(), default=0)
+    activity_days = [
+        {"label": (week_start + timedelta(days=offset)).strftime("%a"),
+         "date": week_start + timedelta(days=offset),
+         "count": daily_counts.get(week_start + timedelta(days=offset), 0),
+         "height": round(100 * daily_counts.get(week_start + timedelta(days=offset), 0) / peak) if peak else 0}
+        for offset in range(7)
+    ]
     return render(request, "platform/dashboard.html", {
-        "shop_stats": shop_stats, "job_stats": job_stats, "pending_shops": pending_shops, "recent_shops": recent_shops,
+        "shop_stats": shop_stats, "job_stats": job_stats, "pending_shops": pending_shops,
+        "recent_shops": recent_shops, "activity": activity, "activity_days": activity_days,
     })
 
 
@@ -71,7 +102,7 @@ def dashboard(request):
 def shops(request):
     query = request.GET.get("q", "").strip()
     status = request.GET.get("status", "").upper()
-    queryset = _shop_queryset().order_by("-created_at")
+    queryset = _shop_queryset().annotate(total_jobs=Count("print_jobs")).order_by("-created_at")
     if query:
         queryset = queryset.filter(
             Q(name__icontains=query) | Q(city__icontains=query) | Q(owner__email__icontains=query)
@@ -95,14 +126,17 @@ def approvals(request):
 @require_GET
 def shop_detail(request, shop_uuid):
     shop = get_object_or_404(_shop_queryset(), uuid=shop_uuid)
-    job_stats = shop.print_jobs.aggregate(
-        total=Count("pk"),
-        pending=Count("pk", filter=Q(status=PrintJob.Status.PENDING)),
-        completed=Count("pk", filter=Q(status=PrintJob.Status.COMPLETED)),
-        cancelled=Count("pk", filter=Q(status=PrintJob.Status.CANCELLED)),
-        expired=Count("pk", filter=Q(status=PrintJob.Status.EXPIRED)),
-    )
-    return render(request, "platform/shop_detail.html", {"shop": shop, "job_stats": job_stats})
+    today = timezone.localdate()
+    activity = {
+        "today": completed_count(shop, platform_period({"period": "today"})),
+        "week": completed_count(shop, platform_period({
+            "period": "range", "start_date": today - timedelta(days=today.weekday()),
+            "end_date": today,
+        })),
+        "month": completed_count(shop, platform_period({"period": "month", "month": today.month, "year": today.year})),
+        "year": completed_count(shop, platform_period({"period": "year", "year": today.year})),
+    }
+    return render(request, "platform/shop_detail.html", {"shop": shop, "activity": activity})
 
 
 @platform_superuser_required
@@ -158,23 +192,47 @@ def reactivate_shop(request, shop_uuid):
 
 
 @platform_superuser_required
+@require_http_methods(["GET", "POST"])
+def delete_shop(request, shop_uuid):
+    shop = get_object_or_404(_shop_queryset(), uuid=shop_uuid)
+    if request.method == "POST":
+        if request.POST.get("confirm_name", "") != shop.name:
+            messages.error(request, "Type the exact shop name to confirm deletion.")
+        else:
+            try:
+                with transaction.atomic():
+                    locked = get_object_or_404(Shop.objects.select_for_update(), pk=shop.pk)
+                    blocked = any(manager.exists() for manager in (
+                        locked.print_jobs, locked.resumable_uploads, locked.audit_logs,
+                        locked.staff_profiles, locked.memberships, locked.staff_invitations,
+                        locked.feedback,
+                    ))
+                    if not blocked:
+                        locked.delete()
+            except ProtectedError:
+                blocked = True
+            if blocked:
+                messages.error(request, "This shop has protected records and cannot be deleted. Suspend it instead; existing records are preserved.")
+            else:
+                messages.success(request, "Shop deleted.")
+                return redirect("platform:shops")
+    return render(request, "platform/shop_delete.html", {"shop": shop})
+
+
+@platform_superuser_required
 @require_GET
 def reports(request):
-    totals = PrintJob.objects.aggregate(
-        total=Count("pk"),
-        pending=Count("pk", filter=Q(status=PrintJob.Status.PENDING)),
-        printing=Count("pk", filter=Q(status=PrintJob.Status.PRINTING)),
-        completed=Count("pk", filter=Q(status=PrintJob.Status.COMPLETED)),
-        cancelled=Count("pk", filter=Q(status=PrintJob.Status.CANCELLED)),
-        expired=Count("pk", filter=Q(status=PrintJob.Status.EXPIRED)),
-    )
-    by_shop = Shop.objects.annotate(
-        total_requests=Count("print_jobs"),
-        completed_requests=Count("print_jobs", filter=Q(print_jobs__status=PrintJob.Status.COMPLETED)),
-        pending_requests=Count("print_jobs", filter=Q(print_jobs__status__in=[PrintJob.Status.PENDING, PrintJob.Status.PRINTING])),
-    ).order_by("-total_requests", "name")[:100]
-    shop_counts = Shop.objects.aggregate(
-        total=Count("pk"), active=Count("pk", filter=Q(status=Shop.Status.ACTIVE)),
-        pending=Count("pk", filter=Q(status=Shop.Status.PENDING_APPROVAL)),
-    )
-    return render(request, "platform/reports.html", {"totals": totals, "by_shop": by_shop, "shop_counts": shop_counts})
+    params = request.GET.copy()
+    if not params.get("period"):
+        params["period"] = "today"
+    form = PlatformReportForm(params)
+    report = None
+    if form.is_valid():
+        report = build_platform_report(form.cleaned_data["shop"], platform_period(form.cleaned_data))
+    response = render(request, "platform/reports.html", {
+        "form": form, "report": report,
+        "selected_period": params["period"],
+        "is_platform_scope": report is not None and form.cleaned_data["shop"] is None,
+    }, status=200 if report else 400)
+    response["Cache-Control"] = "private, no-store"
+    return response

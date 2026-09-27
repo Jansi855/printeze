@@ -8,7 +8,7 @@ import qrcode
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db import transaction
@@ -60,10 +60,20 @@ def qr_cache_version(request):
 
 def _owner_shop(request):
     if request.user.is_superuser:
-        shop_uuid = request.GET.get("shop")
-        if shop_uuid:
-            return get_object_or_404(Shop, uuid=shop_uuid)
+        raise PermissionDenied("Platform administrators cannot access shop operations.")
     return get_object_or_404(Shop, owner=request.user)
+
+
+def _qr_shop(request):
+    if request.user.is_superuser:
+        shop_uuid = request.GET.get("shop")
+        if not shop_uuid:
+            raise Http404("Select a shop for QR administration.")
+        try:
+            return get_object_or_404(Shop, uuid=shop_uuid)
+        except ValidationError as exc:
+            raise Http404("Shop unavailable") from exc
+    return _owner_shop(request)
 
 
 def _qr_is_available(request, shop):
@@ -170,6 +180,8 @@ def register(request):
 @login_required(login_url="login")
 @require_http_methods(["GET", "POST"])
 def setup(request):
+    if request.user.is_superuser:
+        raise PermissionDenied("Platform administrators cannot register a shop.")
     if Shop.objects.filter(owner=request.user).exists():
         return redirect("business:dashboard")
     form = ShopSetupForm(request.POST or None)
@@ -205,7 +217,7 @@ def setup(request):
 
 @login_required(login_url="login")
 def dashboard(request):
-    if request.user.is_superuser and not request.GET.get("shop"):
+    if request.user.is_superuser:
         return redirect("platform:dashboard")
     if (
         not request.user.is_superuser
@@ -354,7 +366,9 @@ def settings_view(request):
 
 @login_required(login_url="login")
 def qr_page(request):
-    shop = _owner_shop(request)
+    shop = _qr_shop(request)
+    if request.user.is_superuser:
+        return redirect("platform:shop_qr", shop_uuid=shop.uuid)
     if shop.status != Shop.Status.ACTIVE:
         messages.error(
             request, "QR publishing is available after your store is approved."
@@ -389,7 +403,7 @@ def _qr_response(request, shop, download=False):
 
 @login_required(login_url="login")
 def qr_image(request):
-    shop = _owner_shop(request)
+    shop = _qr_shop(request)
     if not _qr_is_available(request, shop):
         raise Http404("QR unavailable")
     return _qr_response(request, shop, request.GET.get("download") == "1")
@@ -424,7 +438,7 @@ def _png_response(image, filename, *, attachment, dpi=300):
 
 @login_required(login_url="login")
 def qr_poster_image(request):
-    shop = _owner_shop(request)
+    shop = _qr_shop(request)
     if not _qr_is_available(request, shop):
         raise Http404("QR unavailable")
     try:
@@ -442,7 +456,7 @@ def qr_poster_image(request):
 @login_required(login_url="login")
 @require_GET
 def qr_poster_preview(request):
-    shop = _owner_shop(request)
+    shop = _qr_shop(request)
     if not _qr_is_available(request, shop):
         raise Http404("QR unavailable")
     try:
@@ -456,7 +470,7 @@ def qr_poster_preview(request):
 @login_required(login_url="login")
 @require_POST
 def qr_design_save(request):
-    shop = _owner_shop(request)
+    shop = _qr_shop(request)
     if not _qr_is_available(request, shop):
         raise Http404("QR unavailable")
     try:
@@ -474,7 +488,7 @@ def qr_design_save(request):
 @login_required(login_url="login")
 @require_POST
 def qr_design_reset(request):
-    shop = _owner_shop(request)
+    shop = _qr_shop(request)
     if not _qr_is_available(request, shop):
         raise Http404("QR unavailable")
     defaults = PosterSettings()
@@ -488,7 +502,7 @@ def qr_design_reset(request):
 
 @login_required(login_url="login")
 def qr_poster(request):
-    shop = _owner_shop(request)
+    shop = _qr_shop(request)
     if not _qr_is_available(request, shop):
         raise Http404("QR unavailable")
     try:
@@ -509,7 +523,7 @@ def analytics(request, *, export_format=None):
         shop = _owner_shop(request)
     except ValidationError:
         raise Http404("Shop unavailable")
-    if not request.user.is_superuser and shop.status != Shop.Status.ACTIVE:
+    if shop.status != Shop.Status.ACTIVE:
         return redirect("business:dashboard")
     jobs = shop.print_jobs.all()
     today = timezone.localdate()
@@ -563,8 +577,6 @@ def analytics(request, *, export_format=None):
             response["X-Content-Type-Options"] = "nosniff"
             return response
         filter_params = period["params"].copy()
-        if request.user.is_superuser:
-            filter_params["shop"] = str(shop.uuid)
         export_query = urlencode(filter_params)
         report_jobs = Paginator(report["jobs"], 50).get_page(request.GET.get("page"))
     if report_jobs is not None:
@@ -597,7 +609,7 @@ def analytics_pdf(request):
 @login_required(login_url="login")
 def activity(request):
     shop = _owner_shop(request)
-    if not request.user.is_superuser and shop.status != Shop.Status.ACTIVE:
+    if shop.status != Shop.Status.ACTIVE:
         return redirect("business:dashboard")
     return render(
         request,

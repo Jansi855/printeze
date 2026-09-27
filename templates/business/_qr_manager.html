@@ -5,13 +5,13 @@
   data-download-url="{% url 'business:qr_poster_image' %}{{ endpoint_suffix }}"
   data-print-url="{% url 'business:qr_poster' %}{{ endpoint_suffix }}"
   data-save-url="{% url 'business:qr_design_save' %}{{ endpoint_suffix }}">
-  {% if platform_mode %}<a class="back-link" href="{% url 'platform:shop_detail' shop.uuid %}">← Back to shop</a>{% endif %}
+  {% if platform_mode %}<a class="back-link" href="{% url 'platform:shop_detail' shop.uuid %}">← Back to shop details</a>{% endif %}
   <div class="{% if platform_mode %}platform-title{% else %}dashboard-title{% endif %} qr-page-heading">
     <div>
       <span class="kicker">{% if platform_mode %}SHOP QR MANAGEMENT{% else %}SHOP QR{% endif %}</span>
-      <h1>{% if platform_mode %}{{ shop.name }}{% else %}Your Customer Upload QR{% endif %}</h1>
+      <h1>{% if platform_mode %}Manage QR{% else %}Your Customer Upload QR{% endif %}</h1>
       {% if platform_mode %}
-        <p>{% if shop.locality %}{{ shop.locality }}{% elif shop.city %}{{ shop.city }}{% endif %}{% if shop.state %}{% if shop.locality or shop.city %}, {% endif %}{{ shop.state }}{% endif %}</p>
+        <p>Shop: {{ shop.name }}{% if shop.city %} · {{ shop.city }}{% endif %}</p>
       {% else %}
         <p>Customers can scan this code to upload documents directly to your shop.</p>
       {% endif %}
@@ -20,10 +20,12 @@
   {% if platform_mode and shop.status != 'ACTIVE' %}<p class="qr-admin-notice">This shop is currently {{ shop.get_status_display|lower }}. QR customization does not change shop status.</p>{% endif %}
   <div class="qr-management-layout">
     <section class="qr-work-card qr-live-card" aria-label="Poster preview">
+      {% if platform_mode %}<div class="qr-card-heading"><h2>QR Preview</h2></div>{% endif %}
       <div class="qr-preview-stage">
         <span class="qr-updating" id="qr-updating" hidden>Updating preview…</span>
         <img class="qr-poster-preview" id="qr-live-preview" src="{% url 'business:qr_poster_preview' %}{{ endpoint_suffix }}" alt="QR poster for {{ shop.name }}">
       </div>
+      {% if platform_mode %}</section><aside class="qr-work-card qr-platform-actions-card" aria-label="QR Actions"><h2>QR Actions</h2><p>Download, print, or customize this shop's existing QR poster.</p>{% endif %}
       <div class="qr-main-actions" id="qr-main-actions">
         <button class="button button-secondary" id="qr-customize" type="button" aria-expanded="false" aria-controls="qr-customization-panel">⚙ Customize QR</button>
         <div class="qr-export-actions">
@@ -33,7 +35,7 @@
       </div>
       <p class="qr-action-error" id="qr-action-error" role="alert"></p>
       <p class="qr-save-state" id="qr-save-state" role="status" aria-live="polite"></p>
-    </section>
+    {% if platform_mode %}</aside>{% else %}</section>{% endif %}
     <section class="qr-work-card qr-controls-card" id="qr-customization-panel" aria-label="Customize QR" hidden>
       <div class="qr-card-heading"><h2>Customize QR</h2></div>
       <form id="qr-design-form" novalidate>

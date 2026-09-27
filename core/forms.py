@@ -28,7 +28,7 @@ class SiteSettingsForm(forms.ModelForm):
         # Require an explicitly supplied full URL, rather than URLField's scheme inference.
         for name in ("linkedin_url", "instagram_url", "x_url", "youtube_url", "facebook_url"):
             raw = self.data.get(name, "").strip()
-            if raw and not raw.lower().startswith(("https://", "http://")):
+            if raw and name not in self.errors and not raw.lower().startswith(("https://", "http://")):
                 self.add_error(name, "Enter a full URL beginning with https:// or http://.")
         return data
 

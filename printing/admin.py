@@ -3,16 +3,11 @@ from django.urls import reverse
 from django.utils.html import format_html
 from django.core.exceptions import ValidationError
 
-from .models import PrintJob, Shop, ShopPricingTier, ShopRequestField
+from .models import Shop, ShopRequestField
 
 
 class ShopRequestFieldInline(admin.TabularInline):
     model = ShopRequestField
-    extra = 0
-
-
-class ShopPricingTierInline(admin.TabularInline):
-    model = ShopPricingTier
     extra = 0
 
 
@@ -24,11 +19,15 @@ class ShopAdmin(admin.ModelAdmin):
     search_fields = ("name", "slug", "city", "owner__email")
     readonly_fields = ("uuid", "slug", "created_at", "submitted_at", "reviewed_at", "reviewed_by")
     actions = ("approve_shops", "reject_shops", "suspend_shops", "reactivate_shops")
-    inlines = (ShopRequestFieldInline, ShopPricingTierInline)
+    inlines = (ShopRequestFieldInline,)
+
+    def has_delete_permission(self, request, obj=None):
+        # Use the typed-name Platform confirmation and protected-record guard.
+        return False
 
     @admin.display(description="Reports")
     def reports(self, obj):
-        return format_html('<a href="{}?shop={}">View reports</a>', reverse("business:analytics"), obj.uuid)
+        return format_html('<a href="{}?shop={}">View activity</a>', reverse("platform:reports"), obj.uuid)
 
     @admin.display(description="Owner")
     def owner_display(self, obj):
@@ -55,12 +54,3 @@ class ShopAdmin(admin.ModelAdmin):
     def suspend_shops(self, request, queryset): self._transition(request, queryset, Shop.Status.SUSPENDED, "SHOP_SUSPENDED")
     @admin.action(description="Reactivate selected suspended stores")
     def reactivate_shops(self, request, queryset): self._transition(request, queryset, Shop.Status.ACTIVE, "SHOP_REACTIVATED")
-
-
-@admin.register(PrintJob)
-class PrintJobAdmin(admin.ModelAdmin):
-    list_display = ("request_code", "customer_name", "shop", "status", "copies", "estimated_price", "created_at", "expires_at")
-    list_filter = ("status", "shop", "color_mode", "paper_size")
-    search_fields = ("request_code", "customer_name", "original_filename", "uuid")
-    readonly_fields = ("uuid", "request_metadata", "document_page_count", "billable_pages", "rate_per_page", "estimated_price", "created_at", "updated_at", "printed_at")
-    exclude = ("document",)

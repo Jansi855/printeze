@@ -1,5 +1,8 @@
 from unittest.mock import patch
+from datetime import date, datetime, time
+from decimal import Decimal
 
+from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.db import connection
 from django.test import Client, TestCase, override_settings
@@ -104,6 +107,29 @@ class PlatformDashboardTests(TestCase):
         self.assertContains(reports, "Completed")
         self.assertNotContains(reports, "assignment.pdf")
 
+    def test_platform_ui_uses_aggregate_counts_without_customer_details(self):
+        PrintJob.objects.filter(shop=self.active).update(printed_at=timezone.now())
+        self.client.force_login(self.root)
+
+        dashboard = self.client.get(reverse("platform:dashboard"))
+        self.assertContains(dashboard, "Platform-wide Print Activity")
+        self.assertContains(dashboard, "Quick Actions")
+        self.assertEqual(sum(day["count"] for day in dashboard.context["activity_days"]), 1)
+        self.assertEqual(len(dashboard.context["activity_days"]), 7)
+        self.assertNotContains(dashboard, "assignment.pdf")
+        self.assertNotContains(dashboard, "Ravi")
+
+        shops = self.client.get(reverse("platform:shops"))
+        self.assertContains(shops, "All Shops")
+        self.assertEqual(next(shop.total_jobs for shop in shops.context["shops"] if shop.pk == self.active.pk), 1)
+        self.assertNotContains(shops, "assignment.pdf")
+
+        detail = self.client.get(reverse("platform:shop_detail", args=[self.active.uuid]))
+        self.assertEqual(detail.context["activity"]["week"], 1)
+        self.assertContains(detail, "Owner Information")
+        self.assertContains(detail, "Shop Information")
+        self.assertNotContains(detail, "assignment.pdf")
+
     def test_shop_search_status_filter_and_detail(self):
         self.client.force_login(self.root)
         searched = self.client.get(reverse("platform:shops"), {"q": "Anita"})
@@ -136,6 +162,21 @@ class PlatformDashboardTests(TestCase):
                 self.assertContains(response, shop.name)
                 self.assertContains(response, 'id="qr-customization-panel" aria-label="Customize QR" hidden')
                 self.assertContains(response, f"shop={shop.uuid}")
+
+    def test_revisiting_platform_qr_keeps_the_existing_qr_identity(self):
+        self.client.force_login(self.root)
+        url = reverse("platform:shop_qr", args=[self.active.uuid])
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.active.refresh_from_db()
+        generated_at = self.active.qr_generated_at
+        design_id = QRDesign.objects.get(shop=self.active).pk
+
+        response = self.client.get(url)
+        self.active.refresh_from_db()
+        self.assertEqual(self.active.qr_generated_at, generated_at)
+        self.assertEqual(QRDesign.objects.get(shop=self.active).pk, design_id)
+        self.assertContains(response, "QR Preview")
+        self.assertContains(response, "QR Actions")
 
     def test_platform_qr_management_denies_anonymous_and_shopkeepers(self):
         manage_url = reverse("platform:shop_qr", args=[self.active.uuid])
@@ -406,3 +447,160 @@ class PlatformDashboardTests(TestCase):
             self.assertIn(label, platform_nav)
         self.assertNotIn("Register Your Shop", platform_nav)
         self.assertNotIn("admin/", platform_nav)
+
+    def _completed_job(self, shop, when, code):
+        job = PrintJob.objects.create(
+            request_code=code, customer_name="PRIVATE CUSTOMER", shop=shop,
+            original_filename="sensitive-filename.pdf", document="printjobs/private/document.pdf",
+            file_type="pdf", file_size=100, comment="PRIVATE COMMENT",
+            request_metadata=[{"answer": "PRIVATE METADATA"}],
+            estimated_price=Decimal("999.00"), status=PrintJob.Status.COMPLETED,
+            expires_at=timezone.now(), printed_at=when,
+        )
+        PrintJob.objects.filter(pk=job.pk).update(created_at=when)
+        return job
+
+    def test_platform_reports_filter_completed_counts_by_period_and_shop(self):
+        today = timezone.localdate()
+        year = today.year - 1
+        first = timezone.make_aware(datetime.combine(date(year, 4, 15), time.min))
+        second = timezone.make_aware(datetime.combine(date(year, 4, 16), time(23, 59)))
+        current = timezone.make_aware(datetime.combine(today, time(12, 0)))
+        self._completed_job(self.active, first, "8301")
+        self._completed_job(self.pending, second, "8302")
+        self._completed_job(self.active, current, "8303")
+        self._completed_job(self.pending, current, "8304")
+        self.client.force_login(self.root)
+        periods = (
+            ({"period": "today"}, 2, 1),
+            ({"period": "day", "date": f"{year}-04-15"}, 1, 1),
+            ({"period": "range", "start_date": f"{year}-04-15", "end_date": f"{year}-04-16"}, 2, 1),
+            ({"period": "month", "month": "4", "year": str(year)}, 2, 1),
+            ({"period": "year", "year": str(year)}, 2, 1),
+        )
+        for params, platform_count, shop_count in periods:
+            with self.subTest(params=params):
+                platform = self.client.get(reverse("platform:reports"), params)
+                self.assertEqual(platform.status_code, 200)
+                self.assertEqual(platform.context["report"]["completed"], platform_count)
+                self.assertEqual(sum(row["count"] for row in platform.context["report"]["breakdown"]), platform_count)
+                scoped = self.client.get(reverse("platform:reports"), {**params, "shop": str(self.active.uuid)})
+                self.assertEqual(scoped.status_code, 200)
+                self.assertEqual(scoped.context["report"]["completed"], shop_count)
+                self.assertEqual(scoped.context["report"]["breakdown"], [])
+        empty = self.client.get(reverse("platform:reports"), {"period": "year", "year": "2010"})
+        self.assertContains(empty, "No print activity found")
+        self.assertEqual(self.client.get(reverse("platform:reports"), {"period": "today", "shop": "invalid"}).status_code, 400)
+
+    def test_report_period_fields_are_contextual_before_javascript_runs(self):
+        self.client.force_login(self.root)
+        cases = (
+            ({"period": "today"}, set()),
+            ({"period": "day", "date": "2026-09-27"}, {"day"}),
+            ({"period": "range", "start_date": "2026-09-20", "end_date": "2026-09-27"}, {"range"}),
+            ({"period": "month", "month": "9", "year": "2026"}, {"month", "month year"}),
+            ({"period": "year", "year": "2026"}, {"month year"}),
+        )
+        for params, visible in cases:
+            with self.subTest(period=params["period"]):
+                html = self.client.get(reverse("platform:reports"), params).content.decode()
+                for name in ("day", "range", "month", "month year"):
+                    marker = f'data-period-field="{name}"'
+                    self.assertIn(marker, html)
+                    self.assertIn(marker + (" hidden" if name not in visible else ">"), html)
+
+    def test_shop_detail_contextual_status_and_delete_confirmation_link(self):
+        self.client.force_login(self.root)
+        response = self.client.get(reverse("platform:shop_detail", args=[self.active.uuid]))
+        self.assertContains(response, f'<div class="platform-shop-heading"><h1>{self.active.name}</h1><span class="status status-active">Active</span></div>', html=True)
+        self.assertContains(response, 'class="button platform-button-danger button-wide"')
+        self.assertContains(response, reverse("platform:delete_shop", args=[self.active.uuid]))
+        self.assertContains(response, "Suspend shop")
+        self.assertNotContains(response, "Reactivate shop")
+
+        self.active.status = Shop.Status.SUSPENDED
+        self.active.save(update_fields=["status"])
+        response = self.client.get(reverse("platform:shop_detail", args=[self.active.uuid]))
+        self.assertContains(response, "Reactivate shop")
+        self.assertNotContains(response, "Suspend shop")
+
+    def test_site_settings_groups_fields_and_styles_validation_errors(self):
+        self.client.force_login(self.root)
+        url = reverse("platform:site_settings")
+        page = self.client.get(url)
+        self.assertContains(page, 'class="platform-panel platform-settings-card"')
+        self.assertContains(page, 'data-field="youtube_url"')
+        self.assertContains(page, 'data-field="about_content"')
+        self.assertContains(page, 'href="#settings-section-2"')
+
+        invalid = self.client.post(url, {"youtube_url": "not-a-url"})
+        self.assertEqual(invalid.status_code, 200)
+        self.assertContains(invalid, 'class="form-group platform-field has-error" data-field="youtube_url"')
+        self.assertContains(invalid, "Enter a valid URL")
+
+    def test_platform_views_exclude_customer_and_financial_fields(self):
+        when = timezone.make_aware(datetime.combine(timezone.localdate(), time(12, 0)))
+        job = self._completed_job(self.active, when, "8401")
+        self.client.force_login(self.root)
+        pages = (
+            reverse("platform:dashboard"),
+            reverse("platform:shop_detail", args=[self.active.uuid]),
+            reverse("platform:reports"),
+            f'{reverse("platform:reports")}?shop={self.active.uuid}&period=today',
+        )
+        for page in pages:
+            with self.subTest(page=page):
+                response = self.client.get(page)
+                self.assertEqual(response.status_code, 200)
+                html = response.content.decode()
+                for secret in (job.customer_name, job.original_filename, job.comment, "PRIVATE METADATA", "999.00"):
+                    self.assertNotIn(secret, html)
+                self.assertNotIn('class="dashboard-navbar"', html)
+        report = self.client.get(reverse("platform:reports"))
+        self.assertEqual(set(report.context["report"]), {"period", "scope", "requests", "completed", "breakdown"})
+
+    def test_superuser_operational_routes_are_denied_without_affecting_owner(self):
+        job = self._completed_job(self.active, timezone.now(), "8501")
+        self.client.force_login(self.root)
+        for route, args in (
+            ("staff_dashboard:jobs", []), ("staff_dashboard:jobs_fragment", []),
+            ("staff_dashboard:jobs_updates", []), ("staff_dashboard:job_detail", [job.uuid]),
+            ("staff_dashboard:preview", [job.uuid]), ("staff_dashboard:preview_page", [job.uuid, 1]),
+            ("staff_dashboard:print_page", [job.uuid]), ("staff_dashboard:print_page_asset", [job.uuid, 1]),
+            ("business:dashboard_jobs_fragment", []), ("business:analytics", []),
+            ("business:analytics_csv", []), ("business:analytics_pdf", []),
+            ("business:settings", []), ("business:activity", []),
+        ):
+            with self.subTest(route=route):
+                self.assertEqual(self.client.get(reverse(route, args=args), {"shop": str(self.active.uuid)}).status_code, 403)
+        for route in ("staff_dashboard:mark_printing", "staff_dashboard:update_job_price", "staff_dashboard:complete_job", "staff_dashboard:cancel_job"):
+            with self.subTest(route=route):
+                self.assertEqual(self.client.post(reverse(route, args=[job.uuid]), {"shop": str(self.active.uuid)}).status_code, 403)
+        self.assertEqual(self.client.get(reverse("platform:reports")).status_code, 200)
+        self.client.force_login(self.owner)
+        self.pending.status = Shop.Status.ACTIVE
+        self.pending.is_active = True
+        self.pending.save(update_fields=["status", "is_active"])
+        self.assertEqual(self.client.get(reverse("staff_dashboard:jobs")).status_code, 200)
+
+    def test_delete_shop_requires_name_and_preserves_protected_records(self):
+        self.client.force_login(self.root)
+        protected = reverse("platform:delete_shop", args=[self.active.uuid])
+        self.assertContains(self.client.get(protected), self.active.name)
+        self.assertEqual(self.client.post(protected, {"confirm_name": "wrong"}).status_code, 200)
+        self.assertTrue(Shop.objects.filter(pk=self.active.pk).exists())
+        self.assertContains(self.client.post(protected, {"confirm_name": self.active.name}), "protected records")
+        self.assertTrue(Shop.objects.filter(pk=self.active.pk).exists())
+        empty = Shop.objects.create(name="Empty shop", slug="empty-shop")
+        response = self.client.post(reverse("platform:delete_shop", args=[empty.uuid]), {"confirm_name": empty.name})
+        self.assertRedirects(response, reverse("platform:shops"))
+        self.assertFalse(Shop.objects.filter(pk=empty.pk).exists())
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(protected).status_code, 403)
+
+    def test_admin_cannot_bypass_private_job_routes_or_shop_delete_confirmation(self):
+        self.assertNotIn(PrintJob, admin.site._registry)
+        self.client.force_login(self.root)
+        shop_admin = admin.site._registry[Shop]
+        self.assertFalse(shop_admin.has_delete_permission(self.client.get(reverse("platform:shops")).wsgi_request, self.active))
+        self.assertEqual(self.client.get(reverse("platform:reports"), {"shop": str(self.active.uuid)}).status_code, 200)

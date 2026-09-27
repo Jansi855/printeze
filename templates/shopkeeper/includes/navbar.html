@@ -3,14 +3,14 @@
   data-dashboard-navbar
   {% if shop %}
     data-shop-id="{{ shop.uuid }}"
-    data-updates-url="{% url 'staff_dashboard:jobs_updates' %}{% if user.is_superuser %}?shop={{ shop.uuid }}{% endif %}"
+    data-updates-url="{% url 'staff_dashboard:jobs_updates' %}"
   {% endif %}
 >
   <div class="dashboard-navbar-inner">
 
     <a
       class="brand brand-inverse dashboard-brand"
-      href="{% url 'business:dashboard' %}{% if user.is_superuser and shop %}?shop={{ shop.uuid }}{% endif %}"
+      href="{% url 'business:dashboard' %}"
       aria-label="Printeze dashboard"
       data-dashboard-link
     >
@@ -39,7 +39,7 @@
       <div class="dashboard-nav-links">
 
         <a
-          href="{% url 'business:dashboard' %}{% if user.is_superuser and shop %}?shop={{ shop.uuid }}{% endif %}"
+          href="{% url 'business:dashboard' %}"
           data-dashboard-link
           {% if request.resolver_match.namespace == 'business' and request.resolver_match.url_name == 'dashboard' %}
             class="active"
@@ -52,7 +52,7 @@
         {% if shop.status == 'ACTIVE' %}
 
           <a
-            href="{% url 'staff_dashboard:jobs' %}{% if user.is_superuser and shop %}?shop={{ shop.uuid }}{% endif %}"
+            href="{% url 'staff_dashboard:jobs' %}"
             data-dashboard-link
             {% if request.resolver_match.namespace == 'staff_dashboard' and request.resolver_match.url_name != 'qr' and request.resolver_match.url_name != 'shop_qr' %}
               class="active"
@@ -63,7 +63,7 @@
           </a>
 
           <a
-            href="{% url 'business:qr' %}{% if user.is_superuser and shop %}?shop={{ shop.uuid }}{% endif %}"
+            href="{% url 'business:qr' %}"
             data-dashboard-link
             {% if request.resolver_match.namespace == 'business' and request.resolver_match.url_name == 'qr' or request.resolver_match.namespace == 'business' and request.resolver_match.url_name == 'qr_image' or request.resolver_match.namespace == 'business' and request.resolver_match.url_name == 'qr_poster' or request.resolver_match.namespace == 'business' and request.resolver_match.url_name == 'qr_poster_image' or request.resolver_match.namespace == 'business' and request.resolver_match.url_name == 'qr_poster_preview' or request.resolver_match.namespace == 'business' and request.resolver_match.url_name == 'qr_design_save' or request.resolver_match.namespace == 'business' and request.resolver_match.url_name == 'qr_design_reset' or request.resolver_match.namespace == 'staff_dashboard' and request.resolver_match.url_name == 'qr' %}
               class="active"
@@ -74,7 +74,7 @@
           </a>
 
           <a
-            href="{% url 'business:analytics' %}{% if user.is_superuser and shop %}?shop={{ shop.uuid }}{% endif %}"
+            href="{% url 'business:analytics' %}"
             data-dashboard-link
             {% if request.resolver_match.namespace == 'business' and request.resolver_match.url_name == 'analytics' or request.resolver_match.namespace == 'business' and request.resolver_match.url_name == 'analytics_csv' or request.resolver_match.namespace == 'business' and request.resolver_match.url_name == 'analytics_pdf' %}
               class="active"
@@ -85,7 +85,7 @@
           </a>
 
           <a
-            href="{% url 'business:settings' %}{% if user.is_superuser and shop %}?shop={{ shop.uuid }}{% endif %}"
+            href="{% url 'business:settings' %}"
             data-dashboard-link
             {% if request.resolver_match.namespace == 'business' and request.resolver_match.url_name == 'settings' %}
               class="active"
@@ -98,7 +98,7 @@
         {% else %}
 
           <a
-            href="{% url 'business:settings' %}{% if user.is_superuser and shop %}?shop={{ shop.uuid }}{% endif %}"
+            href="{% url 'business:settings' %}"
             data-dashboard-link
             {% if request.resolver_match.namespace == 'business' and request.resolver_match.url_name == 'settings' %}
               class="active"
@@ -167,7 +167,7 @@
 
               <a
                 class="notification-queue-link"
-                href="{% url 'staff_dashboard:jobs' %}{% if user.is_superuser and shop %}?shop={{ shop.uuid }}{% endif %}"
+                href="{% url 'staff_dashboard:jobs' %}"
                 data-dashboard-link
               >
                 View Jobs
@@ -213,13 +213,13 @@
 
             {% if shop %}
               <a
-                href="{% url 'business:account' %}{% if user.is_superuser and shop %}?shop={{ shop.uuid }}{% endif %}"
+                href="{% url 'business:account' %}"
                 data-dashboard-link
               >
                 Account
               </a>
 
-              <a href="{% url 'business:settings' %}{% if user.is_superuser and shop %}?shop={{ shop.uuid }}{% endif %}" data-dashboard-link>Shop Settings</a>
+              <a href="{% url 'business:settings' %}" data-dashboard-link>Shop Settings</a>
             {% endif %}
 
             <form

@@ -1,4 +1,38 @@
-{% extends "platform/base_platform.html" %}{% block title %}Reports · Printeze Platform{% endblock %}
-{% block platform_content %}<div class="platform-title"><div><span class="kicker">PLATFORM</span><h1>Reports</h1><p>Platform-wide operational metadata. Customer document content is never shown here.</p></div></div>
-<div class="platform-stats"><article><span>Total requests</span><strong>{{ totals.total }}</strong></article><article><span>Pending</span><strong>{{ totals.pending }}</strong></article><article><span>Printing</span><strong>{{ totals.printing }}</strong></article><article><span>Completed</span><strong>{{ totals.completed }}</strong></article><article><span>Cancelled</span><strong>{{ totals.cancelled }}</strong></article><article><span>Expired</span><strong>{{ totals.expired }}</strong></article></div>
-<section class="platform-panel"><div class="panel-heading"><div><span class="kicker">BY SHOP</span><h2>Request activity</h2></div><p>{{ shop_counts.active }} active · {{ shop_counts.pending }} pending · {{ shop_counts.total }} total shops</p></div><div class="platform-table-wrap"><table class="platform-table"><thead><tr><th>Shop</th><th>Status</th><th>Total requests</th><th>Active requests</th><th>Completed</th><th></th></tr></thead><tbody>{% for shop in by_shop %}<tr><td><strong>{{ shop.name }}</strong><small>{{ shop.city|default:"No city" }}</small></td><td><span class="status status-{{ shop.status|lower }}">{{ shop.get_status_display }}</span></td><td>{{ shop.total_requests }}</td><td>{{ shop.pending_requests }}</td><td>{{ shop.completed_requests }}</td><td><a class="row-open" href="{% url 'platform:shop_detail' shop.uuid %}">View</a></td></tr>{% empty %}<tr><td colspan="6"><div class="empty-state"><strong>No shop activity yet.</strong></div></td></tr>{% endfor %}</tbody></table></div></section>{% endblock %}
+{% extends "platform/base_platform.html" %}
+{% load static %}
+{% block title %}Print Activity · Printeze Platform{% endblock %}
+{% block platform_content %}
+<div class="platform-title"><div><span class="kicker">PLATFORM REPORTS</span><h1>Print Activity</h1><p>View anonymous print-job counts across the platform or for a specific shop.</p></div></div>
+<section class="platform-panel platform-report-card">
+  <div class="panel-heading"><div><h2>Report filters</h2><p>Choose a scope and time period.</p></div></div>
+  <form class="platform-report-filters" method="get" data-platform-report-filters>
+    <div class="platform-report-fields">
+      <div class="form-group platform-field{% if form.shop.errors %} has-error{% endif %}"><label for="{{ form.shop.id_for_label }}">Scope</label>{{ form.shop }}{{ form.shop.errors }}</div>
+      <div class="form-group platform-field{% if form.period.errors %} has-error{% endif %}"><label for="{{ form.period.id_for_label }}">Period</label>{{ form.period }}{{ form.period.errors }}</div>
+      <div class="form-group platform-field{% if form.date.errors %} has-error{% endif %}" data-period-field="day"{% if selected_period != 'day' %} hidden{% endif %}><label for="{{ form.date.id_for_label }}">Specific date</label>{{ form.date }}{{ form.date.errors }}</div>
+      <div class="form-group platform-field{% if form.start_date.errors %} has-error{% endif %}" data-period-field="range"{% if selected_period != 'range' %} hidden{% endif %}><label for="{{ form.start_date.id_for_label }}">From date</label>{{ form.start_date }}{{ form.start_date.errors }}</div>
+      <div class="form-group platform-field{% if form.end_date.errors %} has-error{% endif %}" data-period-field="range"{% if selected_period != 'range' %} hidden{% endif %}><label for="{{ form.end_date.id_for_label }}">To date</label>{{ form.end_date }}{{ form.end_date.errors }}</div>
+      <div class="form-group platform-field{% if form.month.errors %} has-error{% endif %}" data-period-field="month"{% if selected_period != 'month' %} hidden{% endif %}><label for="{{ form.month.id_for_label }}">Month</label>{{ form.month }}{{ form.month.errors }}</div>
+      <div class="form-group platform-field platform-field-year{% if form.year.errors %} has-error{% endif %}" data-period-field="month year"{% if selected_period != 'month' and selected_period != 'year' %} hidden{% endif %}><label for="{{ form.year.id_for_label }}">Year</label>{{ form.year }}{{ form.year.errors }}</div>
+    </div>
+    {% if form.non_field_errors %}<div class="platform-form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="platform-report-actions"><button class="button" type="submit">Show report</button></div>
+  </form>
+</section>
+{% if report %}
+<section class="platform-panel platform-report-result">
+  <span class="kicker">PRINT ACTIVITY · {{ report.scope }}</span>
+  <h2>{{ report.period.title }}</h2>
+  <div class="platform-stats platform-report-stats">
+    <article><span>Completed print jobs</span><strong>{{ report.completed }}</strong></article>
+    <article><span>Submitted requests</span><strong>{{ report.requests }}</strong></article>
+  </div>
+  <p class="platform-report-note">Completed jobs use their print completion date. Submitted requests use their creation date.</p>
+  {% if report.completed == 0 %}<div class="platform-empty-report"><strong>{% if report.requests == 0 %}No print activity found{% else %}No completed print jobs yet{% endif %}</strong><p>There were no completed print jobs for this period. Try another date or report period.</p></div>{% endif %}
+</section>
+{% if is_platform_scope and report.completed > 0 %}
+<section class="platform-panel platform-breakdown"><h2>Shop breakdown</h2><div class="platform-table-wrap"><table class="platform-table platform-breakdown-table"><thead><tr><th>Shop</th><th class="numeric">Completed jobs</th></tr></thead><tbody>{% for row in report.breakdown %}<tr><td>{{ row.shop__name }}</td><td class="numeric">{{ row.count }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endif %}
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/platform-reports.js' %}" defer></script>{% endblock %}

@@ -48,6 +48,29 @@ class ReportPeriodForm(forms.Form):
         return cleaned
 
 
+class PlatformReportForm(ReportPeriodForm):
+    """Platform usage filters; no customer or operational fields."""
+
+    period = forms.ChoiceField(label="Period", choices=[
+        ("today", "Today"), ("day", "Specific date"),
+        ("range", "Date range"), ("month", "Month"), ("year", "Year"),
+    ])
+    shop = forms.ModelChoiceField(
+        label="Scope", queryset=Shop.objects.none(), to_field_name="uuid",
+        required=False, empty_label="Entire Platform",
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["shop"].queryset = Shop.objects.order_by("name", "pk")
+
+    def clean(self):
+        cleaned = super().clean()
+        if hasattr(self.data, "getlist") and len(self.data.getlist("shop")) > 1:
+            raise ValidationError("Select only one report scope.")
+        return cleaned
+
+
 def clean_phone(value):
     value = re.sub(r"[\s()-]", "", value or "")
     if not re.fullmatch(r"\+?[0-9]{7,15}", value):

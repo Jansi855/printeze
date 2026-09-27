@@ -27,6 +27,9 @@ class AuditLogAdmin(admin.ModelAdmin):
     search_fields = ("action", "object_uuid", "actor__email")
     readonly_fields = ("uuid", "actor", "shop", "action", "object_type", "object_uuid", "metadata", "created_at")
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).exclude(object_type="PrintJob")
+
     def has_add_permission(self, request):
         return False
 

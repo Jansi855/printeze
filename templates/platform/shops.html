@@ -1,4 +1,16 @@
-{% extends "platform/base_platform.html" %}{% block title %}Shops · Printeze Platform{% endblock %}
-{% block platform_content %}<div class="platform-title"><div><span class="kicker">PLATFORM</span><h1>Shops</h1><p>Search and review every registered Printeze counter.</p></div></div>
-<section class="platform-panel"><form class="platform-filters" method="get"><input type="search" name="q" value="{{ query }}" placeholder="Search shop, owner, or city" aria-label="Search shops"><select name="status" aria-label="Filter shops by status"><option value="">All statuses</option>{% for value,label in status_choices %}<option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><button class="button" type="submit">Search</button></form>
-<div class="platform-table-wrap"><table class="platform-table"><thead><tr><th>Shop</th><th>Owner</th><th>City</th><th>Registered</th><th>Status</th><th><span class="sr-only">Action</span></th></tr></thead><tbody>{% for shop in shops %}<tr><td><strong>{{ shop.name }}</strong><small>{{ shop.slug }}</small></td><td>{% if shop.owner %}{{ shop.owner.get_full_name|default:shop.owner.email }}<small>{{ shop.owner.email }}</small>{% else %}Unassigned{% endif %}</td><td>{{ shop.city|default:"—" }}</td><td>{{ shop.created_at|date:"d M Y" }}</td><td><span class="status status-{{ shop.status|lower }}">{{ shop.get_status_display }}</span></td><td><a class="row-open" href="{% url 'platform:shop_detail' shop.uuid %}">View</a></td></tr>{% empty %}<tr><td colspan="6"><div class="empty-state"><strong>No shops match these filters.</strong><p>Try clearing the search or choosing another status.</p></div></td></tr>{% endfor %}</tbody></table></div></section>{% endblock %}
+{% extends "platform/base_platform.html" %}
+{% block title %}All Shops · Printeze Platform{% endblock %}
+{% block platform_content %}
+<div class="platform-title"><div><span class="kicker">PLATFORM</span><h1>All Shops</h1><p>Manage and monitor all registered shops on Printeze.</p></div></div>
+<section class="platform-panel">
+  <form class="platform-filters" method="get">
+    <input type="search" name="q" value="{{ query }}" placeholder="Search shop, owner, or city" aria-label="Search shops">
+    <select name="status" aria-label="Filter shops by status"><option value="">All statuses</option>{% for value,label in status_choices %}<option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    <button class="button" type="submit">Search</button>
+  </form>
+  <div class="platform-table-wrap"><table class="platform-table platform-shops-table"><thead><tr><th>Shop name</th><th>Owner name</th><th>Location</th><th>Status</th><th>Registered</th><th class="numeric">Total jobs</th><th>Actions</th></tr></thead><tbody>
+    {% for shop in shops %}<tr><td><strong>{{ shop.name }}</strong><small>{{ shop.slug }}</small></td><td>{% if shop.owner %}{{ shop.owner.get_full_name|default:shop.owner.email }}<small>{{ shop.owner.email }}</small>{% else %}Unassigned{% endif %}</td><td>{{ shop.city|default:"—" }}{% if shop.state %}, {{ shop.state }}{% endif %}</td><td><span class="status status-{{ shop.status|lower }}">{{ shop.get_status_display }}</span></td><td>{{ shop.created_at|date:"d M Y" }}</td><td class="numeric">{{ shop.total_jobs }}</td><td><a class="row-open" href="{% url 'platform:shop_detail' shop.uuid %}">View details</a></td></tr>
+    {% empty %}<tr><td colspan="7"><div class="empty-state"><strong>No shops match these filters.</strong><p>Try clearing the search or choosing another status.</p></div></td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "platform/base_platform.html" %}
+{% block title %}Delete {{ shop.name }} · Printeze Platform{% endblock %}
+{% block platform_content %}
+<a class="back-link" href="{% url 'platform:shop_detail' shop.uuid %}">← Back to shop details</a>
+<div class="platform-title"><div><span class="kicker">CONFIRM DELETION</span><h1>Delete {{ shop.name }}?</h1></div></div>
+<section class="platform-panel platform-delete-confirmation">
+  <p>This permanently removes the shop and its QR design, hours, pricing configuration, and other unprotected shop settings. Shops with print jobs, audit history, or other protected records cannot be deleted; suspend the shop instead to preserve those records.</p>
+  <p>To continue, type the exact shop name: <strong>{{ shop.name }}</strong></p>
+  <form method="post">{% csrf_token %}<label for="confirm-name">Shop name</label><input id="confirm-name" name="confirm_name" type="text" required autocomplete="off"><div class="platform-delete-actions"><button class="button platform-button-danger" type="submit">Delete this shop</button><a class="button button-secondary" href="{% url 'platform:shop_detail' shop.uuid %}">Cancel</a></div></form>
+</section>
+{% endblock %}

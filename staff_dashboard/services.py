@@ -7,13 +7,13 @@ def shops_for_user(user):
     if not user.is_authenticated or not user.is_active:
         raise PermissionDenied("An active account is required.")
     if user.is_superuser:
-        return Shop.objects.all()
+        raise PermissionDenied("Platform administrators cannot access print operations.")
     return Shop.objects.filter(owner=user, status=Shop.Status.ACTIVE, is_active=True)
 
 
 def jobs_for_user(user):
     shops = shops_for_user(user)
-    if not user.is_superuser and not shops.exists():
+    if not shops.exists():
         raise PermissionDenied("An approved store is required to access print requests.")
     return PrintJob.objects.select_related("shop", "completed_by").filter(shop__in=shops)
 

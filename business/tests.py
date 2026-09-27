@@ -419,75 +419,42 @@ class BusinessPlatformTests(TestCase):
             404,
         )
 
-    def test_superuser_can_access_each_shop_report(self):
+    def test_superuser_uses_aggregate_shop_report_instead_of_owner_report(self):
         _, shop = self.create_owner_shop(status=Shop.Status.SUSPENDED)
         root = User.objects.create_superuser(
             "platform", "platform@example.com", self.password
         )
         self.client.force_login(root)
         self.assertEqual(self.client.get(reverse("admin:index")).status_code, 200)
-        report = self.client.get(
-            reverse("business:analytics"), {"shop": str(shop.uuid)}
+        self.assertEqual(
+            self.client.get(reverse("business:analytics"), {"shop": str(shop.uuid)}).status_code,
+            403,
         )
+        report = self.client.get(reverse("platform:reports"), {"shop": str(shop.uuid), "period": "today"})
         self.assertEqual(report.status_code, 200)
-        self.assertEqual(report.context["shop"], shop)
+        self.assertEqual(report.context["form"].cleaned_data["shop"], shop)
 
     def test_superuser_shop_navigation_preserves_selected_shop(self):
         _, shop = self.create_owner_shop()
-        _, other_shop = self.create_owner_shop("other-navigation@example.com", "Other navigation shop")
         root = User.objects.create_superuser(
             "navigation-root", "navigation-root@example.com", self.password
         )
-        PrintJob.objects.create(
-            request_code="1201", customer_name="Selected customer", shop=shop,
-            original_filename="selected.pdf", file_type="pdf", file_size=100,
-            status=PrintJob.Status.PENDING, expires_at=timezone.now() + timedelta(days=1),
-        )
-        PrintJob.objects.create(
-            request_code="1202", customer_name="Other customer", shop=other_shop,
-            original_filename="other.pdf", file_type="pdf", file_size=100,
-            status=PrintJob.Status.PENDING, expires_at=timezone.now() + timedelta(days=1),
-        )
         self.client.force_login(root)
-        response = self.client.get(
-            reverse("business:dashboard"), {"shop": str(shop.uuid)}
+        detail = self.client.get(reverse("platform:shop_detail", args=[shop.uuid]))
+        self.assertContains(detail, 'class="platform-header"')
+        self.assertContains(detail, reverse("platform:shop_qr", args=[shop.uuid]))
+        self.assertNotContains(detail, 'class="platform-shop-nav"')
+        qr = self.client.get(reverse("platform:shop_qr", args=[shop.uuid]))
+        self.assertContains(qr, 'class="platform-header"')
+        self.assertContains(qr, f"shop={shop.uuid}")
+        self.assertNotContains(qr, 'class="dashboard-navbar"')
+        self.assertRedirects(
+            self.client.get(reverse("business:qr"), {"shop": str(shop.uuid)}),
+            reverse("platform:shop_qr", args=[shop.uuid]),
         )
-        self.assertEqual(response.status_code, 200)
-        for route in ("dashboard", "qr", "analytics", "settings", "account"):
-            url = reverse(f"business:{route}")
-            self.assertContains(response, f'href="{url}?shop={shop.uuid}"')
-        self.assertContains(response, f'href="{reverse("staff_dashboard:jobs")}?shop={shop.uuid}"')
-        self.assertContains(response, "data-dashboard-recent-url=")
-        self.assertContains(
-            response,
-            f'data-dashboard-recent-url="{reverse("business:dashboard_jobs_fragment")}?shop={shop.uuid}"',
-        )
-        jobs = self.client.get(reverse("staff_dashboard:jobs"), {"shop": str(shop.uuid)})
-        self.assertEqual(jobs.context["shop"], shop)
-        self.assertContains(jobs, "1201")
-        self.assertNotContains(jobs, "1202")
-        self.assertContains(jobs, "Shop Settings")
-        self.assertEqual(jobs.content.decode().count('aria-current="page"'), 1)
-        self.assertNotContains(jobs, 'class="platform-header"')
-        detail = self.client.get(
-            reverse("staff_dashboard:job_detail", args=[PrintJob.objects.get(request_code="1201").uuid]),
-            {"shop": str(shop.uuid)},
-        )
-        self.assertEqual(detail.status_code, 200)
-        self.assertEqual(detail.context["shop"], shop)
-        self.assertContains(detail, f'href="{reverse("staff_dashboard:jobs")}?shop={shop.uuid}"')
-        self.assertEqual(detail.content.decode().count('aria-current="page"'), 1)
-        fragment = self.client.get(reverse("staff_dashboard:jobs_fragment"), {"shop": str(shop.uuid)})
-        self.assertContains(fragment, "1201")
-        self.assertNotContains(fragment, "1202")
-        updates = self.client.get(
-            reverse("staff_dashboard:jobs_updates"),
-            {"shop": str(shop.uuid), "since": (timezone.now() - timedelta(minutes=1)).isoformat()},
-        )
-        self.assertEqual(len(updates.json()["new_jobs"]), 1)
-        self.assertIn(f"?shop={shop.uuid}", updates.json()["new_jobs"][0]["url"])
-        global_jobs = self.client.get(reverse("staff_dashboard:jobs"))
-        self.assertContains(global_jobs, 'class="platform-header"')
+        for route in ("staff_dashboard:jobs", "staff_dashboard:jobs_fragment", "staff_dashboard:jobs_updates", "business:settings", "business:analytics", "business:analytics_csv", "business:analytics_pdf"):
+            with self.subTest(route=route):
+                self.assertEqual(self.client.get(reverse(route), {"shop": str(shop.uuid)}).status_code, 403)
 
     def test_shopkeeper_navigation_is_consistent_and_marks_only_current_section(self):
         owner, shop = self.create_owner_shop()
@@ -508,6 +475,8 @@ class BusinessPlatformTests(TestCase):
                 self.assertIn("notification-popover", html)
                 self.assertIn("profile-popover", html)
                 self.assertIn('class="dashboard-logout', html)
+                self.assertNotIn('class="platform-header"', html)
+                self.assertNotIn('class="platform-shop-context"', html)
                 start = html.index('<div class="dashboard-nav-links">')
                 end = html.index("</div>", start)
                 nav = html[start:end]
@@ -517,6 +486,21 @@ class BusinessPlatformTests(TestCase):
                 active_link = re.search(r'<a[^>]*class="active"[^>]*>(.*?)</a>', nav, re.S)
                 self.assertIsNotNone(active_link)
                 self.assertIn(active_label, active_link.group(1))
+
+    def test_pending_shop_dashboard_uses_the_correct_role_navigation(self):
+        owner, shop = self.create_owner_shop(status=Shop.Status.PENDING_APPROVAL)
+        root = User.objects.create_superuser(
+            "status-root", "status-root@example.com", self.password
+        )
+        self.client.force_login(root)
+        response = self.client.get(reverse("business:dashboard"), {"shop": str(shop.uuid)})
+        self.assertRedirects(response, reverse("platform:dashboard"))
+
+        self.client.force_login(owner)
+        response = self.client.get(reverse("business:dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'class="dashboard-navbar"')
+        self.assertNotContains(response, 'class="platform-header"')
 
     def test_shared_login_works_without_staff_flag(self):
         owner, shop = self.create_owner_shop()
@@ -992,8 +976,8 @@ class ActivityReportTests(TestCase):
         root = User.objects.create_superuser("report-root", "root@example.com", "password")
         self.client.force_login(root)
         for export in ("pdf", "excel"):
-            self.assertEqual(self.client.get(self.url, {"export": export, "shop": str(self.shop.uuid)}).status_code, 200)
-        self.assertEqual(self.client.get(self.url, {"export": "pdf", "shop": "invalid-uuid"}).status_code, 404)
+            self.assertEqual(self.client.get(self.url, {"export": export, "shop": str(self.shop.uuid)}).status_code, 403)
+        self.assertEqual(self.client.get(self.url, {"export": "pdf", "shop": "invalid-uuid"}).status_code, 403)
 
     def test_pagination_does_not_limit_export_and_csv_neutralizes_formulas(self):
         for number in range(55):
