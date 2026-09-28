@@ -191,43 +191,50 @@ def jobs_updates(request):
     # are picked up by the next poll instead of falling between two cursors.
     cursor = timezone.now()
     jobs = _jobs_for_request(request)
-    pending_count = jobs.filter(status=PrintJob.Status.PENDING).count()
+    pending_jobs = jobs.filter(status=PrintJob.Status.PENDING)
+    pending_count = pending_jobs.count()
     latest = jobs.order_by("-created_at").values_list("created_at", flat=True).first()
     since = parse_datetime(request.GET.get("since", ""))
     if since and timezone.is_naive(since):
         since = timezone.make_aware(since, timezone.get_current_timezone())
+
+    def notification_data(job):
+        return {
+            "id": str(job.uuid),
+            "request_code": job.request_code,
+            "filename": job.original_filename,
+            "summary": (
+                f"{job.get_paper_size_display()} • {job.get_color_mode_display()} • "
+                f"{job.copies} cop{'y' if job.copies == 1 else 'ies'}"
+            ),
+            "source": "QR",
+            "created_at": job.created_at.isoformat(),
+            "url": (
+                f"{reverse('staff_dashboard:job_detail', kwargs={'job_uuid': job.uuid})}"
+                f"{_shop_suffix(request, job.shop)}"
+            ),
+        }
+
+    current_pending_jobs = list(pending_jobs.order_by("-created_at"))
     new_jobs = []
     # Windows clocks can return the same microsecond for this poll and the
     # first job created immediately after it. Keep an empty baseline exclusive.
     next_cursor = cursor - timedelta(microseconds=1) if latest is None and not since else cursor
     if since:
         candidates = list(
-            jobs.filter(
-                status=PrintJob.Status.PENDING,
-                created_at__gt=since,
-                created_at__lte=cursor,
-            ).order_by("created_at")[:11]
+            pending_jobs.filter(created_at__gt=since, created_at__lte=cursor)
+            .order_by("created_at")[:11]
         )
         if len(candidates) > 10:
             candidates = candidates[:10]
             next_cursor = candidates[-1].created_at
-        for job in candidates:
-            new_jobs.append(
-                {
-                    "id": str(job.uuid),
-                    "request_code": job.request_code,
-                    "filename": job.original_filename,
-                    "summary": f"{job.get_paper_size_display()} • {job.get_color_mode_display()} • {job.copies} cop{'y' if job.copies == 1 else 'ies'}",
-                    "source": "QR",
-                    "created_at": job.created_at.isoformat(),
-                    "url": f"{reverse('staff_dashboard:job_detail', kwargs={'job_uuid': job.uuid})}{_shop_suffix(request, job.shop)}",
-                }
-            )
+        new_jobs = [notification_data(job) for job in candidates]
     response = JsonResponse(
         {
             "pending_count": pending_count,
             "latest_created_at": latest.isoformat() if latest else None,
             "cursor": next_cursor.isoformat(),
+            "pending_jobs": [notification_data(job) for job in current_pending_jobs],
             "new_jobs": new_jobs,
         }
     )

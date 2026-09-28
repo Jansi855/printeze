@@ -58,11 +58,26 @@ document.addEventListener("DOMContentLoaded", () => {
   const watermarkKey = `printeze:${shopKey}:notification-watermark`;
   const historyKey = `printeze:${shopKey}:notification-history`;
   const unreadKey = `printeze:${shopKey}:notification-unread`;
+  const unreadIdsKey = `printeze:${shopKey}:notification-unread-ids`;
   const soundKey = `printeze:${shopKey}:notification-sound`;
   let watermark = storage.get(watermarkKey);
   let history = [];
-  try { history = JSON.parse(storage.get(historyKey, "[]")); } catch (_) { history = []; }
-  let unread = Number(storage.get(unreadKey, "0")) || 0;
+  try {
+    const savedHistory = JSON.parse(storage.get(historyKey, "[]"));
+    history = Array.isArray(savedHistory) ? savedHistory : [];
+  } catch (_) { history = []; }
+  let unreadIds = new Set();
+  const savedUnreadIds = storage.get(unreadIdsKey);
+  if (savedUnreadIds) {
+    try {
+      const parsedUnreadIds = JSON.parse(savedUnreadIds);
+      if (Array.isArray(parsedUnreadIds)) unreadIds = new Set(parsedUnreadIds);
+    } catch (_) {}
+  } else {
+    const legacyUnread = Number(storage.get(unreadKey, "0")) || 0;
+    unreadIds = new Set(history.slice(0, legacyUnread).map(item => item.id).filter(Boolean));
+  }
+  let unread = unreadIds.size;
   let soundEnabled = storage.get(soundKey, "on") !== "off";
   let audioContext = null;
   let titleResetTimer = null;
@@ -80,6 +95,11 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!badge) return;
     badge.textContent = unread > 99 ? "99+" : String(unread);
     badge.hidden = unread < 1;
+  };
+  const persistUnread = () => {
+    unread = unreadIds.size;
+    storage.set(unreadKey, String(unread));
+    storage.set(unreadIdsKey, JSON.stringify([...unreadIds]));
   };
   const persistHistory = () => {
     history = history.slice(0, 8);
@@ -141,6 +161,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const showToast = job => {
     if (!toasts || !toastTemplate) return;
     const toast = toastTemplate.content.firstElementChild.cloneNode(true);
+    toast.dataset.jobId = job.id;
     const link = toast.querySelector("[data-toast-link]");
     link.href = job.url;
     link.textContent = job.request_code;
@@ -160,18 +181,30 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!fresh.length) return;
     fresh.forEach(job => {
       notified.add(job.id);
-      history.unshift(job);
+      if (!notificationPopover?.open) unreadIds.add(job.id);
       showToast(job);
     });
-    if (!notificationPopover?.open) unread += fresh.length;
-    storage.set(unreadKey, String(unread));
-    persistHistory();
-    renderHistory();
+    persistUnread();
     updateBadge();
     playSound();
     document.title = `${fresh.length} new request${fresh.length === 1 ? "" : "s"} · Printeze`;
     window.clearTimeout(titleResetTimer);
     titleResetTimer = window.setTimeout(() => { document.title = baseTitle; }, 5000);
+  };
+  const reconcilePendingJobs = jobs => {
+    const pendingJobs = Array.isArray(jobs) ? jobs : [];
+    const pendingIds = new Set(pendingJobs.map(job => String(job.id)));
+    history = pendingJobs.slice(0, 8);
+    notified.clear();
+    pendingIds.forEach(id => notified.add(id));
+    unreadIds.forEach(id => { if (!pendingIds.has(String(id))) unreadIds.delete(id); });
+    toasts?.querySelectorAll("[data-job-id]").forEach(toast => {
+      if (!pendingIds.has(toast.dataset.jobId)) toast.remove();
+    });
+    persistHistory();
+    persistUnread();
+    renderHistory();
+    updateBadge();
   };
   const poll = async () => {
     if (document.visibilityState === "hidden") return;
@@ -181,7 +214,9 @@ document.addEventListener("DOMContentLoaded", () => {
       const response = await fetch(url, { headers: { "X-Requested-With": "XMLHttpRequest" }, credentials: "same-origin" });
       if (!response.ok) return;
       const payload = await response.json();
+      if (!Array.isArray(payload.pending_jobs)) return;
       if (watermark) acceptJobs(payload.new_jobs || []);
+      reconcilePendingJobs(payload.pending_jobs);
       const nextWatermark = payload.cursor || payload.latest_created_at;
       if (nextWatermark) {
         watermark = nextWatermark;
@@ -200,17 +235,15 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   notificationPopover?.addEventListener("toggle", () => {
     if (!notificationPopover.open) return;
-    unread = 0;
-    storage.set(unreadKey, "0");
+    unreadIds.clear();
+    persistUnread();
     updateBadge();
   });
   if (window.location.pathname.startsWith("/staff/dashboard") || window.location.pathname.startsWith("/staff/jobs") || window.location.pathname.startsWith("/staff/job/")) {
-    unread = 0;
-    storage.set(unreadKey, "0");
+    unreadIds.clear();
+    persistUnread();
   }
   syncSoundToggle();
-  renderHistory();
-  updateBadge();
   poll();
   window.setInterval(poll, 7000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") poll(); });
