@@ -62,7 +62,19 @@
 
       {% endif %}
 
+      {% if job.status == 'PENDING' or job.status == 'PRINTING' %}
+      <a class="button button-small button-secondary" href="{% url 'staff_dashboard:edit_job' job.uuid %}{% if user.is_superuser %}?shop={{ shop.uuid }}{% endif %}"
+        aria-label="Edit print details for request {{ job.request_code }}">Edit</a>
+      {% elif job.status == 'COMPLETED' and job.can_adjust_print_details %}
+      <a class="button button-small button-secondary" href="{% url 'staff_dashboard:job_detail' job.uuid %}{% if user.is_superuser %}?shop={{ shop.uuid }}{% endif %}#print-accounting"
+        aria-label="Adjust print details for request {{ job.request_code }}">Adjust</a>
+      {% endif %}
+
+      {% if job.status == 'PENDING' %}
+      <form method="post" action="{% url 'staff_dashboard:mark_printing' job.uuid %}">{% csrf_token %}<button class="button button-small button-secondary" type="submit" aria-label="Mark request {{ job.request_code }} as printing">Mark as Printing</button></form>
+      {% else %}
       <form method="post" action="{% url 'staff_dashboard:complete_job' job.uuid %}">{% csrf_token %}<input type="hidden" name="return_to" value="dashboard"><input type="hidden" name="actual_copies" value="{{ job.effective_copies }}"><button class="button button-small button-success" type="submit" aria-label="Review and complete request {{ job.request_code }}">✓ Complete</button></form>
+      {% endif %}
 
       <form method="post" action="{% url 'staff_dashboard:cancel_job' job.uuid %}{% if user.is_superuser %}?shop={{ shop.uuid }}{% endif %}"
         data-confirm="Cancel request {{ job.request_code }}? The uploaded customer document and temporary preview pages will be permanently deleted.">

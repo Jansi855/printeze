@@ -346,10 +346,11 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         self.assertContains(
             response,
             reverse(
-                "staff_dashboard:complete_job",
+                "staff_dashboard:mark_printing",
                 args=[job.uuid],
             ),
         )
+        self.assertNotContains(response, reverse("staff_dashboard:complete_job", args=[job.uuid]))
 
         self.assertContains(
             response,
@@ -362,12 +363,12 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         self.assertContains(
             response,
             'name="return_to" value="dashboard"',
-            count=2,
+            count=1,
         )
 
         self.assertContains(
             response,
-            "✓ Complete",
+            "Mark as Printing",
         )
 
         self.assertContains(
@@ -716,10 +717,11 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         self.assertContains(
             response,
             reverse(
-                "staff_dashboard:complete_job",
+                "staff_dashboard:mark_printing",
                 args=[job.uuid],
             ),
         )
+        self.assertNotContains(response, reverse("staff_dashboard:complete_job", args=[job.uuid]))
 
         self.assertContains(
             response,
@@ -732,13 +734,13 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         self.assertContains(
             response,
             'name="return_to"',
-            count=2,
+            count=1,
         )
 
         self.assertContains(
             response,
             'value="jobs"',
-            count=2,
+            count=1,
         )
 
     def test_completed_jobs_are_history_only_on_jobs_page(self):
@@ -932,10 +934,11 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         self.assertContains(
             response,
             reverse(
-                "staff_dashboard:complete_job",
+                "staff_dashboard:mark_printing",
                 args=[job.uuid],
             ),
         )
+        self.assertNotContains(response, reverse("staff_dashboard:complete_job", args=[job.uuid]))
 
         self.assertContains(
             response,
@@ -948,7 +951,7 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         self.assertContains(
             response,
             'value="jobs"',
-            count=2,
+            count=1,
         )
 
     def test_jobs_fragment_preserves_status_filter(self):
@@ -1118,6 +1121,93 @@ class ActualPrintAccountingTests(TestCase):
         self.assertEqual(self.job.actual_copies, 3)
         self.assertEqual(AuditLog.objects.filter(action='JOB_COMPLETED', object_uuid=str(self.job.uuid)).count(), 1)
 
+    def test_status_based_detail_actions_are_clear(self):
+        detail_url = reverse('staff_dashboard:job_detail', args=[self.job.uuid])
+        waiting = self.client.get(detail_url)
+        self.assertContains(waiting, 'Mark as Printing')
+        self.assertContains(waiting, 'Cancel Request')
+        self.assertNotContains(waiting, 'Complete Print Job')
+        self.assertContains(waiting, 'Edit Print Details')
+        self.assertNotContains(waiting, 'data-copy-step=')
+        self.assertNotContains(waiting, 'Chargeable pages')
+
+        self.client.post(reverse('staff_dashboard:mark_printing', args=[self.job.uuid]))
+        printing = self.client.get(detail_url)
+        self.assertContains(printing, 'Complete Print Job')
+        self.assertContains(printing, 'Edit Print Details')
+        self.assertNotContains(printing, 'data-copy-step=')
+        self.assertNotContains(printing, 'Mark as Printing')
+
+    def test_edit_print_details_saves_without_completing_or_changing_request(self):
+        from decimal import Decimal
+        from business.models import AuditLog
+
+        url = reverse('staff_dashboard:edit_job', args=[self.job.uuid])
+        edit = self.client.get(url)
+        self.assertContains(edit, 'Requested copies')
+        self.assertContains(edit, 'name="actual_copies"')
+        self.assertContains(edit, 'Save Changes')
+        self.assertContains(edit, 'Cancel Changes')
+        response = self.client.post(url, {'actual_copies': '3', 'pages_per_copy': '8'})
+        self.assertRedirects(response, reverse('staff_dashboard:job_detail', args=[self.job.uuid]))
+        self.job.refresh_from_db()
+        self.assertEqual(self.job.status, PrintJob.Status.PENDING)
+        self.assertEqual((self.job.copies, self.job.actual_copies, self.job.billable_pages), (1, 3, 24))
+        self.assertEqual(self.job.estimated_price, Decimal('48'))
+        event = AuditLog.objects.get(action='JOB_PRINT_DETAILS_EDITED', object_uuid=str(self.job.uuid))
+        self.assertEqual(event.actor, self.owner)
+        self.assertEqual(event.metadata['requested_copies'], 1)
+
+    def test_edit_action_appears_in_active_job_actions_but_not_inactive_jobs(self):
+        dashboard = self.client.get(reverse('staff_dashboard:jobs'))
+        self.assertContains(dashboard, reverse('staff_dashboard:edit_job', args=[self.job.uuid]))
+        self.job.status = PrintJob.Status.CANCELLED
+        self.job.save(update_fields=['status'])
+        inactive = self.client.get(reverse('staff_dashboard:jobs'))
+        self.assertNotContains(inactive, reverse('staff_dashboard:edit_job', args=[self.job.uuid]))
+
+    def test_completion_confirmation_has_only_completion_actions(self):
+        PrintJob.objects.filter(pk=self.job.pk).update(status=PrintJob.Status.PRINTING)
+        url = reverse('staff_dashboard:complete_job', args=[self.job.uuid])
+        review = self.client.post(url, {'actual_copies': 3, 'pages_per_copy': 10})
+        self.assertContains(review, 'Back to Print Job')
+        self.assertContains(review, 'Confirm &amp; Complete')
+        self.assertContains(review, '<dt>Total printed pages</dt><dd>30</dd>', html=True)
+        self.assertNotContains(review, 'Cancel Request')
+        self.assertNotContains(review, 'Mark as Printing')
+
+        self.client.get(reverse('staff_dashboard:job_detail', args=[self.job.uuid]))
+        self.job.refresh_from_db()
+        self.assertEqual(self.job.status, PrintJob.Status.PRINTING)
+
+    def test_page_count_correction_is_per_copy_during_completion(self):
+        PrintJob.objects.filter(pk=self.job.pk).update(status=PrintJob.Status.PRINTING)
+        url = reverse('staff_dashboard:complete_job', args=[self.job.uuid])
+        review = self.client.post(url, {'actual_copies': 3, 'pages_per_copy': 8})
+        quote = review.context['quote']
+        self.assertEqual((quote['pages_per_copy'], quote['billable_pages'], quote['estimated_price']), (8, 24, 48))
+        response = self.client.post(url, {
+            'actual_copies': 3,
+            'pages_per_copy': 8,
+            'stage': 'confirm',
+            'confirmation': quote['confirmation'],
+        })
+        self.assertEqual(response.status_code, 302)
+        self.job.refresh_from_db()
+        self.assertEqual(
+            (self.job.document_page_count, self.job.copies, self.job.actual_copies,
+             self.job.billable_pages, self.job.estimated_price),
+            (10, 1, 3, 24, 48),
+        )
+
+    def test_completed_job_only_offers_existing_adjustment(self):
+        self.submit('complete_job', 1)
+        response = self.client.get(reverse('staff_dashboard:job_detail', args=[self.job.uuid]))
+        self.assertContains(response, 'Adjust Print Details')
+        self.assertNotContains(response, 'Mark as Printing')
+        self.assertNotContains(response, 'Cancel Request')
+        self.assertNotContains(response, 'Complete Print Job')
+
     def test_one_copy_and_audited_adjustment_keep_original_and_completion_date(self):
         from business.models import AuditLog
         self.submit('complete_job', 1)
@@ -1144,6 +1234,14 @@ class ActualPrintAccountingTests(TestCase):
                     response = self.client.post(reverse('staff_dashboard:' + action, args=[self.job.uuid]), {'actual_copies': value})
                     self.assertEqual(response.status_code, 400)
         self.job.refresh_from_db()
+        self.assertEqual(self.job.effective_copies, 1)
+
+    def test_invalid_edit_quantity_keeps_edit_form_open(self):
+        response = self.client.post(reverse('staff_dashboard:edit_job', args=[self.job.uuid]), {'actual_copies': '0'})
+        self.assertEqual(response.status_code, 400)
+        self.assertContains(response, 'Ensure this value is greater than or equal to 1.', status_code=400)
+        self.job.refresh_from_db()
+        self.assertEqual(self.job.status, PrintJob.Status.PENDING)
         self.assertEqual(self.job.effective_copies, 1)
 
     def test_correction_window_and_old_price_endpoint_cannot_bypass_it(self):

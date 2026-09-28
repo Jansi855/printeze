@@ -154,11 +154,15 @@ def delete_print_file(job):
 
 
 @transaction.atomic
-def complete_print_job(job, user, actual_copies=None):
+def complete_print_job(job, user, actual_copies=None, *, pages_per_copy=None):
     job = PrintJob.objects.select_for_update().select_related("shop").get(pk=job.pk)
     if job.status not in {PrintJob.Status.PENDING, PrintJob.Status.PRINTING}:
         return False
-    quantities = actual_print_snapshot(job, job.effective_copies if actual_copies is None else actual_copies)
+    quantities = actual_print_snapshot(
+        job,
+        job.effective_copies if actual_copies is None else actual_copies,
+        pages_per_copy=pages_per_copy,
+    )
     if not delete_preview_artifacts(job):
         return False
     if not delete_print_file(job):

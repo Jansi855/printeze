@@ -1,55 +1,175 @@
-{% extends "staff/base_staff.html" %}{% block title %}Request #{{ job.request_code }} · Printeze{% endblock %}
-{% block shopkeeper_content %}<div class="detail-page">
+{% extends "staff/base_staff.html" %}
+{% load static %}
+{% block title %}Request #{{ job.request_code }} · Printeze{% endblock %}
+{% block shopkeeper_content %}
+<div class="detail-page">
   {% if messages %}{% for message in messages %}<div class="alert alert-{{ message.tags }}">{{ message }}</div>{% endfor %}{% endif %}
-  <a class="back-link" href="{% url 'staff_dashboard:jobs' %}{% if user.is_superuser and shop %}?shop={{ shop.uuid }}{% endif %}">← Back to jobs</a>
-  <div class="detail-heading"><div><span class="kicker">PRINT REQUEST</span><h1>{{ job.request_code }} · {{ job.customer_name }}</h1></div><span class="status status-{{ job.status|lower }}">{{ job.get_status_display }}</span></div>
-  <div class="instruction-layout">
-    <section class="instruction-card">
-      <div class="instruction-title"><div><span class="kicker">PRINT INSTRUCTIONS</span><h2>Set the printer dialog to match</h2></div><span class="file-badge">{{ job.file_type|upper }}</span></div>
-      <div class="instruction-grid"><article><small>Document pages</small><strong>{{ job.document_page_count|default_if_none:"Unknown" }}</strong></article><article><small>Actual Copies Printed</small><strong>{{ job.effective_copies }}</strong></article><article><small>Physical pages{% if job.status != "COMPLETED" %} (estimated){% endif %}</small><strong>{{ job.physical_pages|default_if_none:"Unknown" }}</strong></article><article><small>Requested Copies</small><strong>{{ job.copies }}</strong></article><article><small>Colour</small><strong>{{ job.get_color_mode_display }}</strong></article><article><small>Paper</small><strong>{{ job.get_paper_size_display }}</strong></article><article><small>Sides</small><strong>{{ job.get_print_side_display }}</strong></article><article><small>Pages</small><strong>{{ job.pages_display }}</strong></article><article><small>Orientation</small><strong>{{ job.get_orientation_display }}</strong></article>{% if job.estimated_price != None %}<article><small>{% if job.status == "COMPLETED" %}Final charge{% else %}Estimated price{% endif %}</small><strong>₹{{ job.estimated_price|floatformat:2 }}</strong><small>{{ job.billable_pages }} pages × ₹{{ job.rate_per_page|floatformat:2 }}</small></article>{% endif %}</div>
-      <div class="operator-note"><strong>Printer settings are selected by you</strong><p>Printeze shows the customer’s preferences, but your browser and printer dialog control paper, colour, copies, and duplex settings.</p></div>
-      {% if unavailable_reason %}<div class="document-gone"><span>✓</span><div><strong>Document deleted or unavailable</strong><p>{{ unavailable_reason }}</p></div></div>{% elif job.is_previewable %}<div class="primary-job-actions"><a class="button button-secondary" href="{% url 'staff_dashboard:preview' job.uuid %}{% if user.is_superuser and shop %}?shop={{ shop.uuid }}{% endif %}">Preview document</a><a class="button" href="{% url 'staff_dashboard:print_page' job.uuid %}{% if user.is_superuser and shop %}?shop={{ shop.uuid }}{% endif %}">Print document →</a></div>{% else %}<div class="document-gone"><span>DOC</span><div><strong>Browser preview unavailable</strong><p>Ask the customer to upload a PDF for the secure preview and print workflow.</p></div></div>{% endif %}
-    </section>
-    <aside class="job-panel"><div class="job-person"><span>{{ job.customer_name|slice:":1"|upper }}</span><div><small>Customer</small><strong>{{ job.customer_name }}</strong></div></div><dl>{% for item in job.request_metadata %}<div><dt>{{ item.label }}</dt><dd>{{ item.value }}</dd></div>{% endfor %}<div><dt>File</dt><dd>{{ job.original_filename }}<small>{{ job.file_size_display }}</small></dd></div><div><dt>Shop</dt><dd>{{ job.shop.name }}</dd></div><div><dt>Received</dt><dd>{{ job.created_at|date:"d M, g:i A" }}</dd></div><div><dt>Expires</dt><dd>{{ job.expires_at|date:"d M, g:i A" }}</dd></div>{% if job.printed_at %}<div><dt>Completed</dt><dd>{{ job.printed_at|date:"d M, g:i A" }}</dd></div>{% endif %}</dl>{% if has_pricing and job.status != 'COMPLETED' and job.status != 'CANCELLED' and job.status != 'EXPIRED' and job.status != 'FAILED' %}<form class="job-price-form" method="post" action="{% url 'staff_dashboard:update_job_price' job.uuid %}">{% csrf_token %}<div><label for="{{ price_form.billable_pages.id_for_label }}">Chargeable pages</label>{{ price_form.billable_pages }}</div><button class="button button-secondary button-small" type="submit">Update price</button><small>Use this to correct the automatic page count before completion. Include all copies; selected pages × copies.</small></form>{% endif %}
-    {% if job.status == 'PENDING' or job.status == 'PRINTING' %}<div class="job-actions">{% if job.status == 'PENDING' %}<form method="post" action="{% url 'staff_dashboard:mark_printing' job.uuid %}">{% csrf_token %}<button class="button button-secondary button-wide" type="submit">Mark as printing</button></form>{% endif %}<form method="post" action="{% url 'staff_dashboard:cancel_job' job.uuid %}" data-confirm="Cancel request {{ job.request_code }}? The uploaded customer document and temporary preview pages will be permanently deleted.">{% csrf_token %}<button class="danger-link" type="submit">Cancel request</button></form></div>{% endif %}
+  {% if not quote %}<a class="back-link" href="{% url 'staff_dashboard:jobs' %}{% if user.is_superuser and shop %}?shop={{ shop.uuid }}{% endif %}">← Back to jobs</a>{% endif %}
+  <div class="detail-heading">
+    <div><span class="kicker">PRINT REQUEST</span><h1>{% if editing %}Edit Print Details · {% endif %}{{ job.request_code }} · {{ job.customer_name }}</h1></div>
+    <span class="status status-{{ job.status|lower }}">{{ job.get_status_display }}</span>
+  </div>
 
-    {% if job.status == 'PENDING' or job.status == 'PRINTING' or job.can_adjust_print_details %}
-    <section class="print-accounting" id="print-accounting">
-      {% if job.status == 'COMPLETED' %}<details {% if quote or copies_form.errors %}open{% endif %}><summary>Adjust Print Details</summary><p class="staff-privacy-note">Corrections are available for 24 hours after completion and recorded in activity history.</p>{% endif %}
-      <form method="post" action="{% if job.status == 'COMPLETED' %}{% url 'staff_dashboard:adjust_job' job.uuid %}{% else %}{% url 'staff_dashboard:complete_job' job.uuid %}{% endif %}">
+  {% if quote %}
+  <section class="completion-confirmation" aria-labelledby="completion-title">
+    <span class="kicker">{% if adjusting %}PRINT DETAILS{% else %}FINAL CHECK{% endif %}</span>
+    <h2 id="completion-title">{% if adjusting %}Adjust Print Details{% else %}Complete Print Job{% endif %}</h2>
+    <p>{% if adjusting %}Confirm the corrected print details before saving.{% else %}Please confirm the final print details.{% endif %}</p>
+    <dl class="completion-summary">
+      <div><dt>Document pages</dt><dd>{{ job.document_page_count|default_if_none:"Unknown" }}</dd></div>
+      <div><dt>Selected pages</dt><dd>{{ job.pages_display }}</dd></div>
+      <div><dt>Requested copies</dt><dd>{{ job.copies }}</dd></div>
+      <div><dt>Pages per copy</dt><dd>{{ quote.pages_per_copy|default_if_none:"Unknown" }}</dd></div>
+      <div><dt>Actual copies</dt><dd>{{ quote.actual_copies }}</dd></div>
+      <div><dt>Total printed pages</dt><dd>{{ quote.billable_pages|default_if_none:"Unknown" }}</dd></div>
+      <div class="completion-total"><dt>{% if adjusting %}Updated charge{% else %}Final charge{% endif %}</dt><dd>{% if quote.estimated_price != None %}₹{{ quote.estimated_price|floatformat:2 }}{% else %}Not calculated{% endif %}</dd></div>
+    </dl>
+    {% if quote.billable_pages == None or quote.estimated_price == None %}<p class="staff-privacy-note">Missing pages or pricing will be flagged as unknown in reports.</p>{% endif %}
+    {% if adjusting and copies_form.cleaned_data.reason %}<p class="adjustment-reason"><strong>Reason:</strong> {{ copies_form.cleaned_data.reason }}</p>{% endif %}
+    {% if not adjusting %}<p class="completion-privacy">Completing this job removes the uploaded customer document and temporary previews according to Printeze's privacy workflow.</p>{% endif %}
+    <form method="post" action="{% if adjusting %}{% url 'staff_dashboard:adjust_job' job.uuid %}{% else %}{% url 'staff_dashboard:complete_job' job.uuid %}{% endif %}">
+      {% csrf_token %}
+      <input type="hidden" name="return_to" value="{{ request.POST.return_to }}">
+      <input type="hidden" name="actual_copies" value="{{ quote.actual_copies }}">
+      <input type="hidden" name="pages_per_copy" value="{{ quote.pages_per_copy|default_if_none:'' }}">
+      <input type="hidden" name="reason" value="{{ copies_form.cleaned_data.reason }}">
+      <input type="hidden" name="confirmation" value="{{ quote.confirmation }}">
+      <input type="hidden" name="stage" value="confirm">
+      <div class="completion-actions">
+        <a class="button button-secondary" href="{% url 'staff_dashboard:job_detail' job.uuid %}{% if user.is_superuser and shop %}?shop={{ shop.uuid }}{% endif %}#print-accounting">Back to Print Job</a>
+        <button class="button button-success" type="submit">{% if adjusting %}Save adjustment{% else %}Confirm &amp; Complete{% endif %}</button>
+      </div>
+    </form>
+  </section>
+  {% elif editing %}
+  <div class="instruction-layout">
+    <section class="instruction-card customer-request-card">
+      <span class="kicker">CUSTOMER REQUEST · READ ONLY</span><h2>Requested print settings</h2>
+      <dl class="customer-request-summary">
+        <div><dt>Requested copies</dt><dd>{{ job.copies }}</dd></div>
+        <div><dt>Selected pages</dt><dd>{{ job.pages_display }}</dd></div>
+        <div><dt>Document pages</dt><dd>{{ job.document_page_count|default_if_none:"Unknown" }}</dd></div>
+      </dl>
+      <p class="staff-privacy-note">Customer values stay unchanged. Edit only the details that differ from the print request.</p>
+    </section>
+    <aside class="job-panel print-details-panel" id="print-accounting">
+      <span class="kicker">ACTUAL PRINT DETAILS</span><h2>Edit Print Details</h2>
+      <form class="print-details-form" method="post" action="{% url 'staff_dashboard:edit_job' job.uuid %}" data-print-details data-initial-copies="{{ job.effective_copies }}" data-initial-pages="{{ pages_per_copy|default_if_none:'' }}" data-initial-price="{{ job.estimated_price|default_if_none:'' }}">
+        {% csrf_token %}{{ copies_form.non_field_errors }}
+        <div class="print-detail-row actual-copies-row">
+          <label for="{{ copies_form.actual_copies.id_for_label }}">{{ copies_form.actual_copies.label }}</label>
+          <div class="copy-stepper"><button type="button" data-copy-step="-1" aria-label="Decrease actual copies">−</button>{{ copies_form.actual_copies }}<button type="button" data-copy-step="1" aria-label="Increase actual copies">+</button></div>
+          {{ copies_form.actual_copies.errors }}
+        </div>
+        <details class="page-count-correction" {% if copies_form.pages_per_copy.errors %}open{% endif %}>
+          <summary>Correct page count</summary>
+          <label for="{{ copies_form.pages_per_copy.id_for_label }}">{{ copies_form.pages_per_copy.label }}</label>{{ copies_form.pages_per_copy }}{{ copies_form.pages_per_copy.errors }}
+          <small>Use only if automatic page detection is incorrect. Enter pages for one copy; copies are calculated separately.</small>
+        </details>
+        <dl class="live-print-totals" aria-live="polite">
+          <div><dt>Total printed pages</dt><dd data-total-pages>{{ job.physical_pages|default_if_none:"Unknown" }}</dd></div>
+          <div><dt>Estimated charge</dt><dd data-estimated-charge>{% if job.estimated_price != None %}₹{{ job.estimated_price|floatformat:2 }}{% else %}Not calculated{% endif %}</dd></div>
+        </dl>
+        <div class="completion-actions"><a class="button button-secondary" href="{% url 'staff_dashboard:job_detail' job.uuid %}{% if user.is_superuser and shop %}?shop={{ shop.uuid }}{% endif %}">Cancel Changes</a><button class="button button-secondary" type="submit">Save Changes</button></div>
+      </form>
+    </aside>
+  </div>
+  {% else %}
+  <div class="instruction-layout">
+    <section class="instruction-card customer-request-card">
+      <div class="instruction-title">
+        <div><span class="kicker">CUSTOMER REQUEST</span><h2>Requested print settings</h2></div>
+        <span class="file-badge">{{ job.file_type|upper }}</span>
+      </div>
+      <dl class="customer-request-summary">
+        <div><dt>Customer</dt><dd>{{ job.customer_name }}</dd></div>
+        <div><dt>File</dt><dd>{{ job.original_filename }} <small>{{ job.file_size_display }}</small></dd></div>
+        <div><dt>Shop</dt><dd>{{ job.shop.name }}</dd></div>
+        <div><dt>Received</dt><dd>{{ job.created_at|date:"d M, g:i A" }}</dd></div>
+        {% for item in job.request_metadata %}<div><dt>{{ item.label }}</dt><dd>{{ item.value }}</dd></div>{% endfor %}
+      </dl>
+      <div class="instruction-grid requested-settings-grid">
+        <article><small>Colour</small><strong>{{ job.get_color_mode_display }}</strong></article>
+        <article><small>Paper</small><strong>{{ job.get_paper_size_display }}</strong></article>
+        <article><small>Sides</small><strong>{{ job.get_print_side_display }}</strong></article>
+        <article><small>Orientation</small><strong>{{ job.get_orientation_display }}</strong></article>
+      </div>
+      {% if job.comment %}<div class="operator-note"><strong>Customer note</strong><p>{{ job.comment }}</p></div>{% endif %}
+      {% if unavailable_reason %}
+      <div class="document-gone"><span>✓</span><div><strong>Document deleted or unavailable</strong><p>{{ unavailable_reason }}</p></div></div>
+      {% elif job.is_previewable %}
+      <div class="primary-job-actions"><a class="button button-secondary" href="{% url 'staff_dashboard:preview' job.uuid %}{% if user.is_superuser and shop %}?shop={{ shop.uuid }}{% endif %}">Preview document</a><a class="button" href="{% url 'staff_dashboard:print_page' job.uuid %}{% if user.is_superuser and shop %}?shop={{ shop.uuid }}{% endif %}">Print document →</a></div>
+      {% else %}
+      <div class="document-gone"><span>DOC</span><div><strong>Browser preview unavailable</strong><p>Ask the customer to upload a PDF for the secure preview and print workflow.</p></div></div>
+      {% endif %}
+    </section>
+
+    <aside class="job-panel print-details-panel" id="print-accounting">
+      <span class="kicker">PRINT DETAILS</span>
+      <h2>Printed quantity and charge</h2>
+      <dl class="print-details-list">
+        <div><dt>Document pages</dt><dd>{{ job.document_page_count|default_if_none:"Unknown" }}</dd></div>
+        <div><dt>Selected pages</dt><dd>{{ job.pages_display }}</dd></div>
+        <div><dt>Requested copies</dt><dd>{{ job.copies }}</dd></div>
+      </dl>
+
+      {% if job.status == 'COMPLETED' and job.can_adjust_print_details %}
+      <details class="adjust-print-details"><summary>Adjust Print Details</summary><p class="staff-privacy-note">Corrections are available for 24 hours after completion and recorded in activity history.</p>
+      <form class="print-details-form" method="post" action="{% if job.status == 'COMPLETED' %}{% url 'staff_dashboard:adjust_job' job.uuid %}{% else %}{% url 'staff_dashboard:complete_job' job.uuid %}{% endif %}" data-print-details data-initial-copies="{{ job.effective_copies }}" data-initial-pages="{{ pages_per_copy|default_if_none:'' }}" data-initial-price="{{ job.estimated_price|default_if_none:'' }}">
         {% csrf_token %}
         <input type="hidden" name="return_to" value="{{ request.POST.return_to }}">
-        {% if quote %}
-        <h3>{% if adjusting %}Adjust Print Details{% else %}Complete Print Job{% endif %}</h3>
-        <dl>
-          <div><dt>Document pages</dt><dd>{{ job.document_page_count|default_if_none:"Unknown" }}</dd></div>
-          <div><dt>Selected pages</dt><dd>{{ job.pages_display }}</dd></div>
-          <div><dt>Requested copies</dt><dd>{{ job.copies }}</dd></div>
-          {% if adjusting %}<div><dt>Previous actual copies</dt><dd>{{ job.effective_copies }}</dd></div><div><dt>Previous earning</dt><dd>{% if job.estimated_price != None %}₹{{ job.estimated_price|floatformat:2 }}{% else %}Not calculated{% endif %}</dd></div>{% endif %}
-          <div><dt>Actual copies</dt><dd>{{ quote.actual_copies }}</dd></div>
-          <div><dt>{% if adjusting %}Updated total pages{% else %}Total printed pages{% endif %}</dt><dd>{{ quote.billable_pages|default_if_none:"Unknown" }}</dd></div>
-          <div><dt>{% if adjusting %}Updated earning{% else %}Estimated charge{% endif %}</dt><dd>{% if quote.estimated_price != None %}₹{{ quote.estimated_price|floatformat:2 }}{% else %}Not calculated{% endif %}</dd></div>
-        </dl>
-        {% if quote.billable_pages == None or quote.estimated_price == None %}<p class="staff-privacy-note">Missing pages or pricing will be flagged as unknown in reports.</p>{% endif %}
-        {% if adjusting and copies_form.cleaned_data.reason %}<p>Reason: {{ copies_form.cleaned_data.reason }}</p>{% endif %}
-        <input type="hidden" name="actual_copies" value="{{ quote.actual_copies }}">
-        <input type="hidden" name="reason" value="{{ copies_form.cleaned_data.reason }}">
-        <input type="hidden" name="pages_per_copy" value="{{ copies_form.cleaned_data.pages_per_copy|default_if_none:'' }}">
-        <input type="hidden" name="confirmation" value="{{ quote.confirmation }}">
-        <input type="hidden" name="stage" value="confirm">
-        {% if not adjusting %}<p class="staff-privacy-note">Completing deletes the uploaded document and temporary previews.</p>{% endif %}
-        <div class="job-actions"><a class="button button-secondary" href="{% url 'staff_dashboard:job_detail' job.uuid %}#print-accounting">Cancel</a><button class="button button-success" type="submit">{% if adjusting %}Save adjustment{% else %}Confirm &amp; Complete{% endif %}</button></div>
-        {% else %}
         {{ copies_form.non_field_errors }}
-        <p>Requested Copies: <strong>{{ job.copies }}</strong></p>
-        <div>{{ copies_form.actual_copies.label_tag }}{{ copies_form.actual_copies }}{{ copies_form.actual_copies.errors }}</div>
-        {% if job.status == 'COMPLETED' %}<details {% if copies_form.pages_per_copy.errors %}open{% endif %}><summary>Correct page count (optional)</summary><p class="staff-privacy-note">Use only if the recorded printed page count was wrong. Enter pages printed in one copy; leave blank to retain the recorded count.</p>{{ copies_form.pages_per_copy.label_tag }}{{ copies_form.pages_per_copy }}{{ copies_form.pages_per_copy.errors }}</details><div>{{ copies_form.reason.label_tag }}{{ copies_form.reason }}{{ copies_form.reason.errors }}</div>{% endif %}
-        <button class="button button-success button-wide" type="submit">{% if job.status == 'COMPLETED' %}Review adjustment{% else %}Review &amp; Complete{% endif %}</button>
-        {% endif %}
+        <div class="print-detail-row actual-copies-row">
+          <label for="{{ copies_form.actual_copies.id_for_label }}">{{ copies_form.actual_copies.label }}</label>
+          <div class="copy-stepper">
+            <button type="button" data-copy-step="-1" aria-label="Decrease actual copies">−</button>
+            {{ copies_form.actual_copies }}
+            <button type="button" data-copy-step="1" aria-label="Increase actual copies">+</button>
+          </div>
+          {{ copies_form.actual_copies.errors }}
+        </div>
+        <details class="page-count-correction" {% if copies_form.pages_per_copy.errors %}open{% endif %}>
+          <summary>Correct page count</summary>
+          <label for="{{ copies_form.pages_per_copy.id_for_label }}">{{ copies_form.pages_per_copy.label }}</label>
+          {{ copies_form.pages_per_copy }}
+          {{ copies_form.pages_per_copy.errors }}
+          <small>Use only if automatic page detection is incorrect. Enter pages for one copy; copies are calculated separately.</small>
+        </details>
+        {% if job.status == 'COMPLETED' %}<div class="adjustment-reason-field">{{ copies_form.reason.label_tag }}{{ copies_form.reason }}{{ copies_form.reason.errors }}</div>{% endif %}
+        <dl class="live-print-totals" aria-live="polite">
+          <div><dt>Total printed pages</dt><dd data-total-pages>{{ job.physical_pages|default_if_none:"Unknown" }}</dd></div>
+          <div><dt>{% if job.status == 'COMPLETED' %}Updated charge{% else %}Estimated charge{% endif %}</dt><dd data-estimated-charge>{% if job.estimated_price != None %}₹{{ job.estimated_price|floatformat:2 }}{% else %}Not calculated{% endif %}</dd></div>
+        </dl>
+        <button class="button button-success button-wide" type="submit">Review adjustment</button>
       </form>
-      {% if job.status == 'COMPLETED' %}</details>{% endif %}
-    </section>
-    {% elif job.status == 'COMPLETED' %}<p class="staff-privacy-note">The 24-hour correction window has closed.</p>{% endif %}
-    <p class="staff-privacy-note">Customer documents are provided for temporary preview and printing. Printeze does not provide a normal document download workflow.</p></aside>
+      </details>
+      {% else %}
+      <dl class="print-details-list print-details-results">
+        <div><dt>Actual copies</dt><dd>{{ job.effective_copies }}</dd></div>
+        <div><dt>Pages per copy</dt><dd>{{ pages_per_copy|default_if_none:"Unknown" }}</dd></div>
+        <div><dt>Total printed pages</dt><dd>{{ job.physical_pages|default_if_none:"Unknown" }}</dd></div>
+        <div><dt>{% if job.status == 'COMPLETED' %}Final charge{% else %}Estimated charge{% endif %}</dt><dd>{% if job.estimated_price != None %}₹{{ job.estimated_price|floatformat:2 }}{% else %}Not calculated{% endif %}</dd></div>
+      </dl>
+      {% if job.status == 'PENDING' or job.status == 'PRINTING' %}<a class="button button-secondary button-wide edit-print-details-link" href="{% url 'staff_dashboard:edit_job' job.uuid %}{% if user.is_superuser and shop %}?shop={{ shop.uuid }}{% endif %}">Edit Print Details</a>{% endif %}
+      {% if job.status == 'COMPLETED' %}<p class="staff-privacy-note">The 24-hour correction window has closed.</p>{% endif %}
+      {% endif %}
+
+      {% if job.status == 'PENDING' %}
+      <div class="job-actions status-job-actions">
+        <form method="post" action="{% url 'staff_dashboard:mark_printing' job.uuid %}">{% csrf_token %}<button class="button button-wide" type="submit">Mark as Printing</button></form>
+        <form method="post" action="{% url 'staff_dashboard:cancel_job' job.uuid %}" data-confirm="Cancel request {{ job.request_code }}? The uploaded customer document and temporary preview pages will be permanently deleted.">{% csrf_token %}<button class="danger-link" type="submit">Cancel Request</button></form>
+      </div>
+      {% elif job.status == 'PRINTING' %}
+      <div class="job-actions status-job-actions destructive-job-actions">
+        <form method="post" action="{% url 'staff_dashboard:complete_job' job.uuid %}">{% csrf_token %}<input type="hidden" name="actual_copies" value="{{ job.effective_copies }}"><input type="hidden" name="pages_per_copy" value="{{ pages_per_copy|default_if_none:'' }}"><button class="button button-success button-wide" type="submit">Complete Print Job</button></form>
+        <form method="post" action="{% url 'staff_dashboard:cancel_job' job.uuid %}" data-confirm="Cancel request {{ job.request_code }}? The uploaded customer document and temporary preview pages will be permanently deleted.">{% csrf_token %}<button class="danger-link" type="submit">Cancel Request</button></form>
+      </div>
+      {% endif %}
+      <p class="staff-privacy-note">Customer documents are provided for temporary preview and printing. Printeze does not provide a normal document download workflow.</p>
+    </aside>
   </div>
-</div>{% endblock %}
+  {% if editing or job.status == 'PRINTING' or job.can_adjust_print_details %}{{ pricing_tiers|json_script:"print-pricing-tiers" }}{% endif %}
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}{{ block.super }}<script src="{% static 'js/job-detail.js' %}" defer></script>{% endblock %}

@@ -25,7 +25,7 @@ from printing.preview import (
     get_print_page,
     prepare_preview,
 )
-from printing.pricing import actual_print_snapshot, rate_for_pages
+from printing.pricing import actual_print_snapshot, default_pages_per_copy, rate_for_pages
 from printing.services import adjust_print_details, complete_print_job, terminate_print_job
 
 from .forms import ActualCopiesForm, JobPriceForm
@@ -241,19 +241,28 @@ def job_detail(request, job_uuid):
     return _render_job_detail(request, job)
 
 
-def _render_job_detail(request, job, *, copies_form=None, quote=None, adjusting=False, status=200):
+def _render_job_detail(request, job, *, copies_form=None, quote=None, adjusting=False, editing=False, status=200):
     unavailable_reason = document_unavailable_reason(job)
+    per_copy = default_pages_per_copy(job)
+    pricing_tiers = [
+        {"min_pages": tier.min_pages, "rate_per_page": str(tier.rate_per_page)}
+        for tier in job.shop.pricing_tiers.all()
+    ]
     return render(
         request,
         "staff/job_detail.html",
         {
             "job": job,
             "unavailable_reason": unavailable_reason,
-            "price_form": JobPriceForm(initial={"billable_pages": job.billable_pages}),
-            "has_pricing": job.shop.pricing_tiers.exists(),
-            "copies_form": copies_form or ActualCopiesForm(initial={"actual_copies": job.effective_copies}),
+            "copies_form": copies_form or ActualCopiesForm(initial={
+                "actual_copies": job.effective_copies,
+                "pages_per_copy": per_copy,
+            }),
             "quote": quote,
             "adjusting": adjusting,
+            "editing": editing,
+            "pages_per_copy": per_copy,
+            "pricing_tiers": pricing_tiers,
             "shop": _shop_for_navigation(request, job),
         },
         status=status,
@@ -337,12 +346,23 @@ def _review_print_details(request, job, *, adjusting=False):
     form = ActualCopiesForm(request.POST)
     if not form.is_valid():
         return form, None, _render_job_detail(request, job, copies_form=form, adjusting=adjusting, status=400)
+    corrected_pages = form.cleaned_data["pages_per_copy"]
+    if corrected_pages == default_pages_per_copy(job):
+        corrected_pages = None
+    form.cleaned_data["pages_per_copy"] = corrected_pages
     try:
-        quote = actual_print_snapshot(job, form.cleaned_data["actual_copies"],
-                                      pages_per_copy=form.cleaned_data["pages_per_copy"] if adjusting else None)
+        quote = actual_print_snapshot(
+            job,
+            form.cleaned_data["actual_copies"],
+            pages_per_copy=corrected_pages,
+        )
     except ValidationError as exc:
         form.add_error(None, exc)
         return form, None, _render_job_detail(request, job, copies_form=form, adjusting=adjusting, status=400)
+    quote["pages_per_copy"] = (
+        quote["billable_pages"] // quote["actual_copies"]
+        if quote["billable_pages"] is not None else None
+    )
     state = {"job": str(job.uuid), "updated": job.updated_at.isoformat(), "adjusting": adjusting,
              "quote": {key: str(value) for key, value in quote.items()}}
     try:
@@ -356,6 +376,52 @@ def _review_print_details(request, job, *, adjusting=False):
 
 
 @login_required
+@transaction.atomic
+def edit_job(request, job_uuid):
+    job = get_object_or_404(_jobs_for_request(request).select_related(None).select_for_update(), uuid=job_uuid)
+    if job.status not in {PrintJob.Status.PENDING, PrintJob.Status.PRINTING}:
+        messages.error(request, "Print details can only be edited for active requests.")
+        return _job_redirect(request, "staff_dashboard:job_detail", job)
+
+    if request.method == "POST":
+        form = ActualCopiesForm(request.POST)
+        if form.is_valid():
+            corrected_pages = form.cleaned_data["pages_per_copy"]
+            if corrected_pages == default_pages_per_copy(job):
+                corrected_pages = None
+            try:
+                quote = actual_print_snapshot(job, form.cleaned_data["actual_copies"], pages_per_copy=corrected_pages)
+            except ValidationError as exc:
+                form.add_error(None, exc)
+            else:
+                previous = {
+                    "actual_copies": job.actual_copies,
+                    "billable_pages": job.billable_pages,
+                    "estimated_price": str(job.estimated_price) if job.estimated_price is not None else None,
+                }
+                job.actual_copies = quote["actual_copies"]
+                job.billable_pages = quote["billable_pages"]
+                job.rate_per_page = quote["rate_per_page"]
+                job.estimated_price = quote["estimated_price"]
+                job.save(update_fields=["actual_copies", "billable_pages", "rate_per_page", "estimated_price", "updated_at"])
+                from business.services import audit
+
+                audit("JOB_PRINT_DETAILS_EDITED", actor=request.user, shop=job.shop, obj=job, metadata={
+                    "request_code": job.request_code,
+                    "requested_copies": job.copies,
+                    "previous": previous,
+                    "actual_copies": job.actual_copies,
+                    "billable_pages": job.billable_pages,
+                    "estimated_price": str(job.estimated_price) if job.estimated_price is not None else None,
+                })
+                messages.success(request, "Print details saved. Review them before completing the job.")
+                return _job_redirect(request, "staff_dashboard:job_detail", job)
+        return _render_job_detail(request, job, copies_form=form, editing=True, status=400)
+
+    return _render_job_detail(request, job, editing=True)
+
+
+@login_required
 @require_POST
 @transaction.atomic
 def complete_job(request, job_uuid):
@@ -365,13 +431,15 @@ def complete_job(request, job_uuid):
         return _job_action_redirect(request, job)
     # Older clients may omit the field; the requested quantity remains their default.
     copies = job.effective_copies
+    pages_per_copy = None
     if "actual_copies" in request.POST:
         form, quote, review = _review_print_details(request, job)
         if review is not None:
             return review
         copies = form.cleaned_data["actual_copies"]
+        pages_per_copy = form.cleaned_data["pages_per_copy"]
     try:
-        completed = complete_print_job(job, request.user, copies)
+        completed = complete_print_job(job, request.user, copies, pages_per_copy=pages_per_copy)
     except ValidationError as exc:
         messages.error(request, " ".join(exc.messages))
         return _job_action_redirect(request, job)

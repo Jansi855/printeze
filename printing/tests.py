@@ -969,9 +969,13 @@ class PrintJobFlowTests(TestCase):
         self.assertContains(
             fragment,
             reverse(
-                "staff_dashboard:complete_job",
+                "staff_dashboard:mark_printing",
                 args=[job.uuid],
             ),
+        )
+        self.assertNotContains(
+            fragment,
+            reverse("staff_dashboard:complete_job", args=[job.uuid]),
         )
 
         self.assertContains(
@@ -994,7 +998,7 @@ class PrintJobFlowTests(TestCase):
 
         self.assertContains(
             fragment,
-            "Complete",
+            "Mark as Printing",
         )
 
         self.assertContains(
@@ -1002,11 +1006,11 @@ class PrintJobFlowTests(TestCase):
             "Cancel",
         )
 
-        # Both destructive Jobs actions must return to the Jobs page.
+        # Cancelling from the Jobs page must return to the Jobs page.
         self.assertContains(
             fragment,
             'name="return_to" value="jobs"',
-            count=2,
+            count=1,
         )
 
         # Detailed request information remains available.
@@ -1061,7 +1065,24 @@ class PrintJobFlowTests(TestCase):
 
         self.assertTrue(job.document.storage.exists(original_name))
 
-        # Explicitly mark the request complete from the Jobs workflow.
+        # Start printing before the completion action becomes available.
+        self.client.post(
+            reverse("staff_dashboard:mark_printing", args=[job.uuid]),
+        )
+        job.refresh_from_db()
+        self.assertEqual(job.status, PrintJob.Status.PRINTING)
+
+        printing_fragment = self.client.get(
+            reverse("staff_dashboard:jobs_fragment"),
+            {"status": PrintJob.Status.PRINTING},
+        )
+        self.assertContains(
+            printing_fragment,
+            reverse("staff_dashboard:complete_job", args=[job.uuid]),
+        )
+        self.assertNotContains(printing_fragment, "Mark as Printing")
+
+        # Explicitly complete the in-progress request from the Jobs workflow.
         completed = self.client.post(
             reverse(
                 "staff_dashboard:complete_job",

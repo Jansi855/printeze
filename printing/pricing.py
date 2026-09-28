@@ -81,6 +81,18 @@ def pricing_snapshot(*, file_type, source, page_range, copies, tiers):
     }
 
 
+def default_pages_per_copy(job):
+    """Return the retained or detected page count for one printed copy."""
+    if job.billable_pages is not None and job.effective_copies:
+        if job.billable_pages % job.effective_copies == 0:
+            return job.billable_pages // job.effective_copies
+        return None
+    try:
+        return selected_page_count(job.page_range) if job.page_range else job.document_page_count
+    except (TypeError, ValueError):
+        return None
+
+
 def actual_print_snapshot(job, copies, *, pages_per_copy=None):
     """Reprice retained quantities with the existing shop tier engine, without file IO."""
     from django.core.exceptions import ValidationError
@@ -93,17 +105,15 @@ def actual_print_snapshot(job, copies, *, pages_per_copy=None):
             raise ValidationError("Printed pages per copy must be a whole number between 1 and 200000.")
         pages = pages_per_copy * copies
     elif job.billable_pages is not None:
-        if job.billable_pages % job.effective_copies:
+        retained_pages_per_copy = default_pages_per_copy(job)
+        if retained_pages_per_copy is None:
             if copies != job.effective_copies:
                 raise ValidationError("Correct chargeable pages to a multiple of the current copies before changing copies.")
             pages = job.billable_pages
         else:
-            pages = job.billable_pages // job.effective_copies * copies
+            pages = retained_pages_per_copy * copies
     else:
-        try:
-            per_copy = selected_page_count(job.page_range) if job.page_range else job.document_page_count
-        except (ValueError, TypeError):
-            per_copy = None
+        per_copy = default_pages_per_copy(job)
         pages = per_copy * copies if per_copy else None
     # Retain an existing quote when quantity is unchanged; price edits remain explicit.
     if (copies == job.effective_copies and (pages_per_copy is None or pages == job.billable_pages)
