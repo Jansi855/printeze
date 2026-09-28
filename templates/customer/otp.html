@@ -16,8 +16,9 @@
   <div class="success-actions">
     <a class="button button-secondary" href="{% url 'printing:shop_upload' job.shop.slug %}">Print another</a>
     {% if upi_url %}
-      <details class="payment-details">
-        <summary class="button">Pay with UPI</summary>
+      <a id="pay-with-upi" class="button" href="{{ upi_url }}">Pay with UPI</a>
+      <details id="payment-details" class="payment-details">
+        <summary class="button button-secondary">UPI ID</summary>
         <div class="payment-details-panel">
           <p>Pay <strong>{{ job.shop.name }}</strong> using this UPI ID:</p>
           <label for="shop-upi-id">Shop UPI ID</label>
@@ -27,7 +28,7 @@
           </div>
           <p id="copy-upi-status" class="payment-copy-status" role="status" aria-live="polite"></p>
           {% if upi_amount is not None %}<p>Estimated amount: <strong>₹{{ upi_amount }}</strong>. Confirm the final amount with the shop before paying.</p>{% endif %}
-          <p>Enter the UPI ID in your preferred payment service. You can also <a href="{{ upi_url }}">open the UPI payment link</a>; on iPhone, your phone chooses which app handles that link.</p>
+          <p><a href="{{ upi_url }}">Open payment link</a></p>
         </div>
       </details>
     {% endif %}
@@ -36,4 +37,4 @@
 </div></section>
 {% endblock %}
 {% block footer %}<footer class="mini-footer">Powered by <strong>Printeze</strong> · <a href="{% url 'privacy' %}">Privacy</a></footer>{% endblock %}
-{% block scripts %}<script src="{% static 'js/otp-payment.js' %}" defer></script>{% endblock %}
+{% block scripts %}<script src="{% static 'js/otp-payment.js' %}?v=2" defer></script>{% endblock %}
