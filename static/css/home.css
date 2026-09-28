@@ -271,773 +271,205 @@
 }
 
 
-/* =========================================================
-   ABOUT STORY - SCROLL ACTIVE STATE
-   ========================================================= */
+/* ---------------------------------------------------------
+   CTA -> ABOUT SPACING
+   --------------------------------------------------------- */
 
-.about-story-card {
-  transform: scale(0.965);
-  opacity: 0.72;
-
-  filter: saturate(0.92);
-
-  transition:
-    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.35s ease,
-    filter 0.35s ease,
-    box-shadow 0.45s ease,
-    border-color 0.35s ease;
+.home-cta-section {
+  padding-bottom: 32px;
 }
 
-.about-story-card.is-active {
-  transform: scale(1);
-
-  opacity: 1;
-
-  filter: saturate(1);
-
-  border-color: rgba(126, 200, 50, 0.34);
-
-  box-shadow:
-    0 30px 70px rgba(16, 39, 31, 0.13);
-}
-
-
-/* Active icon gets stronger */
-
-.about-story-card.is-active .about-card-icon {
-  background:
-    linear-gradient(
-      145deg,
-      #9bea3f,
-      #dff3b9
-    );
-
-  color: #153521;
-
-  transform: scale(1.08);
-}
-
-
-/* Active number becomes slightly stronger */
-
-.about-story-card.is-active .about-card-number {
-  color: rgba(94, 155, 39, 0.22);
-}
-
-
-/* Inactive copy slightly recedes */
-
-.about-story-card:not(.is-active)
-.about-card-content {
-  opacity: 0.82;
-}
-
-
-/* Smooth icon motion */
-
-.about-card-icon,
-.about-card-number,
-.about-card-content {
-  transition:
-    transform 0.4s ease,
-    opacity 0.35s ease,
-    color 0.35s ease,
-    background 0.35s ease;
-}
-
-
-@media (max-width: 900px) {
-
-  .about-story-card,
-  .about-story-card.is-active {
-    transform: none;
-    opacity: 1;
-    filter: none;
-  }
-
-}
 
 /* =========================================================
-   ABOUT STORY - STICKY LEFT COLUMN FIX
-   ========================================================= */
-
-.about-story-layout {
-  align-items: stretch;
-}
-
-.about-story-copy {
-  position: relative;
-
-  align-self: stretch;
-
-  height: 100%;
-}
-
-.about-story-sticky {
-  position: sticky;
-
-  top: 110px;
-
-  height: fit-content;
-}
-
-/* =========================================================
-   ABOUT STORY - REAL STICKY FIX
+   ABOUT SECTION
    ========================================================= */
 
 .about-story {
-  overflow: visible !important;
-}
-
-.about-story-layout {
-  align-items: stretch !important;
-}
-
-.about-story-copy {
   position: relative;
-  align-self: stretch;
-  height: auto !important;
-}
-
-.about-story-sticky {
-  position: sticky !important;
-  top: 100px !important;
-
-  height: fit-content;
-  align-self: flex-start;
-
-  z-index: 5;
-}
-
-/* =========================================================
-   ABOUT STORY - FINAL STICKY COLUMN FIX
-   ========================================================= */
-
-.about-story {
-  overflow: visible !important;
-}
-
-.about-story-layout {
-  align-items: start !important;
-}
-
-/* Make the whole LEFT column sticky */
-.about-story-copy {
-  position: sticky !important;
-  top: 105px !important;
-
-  align-self: start !important;
-
-  height: fit-content !important;
-
-  z-index: 10;
-}
-
-/* Inner wrapper must NOT also be sticky */
-.about-story-sticky {
-  position: relative !important;
-  top: auto !important;
-
-  height: auto !important;
-}
-
-
-/* Right column remains normal scrolling content */
-.about-story-cards {
-  position: relative;
-
-  min-width: 0;
-}
-
-/* =========================================================
-   ABOUT STORY - JS PINNED LEFT COLUMN
-   ========================================================= */
-
-.about-story {
-  position: relative !important;
-  overflow: visible !important;
-}
-
-.about-story-layout {
-  position: relative !important;
-  align-items: start !important;
-}
-
-/* Reset all previous sticky attempts */
-.about-story-copy {
-  position: relative !important;
-  top: auto !important;
-  left: auto !important;
-
-  align-self: start !important;
-
-  height: 100% !important;
-}
-
-.about-story-sticky {
-  position: relative !important;
-
-  top: auto !important;
-  left: auto !important;
-  bottom: auto !important;
 
   width: 100%;
-}
 
+  margin: 0;
 
-/* =========================================================
-   WHILE ABOUT SECTION IS ACTIVE
-   ========================================================= */
+  padding: 64px 0 80px;
 
-.about-story-copy.is-pinned .about-story-sticky {
-  position: fixed !important;
-
-  top: 105px !important;
-
-  left: var(--about-copy-left) !important;
-
-  width: var(--about-copy-width) !important;
-
-  z-index: 20;
-}
-
-
-/* =========================================================
-   WHEN WE REACH THE END
-   ========================================================= */
-
-.about-story-copy.is-ended .about-story-sticky {
-  position: absolute !important;
-
-  top: auto !important;
-  bottom: 0 !important;
-
-  left: 0 !important;
-
-  width: 100% !important;
-
-  z-index: 20;
-}
-
-
-/* =========================================================
-   MOBILE - NO PINNING
-   ========================================================= */
-
-@media (max-width: 900px) {
-
-  .about-story-copy,
-  .about-story-copy.is-pinned,
-  .about-story-copy.is-ended {
-    height: auto !important;
-  }
-
-  .about-story-copy .about-story-sticky,
-  .about-story-copy.is-pinned .about-story-sticky,
-  .about-story-copy.is-ended .about-story-sticky {
-    position: relative !important;
-
-    top: auto !important;
-    left: auto !important;
-    bottom: auto !important;
-
-    width: 100% !important;
-  }
-
-}
-
-/* =========================================================
-   ABOUT STORY - FINAL MOTION POLISH
-   ========================================================= */
-
-.about-story-card {
-  transform:
-    translateY(18px)
-    scale(0.97);
-
-  opacity: 0.72;
-
-  filter:
-    saturate(0.92)
-    brightness(0.985);
-
-  transition:
-    transform 0.5s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.4s ease,
-    filter 0.4s ease,
-    box-shadow 0.5s ease,
-    border-color 0.4s ease;
-}
-
-.about-story-card.is-active {
-  transform:
-    translateY(0)
-    scale(1);
-
-  opacity: 1;
-
-  filter:
-    saturate(1)
-    brightness(1);
-
-  border-color:
-    rgba(130, 201, 52, 0.34);
-
-  box-shadow:
-    0 28px 68px rgba(16, 39, 31, 0.12);
-}
-
-
-/* Active icon */
-
-.about-story-card.is-active .about-card-icon {
-  transform:
-    translateY(-2px)
-    scale(1.08);
-
-  background:
-    linear-gradient(
-      145deg,
-      #9bea3f,
-      #dff3b9
-    );
-}
-
-
-/* Slightly stronger active heading */
-
-.about-story-card.is-active h3 {
-  transform: translateX(0);
-  opacity: 1;
-}
-
-
-/* Inactive content recedes */
-
-.about-story-card:not(.is-active)
-.about-card-content {
-  opacity: 0.78;
-}
-
-
-/* Reduce excessive vertical space between cards */
-
-.about-story-cards {
-  gap: 58px;
-}
-
-
-/* Smooth internal elements */
-
-.about-card-icon,
-.about-card-content,
-.about-card-number,
-.about-card-content h3 {
-  transition:
-    transform 0.45s ease,
-    opacity 0.35s ease,
-    color 0.35s ease,
-    background 0.35s ease;
-}
-
-
-/* Mobile */
-
-@media (max-width: 900px) {
-
-  .about-story-card,
-  .about-story-card.is-active {
-    transform: none;
-    opacity: 1;
-    filter: none;
-  }
-
-}
-
-/* =========================================================
-   ABOUT STORY - SOHUB STYLE SCROLL MOTION
-   ========================================================= */
-
-
-/* ---------------------------------------------------------
-   RIGHT COLUMN
-   --------------------------------------------------------- */
-
-.about-story-cards {
-  position: relative;
-
-  display: flex;
-  flex-direction: column;
-
-  gap: 90px;
-
-  padding-bottom: 120px;
-
-  perspective: 1200px;
-}
-
-
-/* ---------------------------------------------------------
-   CARD BASE
-   --------------------------------------------------------- */
-
-.about-story-card {
-  position: relative !important;
-
-  top: auto !important;
-
-  z-index: 1;
-
-  min-height: 380px;
-
-  transform:
-    translate3d(
-      0,
-      var(--card-y, 40px),
-      0
-    )
-    scale(
-      var(--card-scale, 0.94)
-    ) !important;
-
-  opacity:
-    var(--card-opacity, 0.45) !important;
-
-  filter:
-    blur(
-      var(--card-blur, 1px)
-    )
-    saturate(
-      calc(
-        0.88 +
-        var(--card-progress, 0) * 0.12
-      )
-    );
-
-  transform-origin:
-    center center;
-
-  will-change:
-    transform,
-    opacity,
-    filter;
-
-  transition:
-    border-color 0.25s ease,
-    box-shadow 0.25s ease;
-}
-
-
-/* ---------------------------------------------------------
-   ACTIVE CARD
-   --------------------------------------------------------- */
-
-.about-story-card.is-active {
-  z-index: 5;
-
-  border-color:
-    rgba(132, 207, 46, 0.38);
-
-  box-shadow:
-    0 30px 75px
-    rgba(16, 39, 31, 0.13);
-}
-
-
-/* ---------------------------------------------------------
-   ACTIVE ICON
-   --------------------------------------------------------- */
-
-.about-story-card.is-active
-.about-card-icon {
-  transform:
-    scale(1.08);
-
-  background:
-    linear-gradient(
-      145deg,
-      #9bea3f,
-      #dff5b6
-    );
-
-  border-color:
-    rgba(116, 184, 47, 0.38);
-
-  box-shadow:
-    0 12px 28px
-    rgba(123, 199, 48, 0.16);
-}
-
-
-/* ---------------------------------------------------------
-   CARD CONTENT
-   --------------------------------------------------------- */
-
-.about-card-content {
-  opacity:
-    calc(
-      0.72 +
-      var(--card-progress, 0) * 0.28
-    );
-
-  transform:
-    translateY(
-      calc(
-        (1 - var(--card-progress, 0))
-        * 10px
-      )
-    );
-}
-
-
-/* ---------------------------------------------------------
-   LARGE NUMBER
-   --------------------------------------------------------- */
-
-.about-card-number {
-  opacity:
-    calc(
-      0.06 +
-      var(--card-progress, 0)
-      * 0.12
-    );
-
-  transform:
-    translateY(
-      calc(
-        (1 - var(--card-progress, 0))
-        * -8px
-      )
-    );
-}
-
-
-/* ---------------------------------------------------------
-   REMOVE OLD HOVER TRANSFORM
-   --------------------------------------------------------- */
-
-.about-story-card:hover {
-  transform:
-    translate3d(
-      0,
-      var(--card-y, 0px),
-      0
-    )
-    scale(
-      var(--card-scale, 1)
-    ) !important;
-}
-
-
-/* =========================================================
-   LEFT SIDE PINNING
-   ========================================================= */
-
-.about-story-copy {
-  position: relative !important;
-
-  height: 100% !important;
-}
-
-.about-story-sticky {
-  position: relative !important;
-}
-
-
-.about-story-copy.is-pinned
-.about-story-sticky {
-  position: fixed !important;
-
-  top: 105px !important;
-
-  left:
-    var(--about-copy-left) !important;
-
-  width:
-    var(--about-copy-width) !important;
-
-  z-index: 20;
-}
-
-
-.about-story-copy.is-ended
-.about-story-sticky {
-  position: absolute !important;
-
-  top: auto !important;
-
-  bottom: 0 !important;
-
-  left: 0 !important;
-
-  width: 100% !important;
-}
-
-
-/* =========================================================
-   MOBILE
-   ========================================================= */
-
-@media (max-width: 900px) {
-
-  .about-story-cards {
-    gap: 22px;
-
-    padding-bottom: 0;
-  }
-
-
-  .about-story-card {
-    transform: none !important;
-
-    opacity: 1 !important;
-
-    filter: none !important;
-  }
-
-
-  .about-story-copy.is-pinned
-  .about-story-sticky,
-
-  .about-story-copy.is-ended
-  .about-story-sticky {
-    position: relative !important;
-
-    top: auto !important;
-    left: auto !important;
-    bottom: auto !important;
-
-    width: 100% !important;
-  }
-
-}
-
-
-/* =========================================================
-   ACCESSIBILITY
-   ========================================================= */
-
-@media (prefers-reduced-motion: reduce) {
-
-  .about-story-card {
-    transform: none !important;
-
-    opacity: 1 !important;
-
-    filter: none !important;
-  }
-
-}
-
-/* =========================================================
-   ABOUT STORY - FORCE SCROLLING SPACE
-   ========================================================= */
-
-.about-story {
-  min-height: 260vh !important;
-}
-
-.about-story-layout {
-  min-height: 230vh !important;
-}
-
-.about-story-cards {
-  min-height: 210vh !important;
-
-  justify-content: flex-start;
-}
-
-.about-story-card {
-  min-height: 380px;
-}
-
-/* =========================================================
-   ABOUT STORY — SOHUB STYLE SCROLL STAGE
-   FINAL OVERRIDE
-   ========================================================= */
-
-
-/* Tall section creates actual scroll distance */
-
-.about-story {
-  position: relative !important;
-
-  min-height: 300vh !important;
-
-  padding: 0 !important;
-
-  overflow: visible !important;
+  overflow: visible;
 
   background:
     radial-gradient(
-      circle at 8% 30%,
-      rgba(139, 216, 37, 0.08),
+      circle at 8% 35%,
+      rgba(139, 216, 37, 0.07),
       transparent 30%
+    ),
+    radial-gradient(
+      circle at 92% 75%,
+      rgba(139, 216, 37, 0.05),
+      transparent 28%
     ),
     #fbfcf7;
 }
 
 
 /* =========================================================
-   STICKY FULL-SCREEN STAGE
+   MAIN TWO-COLUMN STAGE
    ========================================================= */
 
 .about-story-layout {
-  position: sticky !important;
-
-  top: 0 !important;
+  position: relative;
 
   width: min(1160px, calc(100% - 40px));
 
-  height: 100vh;
+  min-height: 620px;
 
   margin-inline: auto;
 
-  display: grid !important;
+  display: grid;
 
   grid-template-columns:
     minmax(0, 0.82fr)
     minmax(0, 1.18fr);
 
-  gap: 80px;
+  gap: clamp(58px, 7vw, 100px);
 
-  align-items: center !important;
+  align-items: center;
 }
 
 
 /* =========================================================
-   LEFT SIDE
+   LEFT COPY
    ========================================================= */
 
 .about-story-copy {
-  position: relative !important;
+  position: relative;
 
-  top: auto !important;
+  min-width: 0;
 
-  left: auto !important;
-
-  height: auto !important;
-
-  min-height: 0 !important;
-
-  align-self: center !important;
+  z-index: 2;
 }
 
 
-.about-story-sticky,
-.about-story-copy.is-pinned .about-story-sticky,
-.about-story-copy.is-ended .about-story-sticky {
-  position: relative !important;
+.about-story-sticky {
+  position: relative;
 
-  top: auto !important;
-  left: auto !important;
-  right: auto !important;
-  bottom: auto !important;
+  width: 100%;
+}
 
-  width: auto !important;
 
-  transform: none !important;
+.about-story-kicker {
+  display: block;
+
+  margin-bottom: 18px;
+
+  color: #66776e;
+
+  font-size: 11px;
+  font-weight: 800;
+
+  line-height: 1;
+
+  letter-spacing: 0.2em;
+
+  text-transform: uppercase;
+}
+
+
+.about-story-sticky h2 {
+  max-width: 560px;
+
+  margin: 0;
+
+  color: #10251e;
+
+  font-family:
+    Manrope,
+    sans-serif;
+
+  font-size:
+    clamp(44px, 4.3vw, 64px);
+
+  font-weight: 800;
+
+  line-height: 1.02;
+
+  letter-spacing: -0.05em;
+}
+
+
+.about-story-sticky h2 span {
+  display: block;
+
+  color: #75bd28;
+}
+
+
+.about-story-sticky p {
+  max-width: 500px;
+
+  margin: 26px 0 0;
+
+  color: #68776f;
+
+  font-size: 16px;
+
+  line-height: 1.72;
+}
+
+
+.about-story-button {
+  min-height: 52px;
+
+  display: inline-flex;
+
+  align-items: center;
+  justify-content: center;
+
+  gap: 18px;
+
+  margin-top: 30px;
+
+  padding: 0 23px;
+
+  border-radius: 12px;
+
+  background: #10271f;
+
+  color: #ffffff;
+
+  font-size: 14px;
+  font-weight: 800;
+
+  text-decoration: none;
+
+  box-shadow:
+    0 12px 28px
+    rgba(16, 39, 31, 0.12);
+
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease,
+    background-color 0.25s ease;
+}
+
+
+.about-story-button:hover {
+  transform: translateY(-2px);
+
+  background: #17382c;
+
+  box-shadow:
+    0 16px 34px
+    rgba(16, 39, 31, 0.16);
+}
+
+
+.about-story-button span {
+  transition:
+    transform 0.25s ease;
+}
+
+
+.about-story-button:hover span {
+  transform: translateX(4px);
 }
 
 
@@ -1046,134 +478,116 @@
    ========================================================= */
 
 .about-story-cards {
-  position: relative !important;
+  position: relative;
 
   width: 100%;
-
   height: 430px;
 
-  min-height: 430px !important;
+  min-width: 0;
 
-  padding: 0 !important;
-
-  margin: 0 !important;
-
-  display: block !important;
-
-  perspective: 1200px;
+  isolation: isolate;
 }
 
 
-/* Every card occupies SAME position */
+/*
+   All three cards occupy exactly the same place.
 
-.about-story-card,
-.about-card-1,
-.about-card-2,
-.about-card-3 {
-  position: absolute !important;
+   GSAP will animate opacity / transform.
 
-  inset: 0 !important;
-
-  top: 0 !important;
-
-  width: 100%;
-
-  height: 100%;
-
-  min-height: 0 !important;
-
-  margin: 0 !important;
-
-  z-index: var(--z, 1) !important;
-
-  transform:
-    translate3d(
-      0,
-      var(--y, 120px),
-      0
-    )
-    scale(
-      var(--scale, 0.95)
-    ) !important;
-
-  opacity:
-    var(--opacity, 0) !important;
-
-  filter:
-    blur(
-      var(--blur, 0px)
-    );
-
-  transform-origin: center center;
-
-  will-change:
-    transform,
-    opacity,
-    filter;
-
-  pointer-events: none;
-
-  transition:
-    box-shadow 0.25s ease,
-    border-color 0.25s ease;
-}
-
-
-/* Current visible card can receive interaction */
-
-.about-story-card[style*="--opacity: 1"] {
-  pointer-events: auto;
-}
-
-
-/* REMOVE previous hover movement */
-
-.about-story-card:hover {
-  transform:
-    translate3d(
-      0,
-      var(--y, 0px),
-      0
-    )
-    scale(
-      var(--scale, 1)
-    ) !important;
-}
-
-
-/* =========================================================
-   CARD POLISH
-   ========================================================= */
+   IMPORTANT:
+   There are intentionally NO !important declarations
+   on opacity or transform here.
+*/
 
 .about-story-card {
+  position: absolute;
+
+  inset: 0;
+
+  width: 100%;
+  height: 430px;
+
   display: grid;
 
   grid-template-columns:
-    78px minmax(0, 1fr);
+    74px minmax(0, 1fr);
 
   align-items: center;
 
-  gap: 30px;
+  column-gap: 30px;
 
   padding: 42px;
 
   overflow: hidden;
 
   border:
-    1px solid rgba(16, 39, 31, 0.08);
+    1px solid
+    rgba(16, 39, 31, 0.09);
 
-  border-radius: 28px;
+  border-radius: 26px;
 
   background:
     linear-gradient(
       145deg,
-      #ffffff,
-      #f3f9e8
+      #ffffff 0%,
+      #f3f9e8 100%
     );
 
   box-shadow:
-    0 24px 65px
-    rgba(16, 39, 31, 0.1);
+    0 24px 60px
+    rgba(16, 39, 31, 0.08);
+
+  transform-origin:
+    center center;
+
+  will-change:
+    transform,
+    opacity;
+
+  backface-visibility: hidden;
+}
+
+
+/* =========================================================
+   FALLBACK BEFORE JAVASCRIPT INITIALIZES
+   ========================================================= */
+
+/*
+   Without JavaScript we display Card 1.
+
+   home.js will add .about-gsap-ready to the section
+   before controlling the three cards.
+*/
+
+.about-story:not(.about-gsap-ready)
+.about-card-1 {
+  opacity: 1;
+  visibility: visible;
+  z-index: 3;
+}
+
+
+.about-story:not(.about-gsap-ready)
+.about-card-2,
+
+.about-story:not(.about-gsap-ready)
+.about-card-3 {
+  opacity: 0;
+  visibility: hidden;
+}
+
+
+/* =========================================================
+   CARD VARIATIONS
+   ========================================================= */
+
+.about-card-1 {
+  background:
+    linear-gradient(
+      145deg,
+      #ffffff 0%,
+      #f4f9ec 100%
+    );
 }
 
 
@@ -1181,8 +595,8 @@
   background:
     linear-gradient(
       145deg,
-      #f0f8e3,
-      #ffffff
+      #f3f9e8 0%,
+      #ffffff 100%
     );
 }
 
@@ -1191,77 +605,135 @@
   background:
     linear-gradient(
       145deg,
-      #ffffff,
-      #eaf6dc
+      #ffffff 0%,
+      #edf7df 100%
     );
 }
 
 
+/* Decorative shape */
+
+.about-story-card::before {
+  content: "";
+
+  position: absolute;
+
+  width: 310px;
+  height: 310px;
+
+  right: -145px;
+  bottom: -160px;
+
+  border-radius: 50%;
+
+  border:
+    1px solid
+    rgba(120, 190, 55, 0.12);
+
+  pointer-events: none;
+}
+
+
+.about-story-card::after {
+  content: "";
+
+  position: absolute;
+
+  width: 220px;
+  height: 220px;
+
+  right: -95px;
+  bottom: -115px;
+
+  border-radius: 50%;
+
+  background:
+    rgba(190, 232, 139, 0.14);
+
+  pointer-events: none;
+}
+
+
 /* =========================================================
-   NUMBER
+   CARD NUMBER
    ========================================================= */
 
 .about-card-number {
   position: absolute;
 
   top: 28px;
-  right: 32px;
+  right: 30px;
 
-  font-family: Manrope, sans-serif;
+  color:
+    rgba(16, 39, 31, 0.1);
 
-  font-size: 68px;
+  font-family:
+    Manrope,
+    sans-serif;
+
+  font-size: 64px;
 
   font-weight: 800;
 
   line-height: 1;
 
-  color:
-    rgba(72, 125, 45, 0.12);
+  pointer-events: none;
 }
 
 
 /* =========================================================
-   ICON
+   CARD ICON
    ========================================================= */
 
 .about-card-icon {
+  position: relative;
+
+  z-index: 2;
+
   width: 72px;
   height: 72px;
 
   display: grid;
+
   place-items: center;
 
-  border-radius: 20px;
+  flex: 0 0 auto;
+
+  border:
+    1px solid
+    rgba(113, 174, 53, 0.2);
+
+  border-radius: 18px;
 
   background:
     linear-gradient(
       145deg,
-      #9bea3f,
-      #dff3ba
+      #ecf8d9,
+      #dff1c5
     );
 
-  color: #244b1d;
+  color: #417426;
 
   font-size: 28px;
 
   font-weight: 800;
 
-  box-shadow:
-    0 12px 30px
-    rgba(120, 195, 48, 0.14);
+  transition:
+    transform 0.3s ease,
+    box-shadow 0.3s ease;
 }
 
 
 /* =========================================================
-   TEXT
+   CARD CONTENT
    ========================================================= */
 
 .about-card-content {
+  position: relative;
+
+  z-index: 2;
+
   min-width: 0;
-
-  opacity: 1 !important;
-
-  transform: none !important;
 }
 
 
@@ -1276,7 +748,11 @@
 
   font-weight: 800;
 
+  line-height: 1.2;
+
   letter-spacing: 0.18em;
+
+  text-transform: uppercase;
 }
 
 
@@ -1287,9 +763,12 @@
 
   color: #10251e;
 
-  font-family: Manrope, sans-serif;
+  font-family:
+    Manrope,
+    sans-serif;
 
-  font-size: clamp(30px, 3vw, 44px);
+  font-size:
+    clamp(30px, 3vw, 44px);
 
   font-weight: 800;
 
@@ -1313,298 +792,918 @@
 
 
 /* =========================================================
-   MOBILE — NORMAL CARDS
+   DESKTOP
+   ========================================================= */
+
+@media (min-width: 901px) {
+
+  .about-story-layout {
+    min-height: calc(100vh - 80px);
+  }
+
+}
+
+
+/* =========================================================
+   TABLET / MOBILE
    ========================================================= */
 
 @media (max-width: 900px) {
 
   .about-story {
-    min-height: auto !important;
-
-    padding: 75px 0 !important;
+    padding:
+      64px 0
+      72px;
   }
 
 
   .about-story-layout {
-    position: relative !important;
+    width:
+      min(
+        100% - 32px,
+        760px
+      );
 
-    top: auto !important;
-
-    height: auto;
+    min-height: auto;
 
     grid-template-columns: 1fr;
 
-    gap: 50px;
+    gap: 45px;
+  }
+
+
+  .about-story-sticky h2 {
+    max-width: 650px;
+
+    font-size:
+      clamp(
+        40px,
+        8vw,
+        56px
+      );
+  }
+
+
+  .about-story-sticky p {
+    max-width: 620px;
   }
 
 
   .about-story-cards {
     height: auto;
 
-    min-height: 0 !important;
+    display: grid;
 
-    display: grid !important;
-
-    gap: 20px;
+    gap: 18px;
   }
 
 
   .about-story-card,
-  .about-card-1,
-  .about-card-2,
-  .about-card-3 {
-    position: relative !important;
 
-    inset: auto !important;
+  .about-story:not(.about-gsap-ready)
+  .about-card-1,
+
+  .about-story:not(.about-gsap-ready)
+  .about-card-2,
+
+  .about-story:not(.about-gsap-ready)
+  .about-card-3 {
+
+    position: relative;
+
+    inset: auto;
 
     width: 100%;
 
     height: auto;
 
-    min-height: 280px !important;
+    min-height: 300px;
 
-    transform: none !important;
+    opacity: 1;
 
-    opacity: 1 !important;
+    visibility: visible;
 
-    filter: none !important;
+    transform: none;
 
-    pointer-events: auto;
+    z-index: auto;
   }
 
 }
 
+
 /* =========================================================
-   ABOUT STORY - FORCE DESKTOP CARD STACKING
+   SMALL MOBILE
+   ========================================================= */
+
+@media (max-width: 600px) {
+
+  .about-story {
+    padding:
+      54px 0
+      64px;
+  }
+
+
+  .about-story-layout {
+    width:
+      calc(100% - 24px);
+
+    gap: 34px;
+  }
+
+
+  .about-story-sticky h2 {
+    font-size:
+      clamp(
+        36px,
+        11vw,
+        48px
+      );
+  }
+
+
+  .about-story-sticky p {
+    margin-top: 20px;
+
+    font-size: 15px;
+  }
+
+
+  .about-story-button {
+    margin-top: 24px;
+  }
+
+
+  .about-story-card {
+    min-height: 330px;
+
+    grid-template-columns: 1fr;
+
+    align-content: center;
+
+    gap: 20px;
+
+    padding: 30px;
+  }
+
+
+  .about-card-icon {
+    width: 60px;
+    height: 60px;
+
+    border-radius: 16px;
+
+    font-size: 24px;
+  }
+
+
+  .about-card-number {
+    top: 24px;
+    right: 24px;
+
+    font-size: 52px;
+  }
+
+
+  .about-card-content h3 {
+    max-width: 85%;
+
+    font-size:
+      clamp(
+        28px,
+        8vw,
+        36px
+      );
+  }
+
+}
+
+
+/* =========================================================
+   REDUCED MOTION
+   ========================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+
+  .about-story-card {
+    transition: none;
+  }
+
+}
+
+/* Align About text and card on the same top line */
+
+@media (min-width: 901px) {
+  .about-story-layout {
+    align-items: start;
+  }
+
+  .about-story-copy,
+  .about-story-cards {
+    align-self: start;
+  }
+
+  .about-story-copy {
+    padding-top: 0;
+  }
+
+  .about-story-cards {
+    margin-top: 0;
+  }
+}
+
+
+/* =========================================================
+   ABOUT STORY — FINAL COLUMN ALIGNMENT
    ========================================================= */
 
 @media (min-width: 901px) {
+  .about-story-copy {
+    margin-top: -96px;
+  }
+}
+
+/* =========================================================
+   PRINTEZE HOMEPAGE — FINAL RESPONSIVE LAYER
+   Desktop remains unchanged.
+   ========================================================= */
+
+
+/* =========================================================
+   TABLET / SMALL LAPTOP
+   701px - 1100px
+   ========================================================= */
+
+@media (max-width: 1100px) {
+
+  /* ---------- GLOBAL HOMEPAGE WIDTH ---------- */
+
+  .home-hero .shell,
+  .home-how-it-works .shell,
+  .privacy-band .shell,
+  .home-cta-section .shell,
+  .about-story .shell {
+    width: min(100% - 40px, 1160px);
+  }
+
+
+  /* ---------- HERO ---------- */
+
+  .home-hero {
+    padding: 64px 0 54px;
+  }
+
+  .home-hero-grid {
+    grid-template-columns: 1fr;
+    gap: 44px;
+  }
+
+  .home-hero-copy {
+    max-width: 760px;
+  }
+
+  .home-hero-title {
+    max-width: 720px;
+    font-size: clamp(48px, 7vw, 66px);
+  }
+
+  .home-hero-description {
+    max-width: 650px;
+  }
+
+  .demo-card {
+    width: 100%;
+    max-width: 900px;
+    margin-inline: auto;
+  }
+
+
+  /* ---------- HOW IT WORKS ---------- */
+
+  .home-section-top {
+    gap: 28px;
+  }
+
+  .workflow-stack {
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr));
+
+    gap: 20px;
+  }
+
+  .workflow-stack-card::after {
+    display: none !important;
+  }
+
+  .workflow-stack-media {
+    height: 230px;
+  }
+
+
+  /* ---------- FEATURE ROW ---------- */
+
+  .home-feature-row {
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr));
+  }
+
+  .home-feature {
+    min-width: 0;
+  }
+
+
+  /* ---------- PRIVACY ---------- */
+
+  .privacy-showcase {
+    grid-template-columns: 1fr;
+    gap: 48px;
+  }
+
+  .privacy-process {
+    width: 100%;
+  }
+
+
+  /* ---------- SPLIT CTA ---------- */
+
+  .split-cta {
+    min-height: 420px;
+  }
+
+  .split-cta-panel {
+    padding: 30px;
+  }
+
+
+  /* ---------- ABOUT ---------- */
+
+  .about-story-layout {
+    gap: 50px;
+  }
+
+
+  /* ---------- FOOTER ---------- */
+
+  .premium-footer .footer-grid {
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr));
+
+    gap: 40px 36px;
+  }
+
+  .footer-brand-panel,
+  .footer-updates {
+    min-height: 0;
+  }
+}
+
+
+/* =========================================================
+   TABLET
+   <= 900px
+   ========================================================= */
+
+@media (max-width: 900px) {
+
+  /* ---------- HERO ---------- */
+
+  .home-hero {
+    padding: 54px 0 44px;
+  }
+
+  .home-hero-title {
+    font-size:
+      clamp(46px, 8vw, 60px);
+  }
+
+  .home-hero-description {
+    font-size: 17px;
+  }
+
+
+  /* ---------- HOW IT WORKS HEADER ---------- */
+
+  .home-section-top {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+
+  .workflow-benefits {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+
+  /* ---------- HOW IT WORKS ---------- */
+
+  .workflow-stack {
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr));
+
+    gap: 18px;
+  }
+
+  .workflow-stack-copy p {
+    min-height: auto;
+  }
+
+
+  /* ---------- FEATURE ROW ---------- */
+
+  .home-feature-row {
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr));
+  }
+
+  .home-feature {
+    padding: 18px;
+  }
+
+
+  /* ---------- PRIVACY ---------- */
+
+  .privacy-showcase {
+    grid-template-columns: 1fr;
+  }
+
+  .privacy-process {
+    gap: 14px;
+  }
+
+  .privacy-process-card {
+    min-width: 0;
+  }
+
+
+  /* ---------- SPLIT CTA ---------- */
+
+  .split-cta {
+    display: flex;
+    flex-direction: column;
+
+    min-height: 0;
+  }
+
+  .split-cta-panel {
+    flex: none !important;
+
+    width: 100%;
+
+    grid-template-columns:
+      minmax(0, 1fr)
+      minmax(180px, 0.75fr);
+
+    min-height: 340px;
+  }
+
+  /* Disable desktop expansion behavior on touch/tablet */
+
+  .split-cta:hover .split-cta-panel,
+  .split-cta .split-cta-panel:hover {
+    flex-grow: 0 !important;
+    flex-basis: auto !important;
+  }
+
+
+  /* ---------- ABOUT ---------- */
+
+  .about-story {
+    padding: 70px 0;
+  }
+
+  .about-story-layout {
+    grid-template-columns: 1fr;
+
+    min-height: auto;
+
+    gap: 44px;
+  }
+
+  .about-story-copy {
+    margin-top: 0 !important;
+  }
 
   .about-story-cards {
-    position: relative !important;
-    display: block !important;
-    height: 430px !important;
-    min-height: 430px !important;
+    height: auto;
+
+    display: grid;
+
+    gap: 18px;
   }
 
   .about-story-card,
   .about-card-1,
   .about-card-2,
   .about-card-3 {
-    position: absolute !important;
+    position: relative;
 
-    top: 0 !important;
-    right: 0 !important;
-    bottom: auto !important;
-    left: 0 !important;
+    inset: auto;
 
-    width: 100% !important;
-    height: 430px !important;
+    width: 100%;
+    height: auto;
 
-    margin: 0 !important;
-  }
-
-}
-
-/* =========================================================
-   ABOUT STORY - KEEP LEFT CONTENT VISIBLE
-   ========================================================= */
-
-@media (min-width: 901px) {
-
-  .about-story-layout {
-    align-items: center !important;
-  }
-
-  .about-story-copy {
-    position: relative !important;
-
-    display: block !important;
-
-    visibility: visible !important;
+    min-height: 300px;
 
     opacity: 1 !important;
+    visibility: visible !important;
 
     transform: none !important;
 
-    top: auto !important;
-    left: auto !important;
-    bottom: auto !important;
-
-    height: auto !important;
-    min-height: 0 !important;
-
-    align-self: center !important;
-
-    z-index: 20 !important;
+    z-index: auto !important;
   }
 
-  .about-story-sticky {
-    position: relative !important;
 
-    display: block !important;
+  /* ---------- FOOTER ---------- */
 
-    visibility: visible !important;
-
-    opacity: 1 !important;
-
-    transform: none !important;
-
-    top: auto !important;
-    left: auto !important;
-    bottom: auto !important;
-
-    width: 100% !important;
-
-    z-index: 20 !important;
+  .premium-footer .footer-container {
+    padding:
+      48px 24px
+      24px;
   }
 
+  .premium-footer .footer-grid {
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr));
+
+    gap: 34px 28px;
+  }
+
+  .footer-brand-panel,
+  .footer-updates {
+    grid-column: 1 / -1;
+  }
 }
 
+
 /* =========================================================
-   ABOUT STORY - PIN THE ENTIRE STAGE
+   MOBILE
+   <= 600px
    ========================================================= */
 
-@media (min-width: 901px) {
+@media (max-width: 600px) {
+
+  /* ---------- PAGE WIDTH ---------- */
+
+  .home-hero .shell,
+  .home-how-it-works .shell,
+  .privacy-band .shell,
+  .home-cta-section .shell,
+  .about-story .shell {
+    width: calc(100% - 28px);
+  }
+
+
+  /* ---------- HERO ---------- */
+
+  .home-hero {
+    padding:
+      40px 0
+      34px;
+  }
+
+  .home-hero-grid {
+    gap: 30px;
+  }
+
+  .home-hero-title {
+    font-size:
+      clamp(38px, 11vw, 50px);
+
+    line-height: 1.04;
+  }
+
+  .home-hero-description {
+    margin-top: 20px;
+
+    font-size: 16px;
+
+    line-height: 1.65;
+  }
+
+  .home-hero-actions {
+    flex-direction: column;
+
+    align-items: stretch;
+
+    gap: 12px;
+
+    margin-top: 24px;
+  }
+
+  .home-button {
+    width: 100%;
+
+    min-height: 50px;
+  }
+
+
+  /* ---------- HERO VIDEO ---------- */
+
+  .demo-card {
+    width: 100%;
+
+    aspect-ratio: 4 / 5;
+
+    min-height: 0;
+
+    border-radius: 18px;
+  }
+
+  .demo-video {
+    object-fit: cover;
+  }
+
+
+  /* ---------- SECTION HEADINGS ---------- */
+
+  .home-section-heading h2 {
+    font-size:
+      clamp(34px, 10vw, 46px);
+  }
+
+  .home-section-description {
+    font-size: 15px;
+  }
+
+  .workflow-benefits {
+    display: grid;
+
+    grid-template-columns: 1fr;
+
+    gap: 8px;
+  }
+
+
+  /* ---------- HOW IT WORKS ---------- */
+
+  .workflow-stack {
+    grid-template-columns: 1fr;
+
+    gap: 16px;
+
+    margin-top: 28px;
+  }
+
+  .workflow-stack-card {
+    padding:
+      16px 16px
+      14px;
+  }
+
+  .workflow-stack-copy h3 {
+    font-size: 21px;
+  }
+
+  .workflow-stack-copy p {
+    margin-bottom: 14px;
+
+    font-size: 13px;
+  }
+
+  .workflow-stack-media {
+    height: 240px;
+  }
+
+
+  /* ---------- FEATURES ---------- */
+
+  .home-feature-row {
+    grid-template-columns: 1fr;
+  }
+
+  .home-feature {
+    width: 100%;
+
+    border-right: 0;
+
+    border-bottom:
+      1px solid
+      rgba(16, 39, 31, 0.08);
+
+    padding:
+      16px 0;
+  }
+
+  .home-feature:last-child {
+    border-bottom: 0;
+  }
+
+
+  /* ---------- PRIVACY ---------- */
+
+  .privacy-band {
+    padding:
+      64px 0;
+  }
+
+  .privacy-showcase {
+    gap: 38px;
+  }
+
+  .privacy-process {
+    display: grid;
+
+    grid-template-columns: 1fr;
+
+    gap: 12px;
+  }
+
+  .privacy-process-arrow {
+    display: none;
+  }
+
+  .privacy-process-card {
+    width: 100%;
+
+    min-height: auto;
+  }
+
+  .privacy-showcase-copy h2 {
+    font-size:
+      clamp(34px, 10vw, 44px);
+  }
+
+  .privacy-benefits {
+    grid-template-columns: 1fr;
+  }
+
+
+  /* ---------- SPLIT CTA ---------- */
+
+  .home-cta-section {
+    padding-block: 54px;
+  }
+
+  .split-cta {
+    border-radius: 20px;
+  }
+
+  .split-cta-panel {
+    grid-template-columns: 1fr;
+
+    min-height: auto;
+
+    gap: 28px;
+
+    padding:
+      30px 22px;
+  }
+
+  .split-cta-panel h2 {
+    font-size:
+      clamp(32px, 9vw, 42px);
+  }
+
+  .split-cta-visual {
+    width: 100%;
+    height: 240px;
+
+    overflow: hidden;
+  }
+
+  .split-cta-image {
+    max-width: 100%;
+    height: 100%;
+
+    object-fit: contain;
+  }
+
+  .split-cta-button {
+    width: 100%;
+
+    justify-content: center;
+  }
+
+
+  /* ---------- ABOUT ---------- */
 
   .about-story {
-    position: relative !important;
-    min-height: 300vh !important;
-    overflow: visible !important;
+    padding:
+      58px 0
+      64px;
   }
 
   .about-story-layout {
-    position: sticky !important;
-    top: 0 !important;
+    width:
+      calc(100% - 28px);
 
-    height: 100vh !important;
-
-    display: grid !important;
-
-    grid-template-columns:
-      minmax(0, 0.82fr)
-      minmax(0, 1.18fr);
-
-    gap: 80px;
-
-    align-items: center !important;
-
-    overflow: visible !important;
+    gap: 32px;
   }
 
-  .about-story-copy {
-    position: relative !important;
-
-    top: auto !important;
-    left: auto !important;
-    bottom: auto !important;
-
-    display: block !important;
-
-    opacity: 1 !important;
-    visibility: visible !important;
-
-    transform: none !important;
-
-    height: auto !important;
-    min-height: 0 !important;
-
-    align-self: center !important;
-
-    z-index: 50 !important;
+  .about-story-sticky h2 {
+    font-size:
+      clamp(36px, 11vw, 48px);
   }
 
-  .about-story-sticky,
-  .about-story-copy.is-pinned .about-story-sticky,
-  .about-story-copy.is-ended .about-story-sticky {
-    position: relative !important;
+  .about-story-sticky p {
+    margin-top: 20px;
 
-    top: auto !important;
-    left: auto !important;
-    bottom: auto !important;
-
-    width: 100% !important;
-
-    opacity: 1 !important;
-    visibility: visible !important;
-
-    transform: none !important;
+    font-size: 15px;
   }
 
+  .about-story-button {
+    width: 100%;
+
+    margin-top: 24px;
+  }
+
+  .about-story-card {
+    grid-template-columns: 1fr;
+
+    min-height: 300px;
+
+    gap: 20px;
+
+    padding: 28px;
+  }
+
+  .about-card-icon {
+    width: 58px;
+    height: 58px;
+  }
+
+  .about-card-number {
+    font-size: 50px;
+  }
+
+  .about-card-content h3 {
+    font-size:
+      clamp(28px, 9vw, 36px);
+  }
+
+
+  /* ---------- FOOTER ---------- */
+
+  .premium-footer .footer-container {
+    padding:
+      40px 18px
+      20px;
+  }
+
+  .premium-footer .footer-grid {
+    grid-template-columns: 1fr;
+
+    gap: 30px;
+  }
+
+  .footer-brand-panel,
+  .footer-updates {
+    grid-column: auto;
+  }
+
+  .premium-footer .footer-newsletter {
+    grid-template-columns: 1fr;
+  }
+
+  .premium-footer .footer-bottom {
+    flex-direction: column;
+
+    align-items: flex-start;
+
+    gap: 8px;
+  }
 }
+
 
 /* =========================================================
-   ABOUT STORY - STAGE VIEWPORT ALIGNMENT
+   SMALL MOBILE
+   <= 420px
    ========================================================= */
 
-@media (min-width: 901px) {
+@media (max-width: 420px) {
 
-  .about-story-layout {
-    top: 72px !important;
-
-    height: calc(100vh - 72px) !important;
-
-    align-items: center !important;
+  .home-hero-title {
+    font-size:
+      clamp(34px, 11.5vw, 44px);
   }
 
-}
-
-/* =========================================================
-   ABOUT STORY - REMOVE EXCESS EMPTY SPACE
-   ========================================================= */
-
-.about-story {
-  min-height: auto !important;
-  height: auto !important;
-
-  padding-top: 70px !important;
-  padding-bottom: 90px !important;
-}
-
-.about-story-layout {
-  min-height: 0 !important;
-  height: auto !important;
-}
-
-/* =========================================================
-   ABOUT STORY - REMOVE TOP EMPTY SPACE
-   ========================================================= */
-
-@media (min-width: 901px) {
-
-  .about-story-layout {
-    align-items: start !important;
-
-    padding-top: 70px !important;
-
-    box-sizing: border-box;
+  .privacy-badge {
+    font-size: 10px;
   }
 
-  .about-story-copy {
-    align-self: start !important;
+  .workflow-stack-media {
+    height: 215px;
   }
 
-  .about-story-cards {
-    align-self: start !important;
+  .privacy-process-card {
+    padding: 20px;
   }
 
-}
+  .split-cta-panel {
+    padding:
+      26px 18px;
+  }
 
-/* =========================================================
-   CTA -> ABOUT SPACING FIX
-   ========================================================= */
+  .split-cta-visual {
+    height: 210px;
+  }
 
-.home-cta-section {
-  padding-bottom: 24px !important;
-}
+  .about-story-card {
+    padding: 24px;
+  }
 
-.about-story {
-  margin-top: 0 !important;
-  padding-top: 28px !important;
-}
-
-@media (min-width: 901px) {
-  .about-story-layout {
-    padding-top: 28px !important;
+  .premium-footer .footer-container {
+    padding-inline: 16px;
   }
 }
