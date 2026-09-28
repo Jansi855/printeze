@@ -115,6 +115,7 @@ class OfficePaymentTests(TestCase):
         self.assertContains(receipt, '<summary class="button button-secondary">UPI ID</summary>', html=True)
         self.assertContains(receipt, 'value="print.shop@bank"')
         self.assertContains(receipt, "Copy ID")
+        self.assertNotContains(receipt, "Open payment link")
         self.assertNotContains(receipt, "on iPhone")
         self.assertEqual(receipt.context["upi_url"], "upi://pay?pa=print.shop%40bank&pn=Test+%26+Print&cu=INR&tn=Printeze+print+request&am=12.50")
         self.assertEqual(receipt.context["upi_amount"], Decimal("12.50"))
