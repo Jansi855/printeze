@@ -231,14 +231,16 @@ def request_otp(request, job_uuid):
     job = get_object_or_404(PrintJob, uuid=job_uuid)
     jobs = list(PrintJob.objects.filter(upload_batch=job.upload_batch, shop=job.shop).order_by("created_at", "pk")) if job.upload_batch else [job]
     upi_url = None
+    upi_amount = None
     if job.shop.upi_id and all(
         item.status in {PrintJob.Status.PENDING, PrintJob.Status.PRINTING}
         and not item.is_expired for item in jobs
     ):
         params = {"pa": job.shop.upi_id, "pn": job.shop.name, "cu": "INR", "tn": "Printeze print request"}
         if all(item.estimated_price is not None for item in jobs):
-            params["am"] = str(sum(item.estimated_price for item in jobs))
+            upi_amount = sum(item.estimated_price for item in jobs)
+            params["am"] = str(upi_amount)
         upi_url = "upi://pay?" + urlencode(params)
-    response = render(request, "customer/otp.html", {"job": job, "jobs": jobs, "upi_url": upi_url})
+    response = render(request, "customer/otp.html", {"job": job, "jobs": jobs, "upi_url": upi_url, "upi_amount": upi_amount})
     response["Cache-Control"] = "private, no-store"
     return response

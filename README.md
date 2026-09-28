@@ -130,7 +130,7 @@ Temporary watermarked preview artifacts use private storage keys under `printpre
 
 The job detail page prominently shows copies, colour mode, paper, sides, page range, and orientation. The shopkeeper then opens the print route. PDFs are returned as an authorized `application/pdf` response with private no-store headers and an inline disposition; image jobs use a dedicated aspect-ratio-preserving print layout. Print CSS removes Printeze navigation, instructions, buttons, and other application UI from physical output.
 
-The application does not claim to force operating-system or printer-driver settings. Shopkeepers must match the customer's preferences in the system print dialog. Opening Preview or Print does not change the job to completed and does not delete any data. After verifying the physical output, the shopkeeper explicitly confirms **Mark as completed**.
+The application does not claim to force operating-system or printer-driver settings. Shopkeepers must match the customer's preferences in the system print dialog. Opening Preview or Print does not change the job to completed and does not delete any data. After verifying the physical output, the shopkeeper selects **Done** to complete the job and delete its temporary files.
 
 ## File storage and privacy
 

@@ -881,6 +881,52 @@ input[type="file"] {
   margin-top: 24px;
 }
 
+.payment-details {
+  flex: 1 1 100%;
+}
+
+.payment-details summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.payment-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.payment-details-panel {
+  margin-top: 16px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  text-align: left;
+}
+
+.payment-details-panel label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 700;
+}
+
+.payment-copy-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.payment-copy-row input {
+  flex: 1 1 180px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font: inherit;
+}
+
+.payment-copy-status:empty {
+  display: none;
+}
+
 .login-body {
   background: var(--ink);
   color: #fff;
