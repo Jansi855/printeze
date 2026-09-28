@@ -55,7 +55,11 @@ def csv_response(shop, report):
             "Received",
             "Customer",
             *[_csv_safe(label) for label in labels],
-            "Copies",
+            "Requested Copies",
+            "Actual Copies",
+            "Document",
+            "Document Pages",
+            "Physical Pages Printed",
             "Colour",
             "Paper",
             "Sides",
@@ -63,7 +67,7 @@ def csv_response(shop, report):
             "Orientation",
             "Billable pages",
             "Rate per page (INR)",
-            "Estimated price (INR)",
+            "Amount (INR)",
             "Status",
             "Completed",
         ]
@@ -79,6 +83,10 @@ def csv_response(shop, report):
                 _csv_safe(job.customer_name),
                 *[_csv_safe(values.get(label, "")) for label in labels],
                 job.copies,
+                job.effective_copies,
+                _csv_safe(job.original_filename),
+                job.document_page_count if job.document_page_count is not None else "Unknown",
+                job.physical_pages if job.physical_pages is not None else "Unknown",
                 job.get_color_mode_display(),
                 job.get_paper_size_display(),
                 job.get_print_side_display(),
@@ -88,7 +96,7 @@ def csv_response(shop, report):
                 job.rate_per_page if job.rate_per_page is not None else "",
                 job.estimated_price if job.estimated_price is not None else "",
                 job.get_status_display(),
-                timezone.localtime(job.printed_at).strftime("%H:%M:%S")
+                timezone.localtime(job.printed_at).strftime("%Y-%m-%d %H:%M:%S")
                 if job.printed_at
                 else "",
             ]
@@ -103,9 +111,9 @@ def csv_response(shop, report):
     if report["period"]["kind"] != "day":
         writer.writerow([])
         writer.writerow(["Daily breakdown"])
-        writer.writerow(["Date", "Requests", "Completed", "Copies", "Earnings (INR)"])
+        writer.writerow(["Date", "Requests", "Completed", "Copies", "Physical pages", "Earnings (INR)"])
         for row in report["daily"]:
-            writer.writerow([row["day"].isoformat(), row["requests"], row["completed"], row["copies"], f"{row['earnings']:.2f}"])
+            writer.writerow([row["day"].isoformat(), row["requests"], row["completed"], row["copies"], row["pages"], f"{row['earnings']:.2f}"])
     if not jobs:
         writer.writerow(["No printing activity was found for this period."])
     writer.writerow(["Customer document contents are never used for reports."])
@@ -191,12 +199,12 @@ def pdf_response(shop, report):
 
     if report["daily"]:
         story.append(Paragraph("Daily breakdown", styles["Heading2"]))
-        daily_rows = [[paragraph(label, header_style) for label in ("Date", "Requests", "Completed", "Copies", "Earnings (INR)")]]
+        daily_rows = [[paragraph(label, header_style) for label in ("Date", "Requests", "Completed", "Copies", "Physical pages", "Earnings (INR)")]]
         daily_rows.extend([
-            [paragraph(value) for value in (row["day"].isoformat(), row["requests"], row["completed"], row["copies"], f"{row['earnings']:.2f}")]
+            [paragraph(value) for value in (row["day"].isoformat(), row["requests"], row["completed"], row["copies"], row["pages"], f"{row['earnings']:.2f}")]
             for row in report["daily"]
         ])
-        daily_table = Table(daily_rows, repeatRows=1, colWidths=[51 * mm] * 5)
+        daily_table = Table(daily_rows, repeatRows=1, colWidths=[42.5 * mm] * 6)
         daily_table.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#166534")),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -208,28 +216,31 @@ def pdf_response(shop, report):
         [
             paragraph("Code", header_style),
             paragraph("Date / time", header_style),
-            paragraph("Customer", header_style),
+            paragraph("Customer / document", header_style),
             paragraph("Institution details", header_style),
-            paragraph("Print settings", header_style),
+            paragraph("Print settings / quantities", header_style),
             paragraph("Price", header_style),
             paragraph("Status", header_style),
         ]
     ]
     for job in jobs:
         settings = (
-            f"{job.copies} x {job.get_color_mode_display()}, "
+            f"{job.get_color_mode_display()}, "
             f"{job.get_paper_size_display()}, {job.get_print_side_display()}, "
-            f"{job.pages_display}, {job.get_orientation_display()}"
+            f"{job.pages_display}, {job.get_orientation_display()}. "
+            f"Document pages: {job.document_page_count if job.document_page_count is not None else 'Unknown'}. "
+            f"Requested copies: {job.copies}. Actual copies: {job.effective_copies}. "
+            f"Physical pages printed: {job.physical_pages if job.physical_pages is not None else 'Unknown'}."
         )
         rows.append(
             [
                 paragraph(job.request_code),
                 paragraph(
-                    timezone.localtime(job.created_at).strftime(
-                        "%H:%M" if selected_date else "%d %b %Y %H:%M"
+                    timezone.localtime(job.report_date).strftime(
+                        "%d %b %Y %H:%M"
                     )
                 ),
-                paragraph(job.customer_name),
+                paragraph(f"{job.customer_name} | {job.original_filename}"),
                 paragraph(metadata_text(job) or "-"),
                 paragraph(settings),
                 paragraph(
@@ -249,7 +260,7 @@ def pdf_response(shop, report):
         splitByRow=1,
         splitInRow=0,
         hAlign="LEFT",
-        colWidths=[15 * mm, 15 * mm, 32 * mm, 55 * mm, 68 * mm, 45 * mm, 25 * mm],
+        colWidths=[15 * mm, 23 * mm, 40 * mm, 38 * mm, 75 * mm, 39 * mm, 25 * mm],
     )
     detail_table.setStyle(
         TableStyle(

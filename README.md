@@ -391,3 +391,47 @@ Do not overwrite the production `.env`. Production still needs owner-supplied SM
 ## Intentionally retained legacy technical identifiers
 
 The internal Django package remains `printezy` (`printezy.settings`, `printezy.wsgi`, and `printezy.asgi`) to avoid breaking imports and service configuration. Historical migration state and the `printezy_actions` related name are also retained. Internal cache keys, local test prefixes, sample database names, the existing `printezy` systemd unit, and the legacy QR download filename remain compatible technical identifiers; customer-facing branding is **Printeze**.
+
+## Actual print quantities and completed accounting
+
+`PrintJob.copies` remains the customer's original requested quantity. `actual_copies`
+records what the operator printed, defaults to the request, and is backfilled by
+`printing/0014`. The existing `document_page_count`, `billable_pages`,
+`rate_per_page`, and `estimated_price` fields retain document pages, physical
+printed pages, applied rate, and the completed charge. No separate dashboard
+counters or pricing engine are introduced.
+
+All current completion buttons show a server-rendered quantity/charge review
+before completion. Quantity changes use the existing shop pricing tiers and
+respect selected page ranges and manual chargeable-page corrections. For all
+pages, printed volume is document pages multiplied by actual copies; for a
+selection it is selected pages multiplied by actual copies. Duplex does not
+halve this printed-page count. Existing quotes are retained when quantity is
+unchanged. Changed quantities use the shop's configured tiers at correction time.
+
+Completed jobs expose **Adjust Print Details** for 24 hours from `printed_at`.
+The action supports actual copies and optional correction of pages printed per
+copy, replacing unrestricted post-completion price edits. It records the old/new
+copies, old/new pages and amount, reason, actor, and time in the existing
+`AuditLog`. The customer request and completion timestamp remain unchanged.
+Signed reviews expire after 15 minutes and must be reviewed again if job details
+or the calculated charge change. Completion/correction locks the persisted job;
+repeated completion cannot add another completed event or change its date.
+Legacy clients omitting actual copies continue to complete using the stored
+requested/default quantity.
+
+Dashboard and report totals are database aggregates scoped to the current shop.
+Copies, pages, documents and earnings include completed jobs only. Report date,
+range, month and year filters use completion dates for completed jobs; other
+statuses retain their received date. Historical completed jobs lacking a
+completion timestamp retain their received date in reports. Missing historical
+page counts/prices are labelled unknown and excluded from their respective
+sums; the application never invents a charge or reopens deleted uploads.
+PDF and the existing Excel-compatible CSV exports include retained filenames,
+requested/actual copies, document/printed pages, settings, and amounts.
+
+Apply `python manage.py migrate` and `python manage.py collectstatic --noinput`
+as part of the normal deployment. The migration adds one nullable quantity field,
+its positive-value constraint, a completion lookup index, and a copy backfill.
+The existing document deletion lifecycle, database backend, and technology stack
+are preserved.

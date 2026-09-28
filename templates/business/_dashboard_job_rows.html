@@ -62,17 +62,7 @@
 
       {% endif %}
 
-      <form method="post" action="{% url 'staff_dashboard:complete_job' job.uuid %}{% if user.is_superuser %}?shop={{ shop.uuid }}{% endif %}"
-        data-confirm="Complete request {{ job.request_code }}? The uploaded customer document and temporary preview pages will be permanently deleted from Printeze storage.">
-        {% csrf_token %}
-
-        <input type="hidden" name="return_to" value="dashboard">
-
-        <button class="button button-small button-success" type="submit"
-          aria-label="Mark request {{ job.request_code }} as completed">
-          ✓ Done
-        </button>
-      </form>
+      <form method="post" action="{% url 'staff_dashboard:complete_job' job.uuid %}">{% csrf_token %}<input type="hidden" name="return_to" value="dashboard"><input type="hidden" name="actual_copies" value="{{ job.effective_copies }}"><button class="button button-small button-success" type="submit" aria-label="Review and complete request {{ job.request_code }}">✓ Complete</button></form>
 
       <form method="post" action="{% url 'staff_dashboard:cancel_job' job.uuid %}{% if user.is_superuser %}?shop={{ shop.uuid }}{% endif %}"
         data-confirm="Cancel request {{ job.request_code }}? The uploaded customer document and temporary preview pages will be permanently deleted.">

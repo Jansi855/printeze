@@ -994,7 +994,7 @@ class PrintJobFlowTests(TestCase):
 
         self.assertContains(
             fragment,
-            "Done",
+            "Complete",
         )
 
         self.assertContains(

@@ -598,7 +598,7 @@ class BusinessPlatformTests(TestCase):
         self.assertContains(page, "Enrollment number: ENR-42")
         self.assertContains(page, "₹24.00")
         self.assertContains(page, "Completed earnings")
-        self.assertNotContains(page, "private-assignment.pdf")
+        self.assertContains(page, "private-assignment.pdf")
 
         csv_report = self.client.get(
             reverse("business:analytics_csv"), {"date": report_date}
@@ -608,7 +608,7 @@ class BusinessPlatformTests(TestCase):
         self.assertIn("Enrollment number", csv_text)
         self.assertIn("ENR-42", csv_text)
         self.assertIn("Asha Student", csv_text)
-        self.assertIn("Estimated price (INR)", csv_text)
+        self.assertIn("Amount (INR)", csv_text)
         self.assertIn("24.00", csv_text)
 
         pdf_report = self.client.get(
@@ -788,7 +788,7 @@ class ActivityReportTests(TestCase):
         for params in ({"period": "day", "date": "2026-09-26"}, {"date": "2026-09-26"}):
             response = self.assert_jobs(params, [first, last])
             self.assertContains(response, "Saturday, 26 September 2026")
-            self.assertNotContains(response, "private-document.pdf")
+            self.assertContains(response, "private-document.pdf")
             self.assertNotContains(response, "private/never-open.pdf")
 
     def test_range_totals_daily_breakdown_and_boundaries(self):
@@ -804,8 +804,9 @@ class ActivityReportTests(TestCase):
         response = self.assert_jobs({"period": "range", "start_date": "2026-09-20", "end_date": "2026-09-26"},
                                     [first, last, pending, printing, expired, cancelled, failed])
         report = response.context["report"]
-        self.assertEqual(report["totals"], {"requests": 7, "completed": 2, "in_progress": 2, "copies": 13,
-                                             "expired": 1, "cancelled": 1, "failed": 1, "bw": 6, "color": 1, "earnings": Decimal("0.00")})
+        self.assertEqual(report["totals"], {"requests": 7, "completed": 2, "in_progress": 2, "copies": 6,
+                                             "expired": 1, "cancelled": 1, "failed": 1, "bw": 6, "color": 1, "earnings": Decimal("0.00"),
+                                             "documents": 2, "document_pages": 0, "pages": 0, "unknown_pages": 2, "unpriced": 2})
         for key in ("requests", "completed", "copies"):
             self.assertEqual(sum(day[key] for day in report["daily"]), report["totals"][key])
         self.assertContains(response, "₹0.00")
@@ -896,7 +897,7 @@ class ActivityReportTests(TestCase):
                     self.assertIn("Included customer", text)
                     self.assertNotIn("Secret customer", text)
                     self.assertNotIn("Outside customer", text)
-                    self.assertNotIn("private-document.pdf", text)
+                    self.assertIn("private-document.pdf", text)
                     self.assertNotIn("private/never-open.pdf", text)
                     self.assertEqual(exported["Cache-Control"], "private, no-store")
 

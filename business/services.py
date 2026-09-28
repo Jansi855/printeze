@@ -10,8 +10,8 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import ProtectedError
-from django.db.models import Count, Q, Sum
-from django.db.models.functions import TruncDate
+from django.db.models import Case, Count, F, IntegerField, Q, Sum, When
+from django.db.models.functions import Coalesce, TruncDate
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.text import slugify
@@ -56,40 +56,74 @@ def resolve_report_period(cleaned):
     }
 
 
+def completed_print_metrics():
+    from printing.models import PrintJob
+
+    completed = Q(status=PrintJob.Status.COMPLETED)
+    copies = Coalesce("actual_copies", "copies", output_field=IntegerField())
+    pages = Coalesce("billable_pages", Case(
+        When(page_range="", then=F("document_page_count") * copies), output_field=IntegerField()),
+        output_field=IntegerField())
+    return {
+        "completed": Count("pk", filter=completed),
+        "documents": Count("pk", filter=completed),
+        "pages": Sum(pages, filter=completed, default=0),
+        "copies": Sum(copies, filter=completed, default=0),
+        "document_pages": Sum("document_page_count", filter=completed, default=0),
+        "earnings": Sum("estimated_price", filter=completed, default=Decimal("0.00")),
+        "unpriced": Count("pk", filter=completed & Q(estimated_price__isnull=True)),
+        "unknown_pages": Count("pk", filter=completed & Q(billable_pages__isnull=True) & (
+            Q(document_page_count__isnull=True) | ~Q(page_range=""))),
+    }
+
+
+def completed_today_stats(jobs):
+    from printing.models import PrintJob
+
+    period = resolve_report_period({"period": "day", "date": timezone.localdate()})
+    totals = jobs.filter(status=PrintJob.Status.COMPLETED, printed_at__gte=period["start"],
+                         printed_at__lt=period["end"]).aggregate(**completed_print_metrics())
+    return {f"{key}_today": value for key, value in totals.items()}
+
+
 def build_activity_report(shop, period):
     """Only retained operational metadata; no file access or inferred pricing."""
     from printing.models import PrintJob
 
-    jobs = shop.print_jobs.all()
+    # Missing completion dates on legacy records retain their historical date.
+    jobs = shop.print_jobs.annotate(report_date=Case(
+        When(status=PrintJob.Status.COMPLETED, then=Coalesce("printed_at", "created_at")),
+        default=F("created_at")))
     if period["start"] is not None:
-        jobs = jobs.filter(created_at__gte=period["start"], created_at__lt=period["end"])
+        jobs = jobs.filter(report_date__gte=period["start"], report_date__lt=period["end"])
     metrics = {
         "requests": Count("pk"),
-        "completed": Count("pk", filter=Q(status=PrintJob.Status.COMPLETED)),
         "in_progress": Count("pk", filter=Q(status__in=[PrintJob.Status.PENDING, PrintJob.Status.PRINTING])),
-        "copies": Sum("copies", default=0),
         "expired": Count("pk", filter=Q(status=PrintJob.Status.EXPIRED)),
         "cancelled": Count("pk", filter=Q(status=PrintJob.Status.CANCELLED)),
         "failed": Count("pk", filter=Q(status=PrintJob.Status.FAILED)),
         "bw": Count("pk", filter=Q(color_mode=PrintJob.ColorMode.BW)),
         "color": Count("pk", filter=Q(color_mode=PrintJob.ColorMode.COLOR)),
-        "earnings": Sum("estimated_price", filter=Q(status=PrintJob.Status.COMPLETED), default=Decimal("0.00")),
+        **completed_print_metrics(),
     }
     totals = jobs.aggregate(**metrics)
     summary = [(label, totals[key]) for key, label in [
         ("requests", "Requests"), ("completed", "Completed"), ("in_progress", "In progress"),
         ("copies", "Total copies"), ("expired", "Expired"), ("cancelled", "Cancelled"),
         ("failed", "Failed"), ("bw", "B&W"), ("color", "Colour"),
+        ("documents", "Documents printed"), ("document_pages", "Document pages"),
+        ("pages", "Physical pages printed"), ("unknown_pages", "Jobs with unknown pages"),
+        ("unpriced", "Jobs without pricing"),
     ]]
     summary.append(("Completed earnings", f"INR {totals['earnings']:.2f}"))
     daily = []
     if period["kind"] != "day":
-        daily = list(jobs.order_by().annotate(day=TruncDate("created_at")).values("day").annotate(
-            **{key: metrics[key] for key in ("requests", "completed", "copies", "earnings")}
+        daily = list(jobs.order_by().annotate(day=TruncDate("report_date")).values("day").annotate(
+            **{key: metrics[key] for key in ("requests", "completed", "pages", "copies", "earnings")}
         ).order_by("day"))
     return {
         "period": period, "totals": totals, "summary": summary, "daily": daily,
-        "jobs": jobs.defer("document", "original_filename", "comment").order_by("created_at", "pk"),
+        "jobs": jobs.defer("document", "comment").order_by("report_date", "pk"),
         "generated_at": timezone.localtime() if settings.USE_TZ else timezone.now(),
     }
 

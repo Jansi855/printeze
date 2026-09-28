@@ -367,7 +367,7 @@ class ShopkeeperDashboardExperienceTests(TestCase):
 
         self.assertContains(
             response,
-            "✓ Done",
+            "✓ Complete",
         )
 
         self.assertContains(
@@ -1066,3 +1066,205 @@ class ShopkeeperDashboardExperienceTests(TestCase):
                 self.assertEqual(image.getpixel((0, 0)), (255, 255, 255))
                 center = image.crop((image.width // 2 - 55, image.height // 2 - 55, image.width // 2 + 55, image.height // 2 + 55))
                 self.assertTrue(any(red < 60 and 70 < green < 160 and blue > 120 for red, green, blue in center.getdata()))
+
+
+class ActualPrintAccountingTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user('actual-copy-owner')
+        cls.other_owner = User.objects.create_user('actual-copy-other')
+        cls.shop = Shop.objects.create(owner=cls.owner, name='Accounting shop', slug='accounting-shop')
+        cls.other_shop = Shop.objects.create(owner=cls.other_owner, name='Other shop', slug='other-accounting')
+        ShopPricingTier.objects.create(shop=cls.shop, min_pages=1, rate_per_page='2.00')
+
+    def setUp(self):
+        self.client.force_login(self.owner)
+        self.job = PrintJob.objects.create(
+            shop=self.shop, request_code='1384', customer_name='Customer', original_filename='notes.pdf',
+            file_type='pdf', file_size=100, copies=1, document_page_count=10,
+            billable_pages=10, rate_per_page='2.00', estimated_price='20.00',
+            expires_at=timezone.now() + timedelta(hours=1),
+        )
+
+    def submit(self, action, copies, **extra):
+        url = reverse('staff_dashboard:' + action, args=[self.job.uuid])
+        response = self.client.post(url, {'actual_copies': copies, **extra})
+        self.assertEqual(response.status_code, 200)
+        token = response.context['quote']['confirmation']
+        return self.client.post(url, {'actual_copies': copies, 'stage': 'confirm', 'confirmation': token, **extra})
+
+    def test_review_does_not_complete_and_actual_copies_drive_all_totals(self):
+        from decimal import Decimal
+        from business.models import AuditLog
+        url = reverse('staff_dashboard:complete_job', args=[self.job.uuid])
+        review = self.client.post(url, {'actual_copies': '3'})
+        self.assertContains(review, 'Confirm &amp; Complete')
+        self.assertEqual(review.context['quote']['billable_pages'], 30)
+        self.assertEqual(review.context['quote']['estimated_price'], Decimal('60'))
+        self.job.refresh_from_db()
+        self.assertEqual(self.job.status, PrintJob.Status.PENDING)
+        self.submit('complete_job', 3)
+        self.job.refresh_from_db()
+        self.assertEqual((self.job.copies, self.job.actual_copies, self.job.billable_pages), (1, 3, 30))
+        for route in ('business:dashboard', 'staff_dashboard:jobs'):
+            stats = self.client.get(reverse(route)).context['stats']
+            self.assertEqual((stats['completed_today'], stats['pages_today'], stats['earnings_today']), (1, 30, Decimal('60')))
+        report = self.client.get(reverse('business:analytics')).context['report']
+        self.assertEqual((report['totals']['copies'], report['totals']['pages'], report['totals']['earnings']), (3, 30, Decimal('60')))
+        before = self.job.printed_at
+        self.client.post(url, {'actual_copies': 7})
+        self.job.refresh_from_db()
+        self.assertEqual(self.job.printed_at, before)
+        self.assertEqual(self.job.actual_copies, 3)
+        self.assertEqual(AuditLog.objects.filter(action='JOB_COMPLETED', object_uuid=str(self.job.uuid)).count(), 1)
+
+    def test_one_copy_and_audited_adjustment_keep_original_and_completion_date(self):
+        from business.models import AuditLog
+        self.submit('complete_job', 1)
+        self.job.refresh_from_db()
+        before = self.job.printed_at
+        self.submit('adjust_job', 3, reason='Customer requested additional copies')
+        self.job.refresh_from_db()
+        self.assertEqual((self.job.copies, self.job.actual_copies, self.job.billable_pages, self.job.estimated_price), (1, 3, 30, 60))
+        self.assertEqual(before, self.job.printed_at)
+        event = AuditLog.objects.get(action='JOB_PRINT_DETAILS_ADJUSTED', object_uuid=str(self.job.uuid))
+        self.assertEqual(event.actor, self.owner)
+        self.assertEqual(event.metadata['previous_actual_copies'], 1)
+        self.assertEqual(event.metadata['new_actual_copies'], 3)
+        self.assertIn('additional copies', event.metadata['reason'])
+        stats = self.client.get(reverse('business:dashboard')).context['stats']
+        self.assertEqual((stats['completed_today'], stats['pages_today'], stats['earnings_today']), (1, 30, 60))
+
+    def test_invalid_quantities_are_rejected_before_and_after_completion(self):
+        for action in ('complete_job', 'adjust_job'):
+            if action == 'adjust_job':
+                self.submit('complete_job', 1)
+            for value in ('0', '-1', '1.5', '1.0', 'abc', '', '32768'):
+                with self.subTest(action=action, value=value):
+                    response = self.client.post(reverse('staff_dashboard:' + action, args=[self.job.uuid]), {'actual_copies': value})
+                    self.assertEqual(response.status_code, 400)
+        self.job.refresh_from_db()
+        self.assertEqual(self.job.effective_copies, 1)
+
+    def test_correction_window_and_old_price_endpoint_cannot_bypass_it(self):
+        self.submit('complete_job', 1)
+        PrintJob.objects.filter(pk=self.job.pk).update(printed_at=timezone.now() - timedelta(hours=25))
+        self.client.post(reverse('staff_dashboard:adjust_job', args=[self.job.uuid]), {'actual_copies': 3})
+        self.client.post(reverse('staff_dashboard:update_job_price', args=[self.job.uuid]), {'billable_pages': 90})
+        self.job.refresh_from_db()
+        self.assertEqual((self.job.actual_copies, self.job.billable_pages), (1, 10))
+        self.assertNotContains(self.client.get(reverse('staff_dashboard:job_detail', args=[self.job.uuid])), '<summary>Adjust Print Details</summary>')
+
+    def test_cross_shop_cannot_review_or_modify_and_is_excluded_from_totals(self):
+        self.submit('complete_job', 1)
+        self.client.force_login(self.other_owner)
+        for action in ('adjust_job', 'complete_job', 'update_job_price'):
+            response = self.client.post(reverse('staff_dashboard:' + action, args=[self.job.uuid]), {'actual_copies': 3, 'billable_pages': 30})
+            self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.client.get(reverse('business:dashboard')).context['stats']['pages_today'], 0)
+        self.assertEqual(self.client.get(reverse('business:analytics')).context['report']['totals']['earnings'], 0)
+
+    def test_stale_confirmation_reopens_review_and_cannot_overwrite(self):
+        self.submit('complete_job', 1)
+        url = reverse('staff_dashboard:adjust_job', args=[self.job.uuid])
+        review = self.client.post(url, {'actual_copies': 2})
+        self.submit('adjust_job', 3)
+        response = self.client.post(url, {'actual_copies': 2, 'stage': 'confirm', 'confirmation': review.context['quote']['confirmation']})
+        self.assertEqual(response.status_code, 200)
+        self.job.refresh_from_db()
+        self.assertEqual(self.job.actual_copies, 3)
+
+    def test_existing_tier_threshold_and_selected_pages_are_respected(self):
+        from printing.pricing import actual_print_snapshot
+        ShopPricingTier.objects.create(shop=self.shop, min_pages=12, rate_per_page='1.50')
+        self.job.page_range = '2-5'
+        self.job.billable_pages = 4
+        self.job.estimated_price = 8
+        quote = actual_print_snapshot(self.job, 3)
+        self.assertEqual((quote['billable_pages'], quote['rate_per_page'], quote['estimated_price']), (12, 1.5, 18))
+        self.assertEqual(self.job.document_page_count, 10)
+
+    def test_completion_date_filters_and_deleted_file_exports_use_metadata(self):
+        import csv
+        import io
+        import pymupdf
+        from datetime import datetime
+        from unittest.mock import patch
+        self.submit('complete_job', 3)
+        completed = timezone.make_aware(datetime(2026, 9, 26, 12))
+        PrintJob.objects.filter(pk=self.job.pk).update(created_at=completed - timedelta(days=400), printed_at=completed)
+        for params in ({'period': 'day', 'date': '2026-09-26'}, {'period': 'range', 'start_date': '2026-09-20', 'end_date': '2026-09-26'}, {'period': 'month', 'month': 9, 'year': 2026}, {'period': 'year', 'year': 2026}):
+            with patch.object(self.job.document.storage, 'open', side_effect=AssertionError('Reports must not open uploads')):
+                response = self.client.get(reverse('business:analytics'), params)
+                self.assertEqual(response.context['report']['totals']['pages'], 30)
+                csv_response = self.client.get(reverse('business:analytics_csv'), params)
+                rows = list(csv.reader(io.StringIO(csv_response.content.decode('utf-8-sig'))))
+                data = dict(zip(rows[0], rows[1]))
+                self.assertEqual((data['Requested Copies'], data['Actual Copies'], data['Document Pages'], data['Physical Pages Printed'], data['Amount (INR)']), ('1', '3', '10', '30', '60.00'))
+                self.assertEqual(data['Document'], 'notes.pdf')
+                self.assertTrue(data['Completed'].startswith('2026-09-26'))
+                pdf = self.client.get(reverse('business:analytics_pdf'), params)
+                with pymupdf.open(stream=pdf.content, filetype='pdf') as document:
+                    text = ' '.join(page.get_text() for page in document)
+                normalized = ' '.join(text.split())
+                for value in ('Requested copies: 1', 'Actual copies: 3', 'Physical pages printed: 30', 'notes.pdf', 'INR 60.00'):
+                    self.assertIn(value, normalized)
+
+    def test_real_file_deletion_preserves_accounting_metadata(self):
+        import tempfile
+        from django.core.files.base import ContentFile
+        from django.test import override_settings
+        with tempfile.TemporaryDirectory() as directory, override_settings(MEDIA_ROOT=directory):
+            self.job.document.save('notes.pdf', ContentFile(b'%PDF test document'), save=True)
+            name, storage = self.job.document.name, self.job.document.storage
+            self.submit('complete_job', 3)
+            self.job.refresh_from_db()
+            self.assertFalse(storage.exists(name))
+            self.assertFalse(self.job.document)
+            self.assertEqual((self.job.document_page_count, self.job.billable_pages, self.job.estimated_price), (10, 30, 60))
+            self.submit('adjust_job', 4)
+            self.job.refresh_from_db()
+            self.assertEqual((self.job.billable_pages, self.job.estimated_price), (40, 80))
+
+    def test_legacy_fallback_and_backfill_preserve_financial_metadata(self):
+        from importlib import import_module
+        from django.apps import apps
+        from django.db import connection
+        PrintJob.objects.filter(pk=self.job.pk).update(status=PrintJob.Status.COMPLETED, printed_at=timezone.now(), actual_copies=None)
+        totals = self.client.get(reverse('business:analytics')).context['report']['totals']
+        self.assertEqual((totals['copies'], totals['pages'], totals['earnings']), (1, 10, 20))
+        migration = import_module('printing.migrations.0014_printjob_actual_copies_and_more')
+        from types import SimpleNamespace
+        migration.backfill_copies(apps, SimpleNamespace(connection=connection))
+        self.job.refresh_from_db()
+        self.assertEqual((self.job.actual_copies, self.job.copies, self.job.estimated_price), (1, 1, 20))
+
+    def test_page_count_correction_remains_available_with_audit_and_deadline(self):
+        from business.models import AuditLog
+        self.submit('complete_job', 1)
+        self.submit('adjust_job', 1, pages_per_copy=8, reason='Only eight pages were printed')
+        self.job.refresh_from_db()
+        self.assertEqual((self.job.document_page_count, self.job.billable_pages, self.job.estimated_price), (10, 8, 16))
+        event = AuditLog.objects.get(action='JOB_PRINT_DETAILS_ADJUSTED', object_uuid=str(self.job.uuid))
+        self.assertEqual((event.metadata['previous_physical_pages'], event.metadata['physical_pages']), (10, 8))
+        self.submit('adjust_job', 3)
+        self.job.refresh_from_db()
+        self.assertEqual((self.job.copies, self.job.actual_copies, self.job.billable_pages, self.job.estimated_price), (1, 3, 24, 48))
+
+    def test_failed_deletion_does_not_record_completion_or_quantities(self):
+        from unittest.mock import patch
+        from business.models import AuditLog
+        with patch('printing.services.delete_preview_artifacts', return_value=False):
+            self.submit('complete_job', 3)
+        self.job.refresh_from_db()
+        self.assertEqual((self.job.status, self.job.actual_copies, self.job.billable_pages), ('PENDING', None, 10))
+        self.assertFalse(AuditLog.objects.filter(action='JOB_COMPLETED', object_uuid=str(self.job.uuid)).exists())
+
+    def test_unknown_historical_values_are_visible_without_inventing_totals(self):
+        PrintJob.objects.filter(pk=self.job.pk).update(status='COMPLETED', printed_at=timezone.now(),
+            document_page_count=None, billable_pages=None, rate_per_page=None, estimated_price=None)
+        report = self.client.get(reverse('business:analytics')).context['report']
+        self.assertEqual((report['totals']['pages'], report['totals']['earnings'], report['totals']['unknown_pages'], report['totals']['unpriced']), (0, 0, 1, 1))
+        self.submit('adjust_job', 2, pages_per_copy=5)
+        self.job.refresh_from_db()
+        self.assertEqual((self.job.actual_copies, self.job.billable_pages, self.job.estimated_price), (2, 10, 20))

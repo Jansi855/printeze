@@ -79,3 +79,43 @@ def pricing_snapshot(*, file_type, source, page_range, copies, tiers):
         "rate_per_page": rate,
         "estimated_price": total,
     }
+
+
+def actual_print_snapshot(job, copies, *, pages_per_copy=None):
+    """Reprice retained quantities with the existing shop tier engine, without file IO."""
+    from django.core.exceptions import ValidationError
+
+    if isinstance(copies, bool) or not isinstance(copies, int) or not 1 <= copies <= 32767:
+        raise ValidationError("Actual copies must be a whole number between 1 and 32767.")
+    # Preserve a manually corrected page count as well as automatic page selection.
+    if pages_per_copy is not None:
+        if isinstance(pages_per_copy, bool) or not isinstance(pages_per_copy, int) or not 1 <= pages_per_copy <= 200000:
+            raise ValidationError("Printed pages per copy must be a whole number between 1 and 200000.")
+        pages = pages_per_copy * copies
+    elif job.billable_pages is not None:
+        if job.billable_pages % job.effective_copies:
+            if copies != job.effective_copies:
+                raise ValidationError("Correct chargeable pages to a multiple of the current copies before changing copies.")
+            pages = job.billable_pages
+        else:
+            pages = job.billable_pages // job.effective_copies * copies
+    else:
+        try:
+            per_copy = selected_page_count(job.page_range) if job.page_range else job.document_page_count
+        except (ValueError, TypeError):
+            per_copy = None
+        pages = per_copy * copies if per_copy else None
+    # Retain an existing quote when quantity is unchanged; price edits remain explicit.
+    if (copies == job.effective_copies and (pages_per_copy is None or pages == job.billable_pages)
+            and job.estimated_price is not None):
+        rate, amount = job.rate_per_page, job.estimated_price
+    else:
+        rate = rate_for_pages(list(job.shop.pricing_tiers.all()), pages)
+        amount = (Decimal(pages) * rate).quantize(Decimal("0.01")) if rate is not None else None
+        if job.estimated_price is not None and amount is None:
+            raise ValidationError("Configure shop pricing and page count before changing copies.")
+    if pages is not None and pages > 2147483647:
+        raise ValidationError("The calculated page count exceeds the supported job total.")
+    if amount is not None and amount > Decimal("9999999999.99"):
+        raise ValidationError("The calculated amount exceeds the supported job total.")
+    return {"actual_copies": copies, "billable_pages": pages, "rate_per_page": rate, "estimated_price": amount}

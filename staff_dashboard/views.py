@@ -5,6 +5,9 @@ from decimal import Decimal
 import qrcode
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core import signing
+from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Count, Q
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -22,10 +25,10 @@ from printing.preview import (
     get_print_page,
     prepare_preview,
 )
-from printing.pricing import rate_for_pages
-from printing.services import complete_print_job, terminate_print_job
+from printing.pricing import actual_print_snapshot, rate_for_pages
+from printing.services import adjust_print_details, complete_print_job, terminate_print_job
 
-from .forms import JobPriceForm
+from .forms import ActualCopiesForm, JobPriceForm
 from .services import document_unavailable_reason, jobs_for_user, shops_for_user
 
 logger = logging.getLogger("printing")
@@ -144,16 +147,14 @@ def _filtered_jobs(request):
 def dashboard(request):
     shop = _shop_for_navigation(request)
     base = _jobs_for_request(request)
-    today = timezone.localdate()
     stats = base.aggregate(
         pending=Count("pk", filter=Q(status=PrintJob.Status.PENDING)),
         printing=Count("pk", filter=Q(status=PrintJob.Status.PRINTING)),
-        completed_today=Count(
-            "pk", filter=Q(status=PrintJob.Status.COMPLETED, printed_at__date=today)
-        ),
         expired=Count("pk", filter=Q(status=PrintJob.Status.EXPIRED)),
     )
     selected_status = _selected_job_status(request)
+    from business.services import completed_today_stats
+    stats.update(completed_today_stats(base))
     jobs = _filtered_jobs(request)[:100]
     return render(
         request,
@@ -237,6 +238,10 @@ def jobs_updates(request):
 @login_required
 def job_detail(request, job_uuid):
     job = _authorized_job(request, job_uuid)
+    return _render_job_detail(request, job)
+
+
+def _render_job_detail(request, job, *, copies_form=None, quote=None, adjusting=False, status=200):
     unavailable_reason = document_unavailable_reason(job)
     return render(
         request,
@@ -246,19 +251,25 @@ def job_detail(request, job_uuid):
             "unavailable_reason": unavailable_reason,
             "price_form": JobPriceForm(initial={"billable_pages": job.billable_pages}),
             "has_pricing": job.shop.pricing_tiers.exists(),
+            "copies_form": copies_form or ActualCopiesForm(initial={"actual_copies": job.effective_copies}),
+            "quote": quote,
+            "adjusting": adjusting,
             "shop": _shop_for_navigation(request, job),
         },
+        status=status,
     )
 
 
 @login_required
 @require_POST
+@transaction.atomic
 def update_job_price(request, job_uuid):
-    job = _authorized_job(request, job_uuid)
+    job = get_object_or_404(_jobs_for_request(request).select_related(None).select_for_update(), uuid=job_uuid)
     if job.status in {
         PrintJob.Status.CANCELLED,
         PrintJob.Status.EXPIRED,
         PrintJob.Status.FAILED,
+        PrintJob.Status.COMPLETED,
     }:
         messages.error(request, "Pricing cannot be changed for this request.")
         return _job_redirect(request, "staff_dashboard:job_detail", job)
@@ -267,6 +278,9 @@ def update_job_price(request, job_uuid):
         messages.error(request, "Enter a valid chargeable page count.")
         return _job_redirect(request, "staff_dashboard:job_detail", job)
     billable_pages = form.cleaned_data["billable_pages"]
+    if billable_pages % job.effective_copies:
+        messages.error(request, "Chargeable pages must be a multiple of the copies printed.")
+        return _job_redirect(request, "staff_dashboard:job_detail", job)
     rate = rate_for_pages(list(job.shop.pricing_tiers.all()), billable_pages)
     if rate is None:
         messages.error(request, "Configure per-page pricing in Store settings first.")
@@ -297,8 +311,9 @@ def update_job_price(request, job_uuid):
 
 @login_required
 @require_POST
+@transaction.atomic
 def mark_printing(request, job_uuid):
-    job = _authorized_job(request, job_uuid)
+    job = get_object_or_404(_jobs_for_request(request).select_related(None).select_for_update(), uuid=job_uuid)
     if job.status == PrintJob.Status.PENDING:
         job.status = PrintJob.Status.PRINTING
         job.save(update_fields=["status", "updated_at"])
@@ -318,31 +333,75 @@ def mark_printing(request, job_uuid):
     return _job_redirect(request, "staff_dashboard:job_detail", job)
 
 
+def _review_print_details(request, job, *, adjusting=False):
+    form = ActualCopiesForm(request.POST)
+    if not form.is_valid():
+        return form, None, _render_job_detail(request, job, copies_form=form, adjusting=adjusting, status=400)
+    try:
+        quote = actual_print_snapshot(job, form.cleaned_data["actual_copies"],
+                                      pages_per_copy=form.cleaned_data["pages_per_copy"] if adjusting else None)
+    except ValidationError as exc:
+        form.add_error(None, exc)
+        return form, None, _render_job_detail(request, job, copies_form=form, adjusting=adjusting, status=400)
+    state = {"job": str(job.uuid), "updated": job.updated_at.isoformat(), "adjusting": adjusting,
+             "quote": {key: str(value) for key, value in quote.items()}}
+    try:
+        confirmed = signing.loads(request.POST.get("confirmation", ""), salt="print-details", max_age=900)
+    except signing.BadSignature:
+        confirmed = None
+    if request.POST.get("stage") == "confirm" and confirmed == state:
+        return form, quote, None
+    quote["confirmation"] = signing.dumps(state, salt="print-details")
+    return form, quote, _render_job_detail(request, job, copies_form=form, quote=quote, adjusting=adjusting)
+
+
 @login_required
 @require_POST
+@transaction.atomic
 def complete_job(request, job_uuid):
-    job = _authorized_job(request, job_uuid)
+    job = get_object_or_404(_jobs_for_request(request).select_related(None).select_for_update(), uuid=job_uuid)
     if job.status not in {PrintJob.Status.PENDING, PrintJob.Status.PRINTING}:
         messages.error(request, "Only active requests can be completed.")
-    elif complete_print_job(job, request.user):
-        from business.services import audit
-
-        audit(
-            "JOB_COMPLETED",
-            actor=request.user,
-            shop=job.shop,
-            obj=job,
-            metadata={"request_code": job.request_code},
-        )
-        messages.success(
-            request, f"Request {job.request_code} completed and its file was deleted."
-        )
+        return _job_action_redirect(request, job)
+    # Older clients may omit the field; the requested quantity remains their default.
+    copies = job.effective_copies
+    if "actual_copies" in request.POST:
+        form, quote, review = _review_print_details(request, job)
+        if review is not None:
+            return review
+        copies = form.cleaned_data["actual_copies"]
+    try:
+        completed = complete_print_job(job, request.user, copies)
+    except ValidationError as exc:
+        messages.error(request, " ".join(exc.messages))
+        return _job_action_redirect(request, job)
+    if completed:
+        messages.success(request, f"Request {job.request_code} completed and its file was deleted.")
     else:
-        messages.error(
-            request,
-            "The file could not be deleted, so the request was not marked complete.",
-        )
+        messages.error(request, "The file could not be deleted, so the request was not marked complete.")
     return _job_action_redirect(request, job)
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def adjust_job(request, job_uuid):
+    job = get_object_or_404(_jobs_for_request(request).select_related(None).select_for_update(), uuid=job_uuid)
+    if not job.can_adjust_print_details:
+        messages.error(request, "Print details can only be adjusted within 24 hours of completion.")
+        return _job_redirect(request, "staff_dashboard:job_detail", job)
+    form, quote, review = _review_print_details(request, job, adjusting=True)
+    if review is not None:
+        return review
+    try:
+        adjust_print_details(job, request.user, form.cleaned_data["actual_copies"],
+                             form.cleaned_data["reason"], expected_updated_at=job.updated_at.isoformat(),
+                             pages_per_copy=form.cleaned_data["pages_per_copy"])
+    except ValidationError as exc:
+        messages.error(request, " ".join(exc.messages))
+    else:
+        messages.success(request, "Print details adjusted. Reports now include the corrected quantity.")
+    return _job_redirect(request, "staff_dashboard:job_detail", job)
 
 
 @login_required

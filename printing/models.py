@@ -185,6 +185,7 @@ class PrintJob(models.Model):
     file_type = models.CharField(max_length=20)
     file_size = models.PositiveBigIntegerField()
     copies = models.PositiveSmallIntegerField(default=1)
+    actual_copies = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MinValueValidator(1)])
     paper_size = models.CharField(max_length=8, choices=PaperSize.choices, default=PaperSize.A4)
     color_mode = models.CharField(max_length=10, choices=ColorMode.choices, default=ColorMode.BW)
     print_side = models.CharField(max_length=10, choices=PrintSide.choices, default=PrintSide.SINGLE)
@@ -204,7 +205,27 @@ class PrintJob(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
-        indexes = [models.Index(fields=["shop", "status", "-created_at"])]
+        indexes = [models.Index(fields=["shop", "status", "-created_at"]),
+                   models.Index(fields=["shop", "status", "printed_at"], name="printjob_shop_completion_idx")]
+        constraints = [models.CheckConstraint(condition=models.Q(actual_copies__isnull=True) | models.Q(actual_copies__gte=1), name="actual_copies_positive")]
+
+    @property
+    def effective_copies(self):
+        return self.actual_copies if self.actual_copies is not None else self.copies
+
+    @property
+    def physical_pages(self):
+        if self.billable_pages is not None:
+            return self.billable_pages
+        if self.document_page_count is not None and not self.page_range:
+            return self.document_page_count * self.effective_copies
+        return None
+
+    @property
+    def can_adjust_print_details(self):
+        from datetime import timedelta
+        return (self.status == self.Status.COMPLETED and self.printed_at is not None
+                and self.printed_at <= timezone.now() < self.printed_at + timedelta(hours=24))
 
     def __str__(self):
         return f"{self.request_code} · {self.original_filename}"

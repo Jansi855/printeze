@@ -37,7 +37,7 @@
     <article>
       <span>Completed</span>
       <strong>{{ stats.completed_today }}</strong>
-      <small>Today</small>
+      <small>Today · {{ stats.pages_today }} pages printed · ₹{{ stats.earnings_today|floatformat:2 }} earned{% if stats.unknown_pages_today or stats.unpriced_today %} · {{ stats.unknown_pages_today }} unknown page counts / {{ stats.unpriced_today }} unpriced{% endif %}</small>
     </article>
 
     <article>

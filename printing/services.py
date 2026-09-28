@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from .models import PrintJob, Shop
 from .preview import delete_preview_artifacts
-from .pricing import pricing_snapshot
+from .pricing import actual_print_snapshot, pricing_snapshot
 
 logger = logging.getLogger("printing")
 
@@ -58,7 +58,7 @@ def create_print_jobs(*, form, shop):
                     tiers=tiers,
                 )
                 job = PrintJob(
-                    **preferences, shop=shop, upload_batch=batch,
+                    **preferences, actual_copies=preferences["copies"], shop=shop, upload_batch=batch,
                     request_code=generate_request_code(), document=uploaded,
                     original_filename=filename, file_type=Path(filename).suffix.lower().lstrip("."),
                     file_size=uploaded.size, expires_at=expires_at, **price,
@@ -91,6 +91,7 @@ def create_print_jobs_from_storage(*, upload):
         job = PrintJob(
             uuid=uploaded_file.job_uuid,
             **upload.preferences,
+            actual_copies=upload.preferences["copies"],
             shop=upload.shop,
             upload_batch=upload.upload_batch,
             request_code=generate_request_code(),
@@ -152,7 +153,12 @@ def delete_print_file(job):
         return False
 
 
-def complete_print_job(job, user):
+@transaction.atomic
+def complete_print_job(job, user, actual_copies=None):
+    job = PrintJob.objects.select_for_update().select_related("shop").get(pk=job.pk)
+    if job.status not in {PrintJob.Status.PENDING, PrintJob.Status.PRINTING}:
+        return False
+    quantities = actual_print_snapshot(job, job.effective_copies if actual_copies is None else actual_copies)
     if not delete_preview_artifacts(job):
         return False
     if not delete_print_file(job):
@@ -160,14 +166,55 @@ def complete_print_job(job, user):
     job.status = PrintJob.Status.COMPLETED
     job.printed_at = timezone.now()
     job.completed_by = user
-    job.save(update_fields=["status", "printed_at", "completed_by", "updated_at"])
+    for field, value in quantities.items():
+        setattr(job, field, value)
+    job.save(update_fields=["status", "printed_at", "completed_by", "updated_at", *quantities])
+    from business.services import audit
+    audit("JOB_COMPLETED", actor=user, shop=job.shop, obj=job,
+          metadata={"request_code": job.request_code, "requested_copies": job.copies,
+                    "actual_copies": job.actual_copies, "physical_pages": job.billable_pages,
+                    "amount": str(job.estimated_price)})
     logger.info("Print job completed", extra={"job_uuid": str(job.uuid), "user_id": user.pk})
     return True
 
 
+@transaction.atomic
+def adjust_print_details(job, user, copies, reason="", expected_updated_at=None, pages_per_copy=None):
+    from django.core.exceptions import PermissionDenied, ValidationError
+    from business.services import audit
+
+    job = PrintJob.objects.select_for_update().select_related("shop").get(pk=job.pk)
+    if job.shop.owner_id != user.pk or not user.is_active or user.is_superuser:
+        raise PermissionDenied
+    if not job.can_adjust_print_details:
+        raise ValidationError("Print details can only be adjusted within 24 hours of completion.")
+    if expected_updated_at and job.updated_at.isoformat() != expected_updated_at:
+        raise ValidationError("This job changed. Review its current print details and try again.")
+    previous_copies, previous_amount = job.effective_copies, job.estimated_price
+    previous_pages = job.physical_pages
+    quantities = actual_print_snapshot(job, copies, pages_per_copy=pages_per_copy)
+    if all(getattr(job, field) == value for field, value in quantities.items()):
+        return job
+    for field, value in quantities.items():
+        setattr(job, field, value)
+    job.save(update_fields=[*quantities, "updated_at"])
+    audit("JOB_PRINT_DETAILS_ADJUSTED", actor=user, shop=job.shop, obj=job, metadata={
+        "requested_copies": job.copies, "previous_actual_copies": previous_copies,
+        "new_actual_copies": copies, "previous_amount": str(previous_amount),
+        "new_amount": str(job.estimated_price), "physical_pages": job.billable_pages,
+        "previous_physical_pages": previous_pages,
+        "reason": reason, "adjusted_at": timezone.now().isoformat(), "adjusted_by": user.pk,
+    })
+    return job
+
+
+@transaction.atomic
 def terminate_print_job(job, status):
     if status not in {PrintJob.Status.CANCELLED, PrintJob.Status.EXPIRED, PrintJob.Status.FAILED}:
         raise ValueError("Unsupported terminal status")
+    job = PrintJob.objects.select_for_update().get(pk=job.pk)
+    if job.status == PrintJob.Status.COMPLETED:
+        return False
     if not delete_preview_artifacts(job):
         return False
     if not delete_print_file(job):

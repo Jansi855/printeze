@@ -7274,7 +7274,7 @@ textarea:focus-visible {
 
 @media (min-width: 901px) {
   .shopkeeper-stats {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 @media (min-width: 481px) and (max-width: 900px) {
@@ -14546,3 +14546,12 @@ h2 {
   .settings-save-bar .button { flex-shrink: 0 }
   .record-edit { max-width: 100px }
 }
+
+/* Retained print accounting uses the existing detail panel and responsive grid. */
+.print-accounting { margin-block: 1rem; padding-block: 1rem; border-block: 1px solid var(--border, #dde4df); }
+.print-accounting summary { cursor: pointer; font-weight: 700; }
+.print-accounting form > div { margin-block: .75rem; }
+.print-accounting input { max-width: 100%; width: 100%; }
+.print-accounting label { display: block; margin-bottom: .35rem; }
+.print-accounting dl > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.print-accounting dt, .print-accounting dd { min-width: 0; overflow-wrap: anywhere; }

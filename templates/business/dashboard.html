@@ -70,15 +70,21 @@
     </article>
 
     <article>
-      <span>Completed</span>
+      <span>Completed Jobs Today</span>
       <strong>{{ stats.completed_today }}</strong>
       <small>Today</small>
     </article>
 
     <article>
-      <span>Earnings</span>
+      <span>Pages Printed Today</span>
+      <strong>{{ stats.pages_today }}</strong>
+      <small>Actual printed pages{% if stats.unknown_pages_today %} · {{ stats.unknown_pages_today }} jobs unknown{% endif %}</small>
+    </article>
+
+    <article>
+      <span>Earnings Today</span>
       <strong>₹{{ stats.earnings_today|floatformat:2 }}</strong>
-      <small>Completed today</small>
+      <small>Completed today{% if stats.unpriced_today %} · {{ stats.unpriced_today }} unpriced{% endif %}</small>
     </article>
 
   </div>

@@ -1,7 +1,6 @@
 import io
 import secrets
 from datetime import timedelta
-from decimal import Decimal
 from urllib.parse import urlencode
 
 import qrcode
@@ -12,7 +11,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Case, Count, IntegerField, Q, Sum, Value, When
+from django.db.models import Case, Count, IntegerField, Q, Value, When
 from django.db.models.functions import TruncDate
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -43,7 +42,7 @@ from .qr_poster import (
     validate_settings,
 )
 from .report_exports import csv_response, metadata_text, pdf_response
-from .services import audit, build_activity_report, resolve_report_period, unique_shop_slug
+from .services import audit, build_activity_report, completed_today_stats, resolve_report_period, unique_shop_slug
 
 User = get_user_model()
 QR_CACHE_MAX_AGE = 365 * 24 * 60 * 60
@@ -236,18 +235,11 @@ def dashboard(request):
         today=Count("pk", filter=Q(created_at__date=today)),
         pending=Count("pk", filter=Q(status=PrintJob.Status.PENDING)),
         printing=Count("pk", filter=Q(status=PrintJob.Status.PRINTING)),
-        completed_today=Count(
-            "pk", filter=Q(status=PrintJob.Status.COMPLETED, printed_at__date=today)
-        ),
-        earnings_today=Sum(
-            "estimated_price",
-            filter=Q(status=PrintJob.Status.COMPLETED, printed_at__date=today),
-        ),
         expired_today=Count(
             "pk", filter=Q(status=PrintJob.Status.EXPIRED, updated_at__date=today)
         ),
     )
-    stats["earnings_today"] = stats["earnings_today"] or Decimal("0.00")
+    stats.update(completed_today_stats(jobs))
     checklist = {
         "approved": shop.status == Shop.Status.ACTIVE,
         "configured": any((shop.supports_bw, shop.supports_color)),
@@ -567,6 +559,7 @@ def analytics(request, *, export_format=None):
         valid = False
     report, report_jobs, export_query = None, None, ""
     years = {value.year for value in jobs.dates("created_at", "year")}
+    years.update(value.year for value in jobs.dates("printed_at", "year"))
     years.add(today.year)
     if valid:
         period = resolve_report_period(form.cleaned_data)

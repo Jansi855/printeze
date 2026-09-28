@@ -8,3 +8,18 @@ class JobPriceForm(forms.Form):
         max_value=200000,
         widget=forms.NumberInput(attrs={"min": 1, "step": 1}),
     )
+
+
+class ActualCopiesForm(forms.Form):
+    actual_copies = forms.IntegerField(label="Actual Copies Printed", min_value=1, max_value=32767,
+                                      widget=forms.NumberInput(attrs={"min": 1, "step": 1}))
+    reason = forms.CharField(label="Reason for adjustment", required=False, max_length=500)
+    pages_per_copy = forms.IntegerField(label="Corrected printed pages per copy", required=False,
+                                       min_value=1, max_value=200000,
+                                       widget=forms.NumberInput(attrs={"min": 1, "step": 1}))
+
+    def clean_actual_copies(self):
+        raw = str(self.data.get("actual_copies", "")).strip()
+        if not raw.isascii() or not raw.isdigit():
+            raise forms.ValidationError("Enter a positive whole number of copies.")
+        return self.cleaned_data["actual_copies"]
