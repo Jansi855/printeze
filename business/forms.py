@@ -317,6 +317,11 @@ PricingTierFormSet = inlineformset_factory(
 class AccountForm(forms.Form):
     full_name = forms.CharField(max_length=150)
     mobile_number = forms.CharField(label="Registered mobile number", max_length=20, required=False)
+    upi_id = forms.CharField(
+        label="Shop UPI ID", max_length=255, required=False,
+        help_text="Customers can open their UPI app from the print OTP page.",
+        widget=forms.TextInput(attrs={"placeholder": "shop@bank", "autocomplete": "off"}),
+    )
 
     def __init__(self, *args, profile=None, **kwargs):
         self.profile = profile
@@ -333,6 +338,12 @@ class AccountForm(forms.Form):
         if duplicate.exists():
             raise ValidationError("This mobile number is already associated with another account.")
         return mobile
+
+    def clean_upi_id(self):
+        value = self.cleaned_data["upi_id"].strip()
+        if value and not re.fullmatch(r"[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9.-]+", value):
+            raise ValidationError("Enter a valid UPI ID, such as shop@bank.")
+        return value
 
 
 class ChangePasswordForm(forms.Form):

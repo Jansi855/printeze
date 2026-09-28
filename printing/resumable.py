@@ -14,6 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .forms import PrintJobForm, validate_document_signature, validate_upload_metadata
+from .conversion import ConversionError
 from .models import ResumableUpload, ResumableUploadFile, Shop
 from .services import create_print_jobs_from_storage
 
@@ -27,6 +28,10 @@ class ResumableUploadError(Exception):
 
 
 class IncompleteUpload(ResumableUploadError):
+    pass
+
+
+class DocumentConversionFailed(ResumableUploadError):
     pass
 
 
@@ -402,6 +407,17 @@ def complete_upload(upload):
             locked.error_message = ""
             locked.save(update_fields=["status", "first_job", "error_message", "updated_at"])
             return first_job
+    except ConversionError as exc:
+        upload.status = ResumableUpload.Status.FAILED
+        try:
+            abort_upload(upload)
+        finally:
+            ResumableUpload.objects.filter(pk=upload.pk).update(
+                status=ResumableUpload.Status.FAILED,
+                error_message=str(exc),
+                updated_at=timezone.now(),
+            )
+        raise DocumentConversionFailed(str(exc)) from exc
     except IncompleteUpload:
         ResumableUpload.objects.filter(pk=upload.pk).update(
             status=ResumableUpload.Status.UPLOADING,

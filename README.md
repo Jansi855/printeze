@@ -19,7 +19,7 @@ Printeze is a privacy-focused QR-based print request system. A customer opens a 
 ## Platform features
 
 - Mobile-first, account-free customer uploads
-- PDF, JPG, JPEG, PNG, DOC, and DOCX validation (PDF/images receive browser preview support)
+- PDF, JPG, JPEG, PNG, DOC, DOCX, PPT, and PPTX validation; Office files are converted to PDF for browser preview and printing
 - Shop-specific QR codes and upload links
 - Four-digit customer code plus internal UUID
 - One shopkeeper account per store and protected dashboard
@@ -146,7 +146,9 @@ Browser security has real limits: screenshots, developer tools, browser internal
 
 - PDF: server-rendered preview and multi-page print output
 - JPG, JPEG, PNG: protected preview and aspect-ratio-preserving print output
-- DOC and DOCX: accepted for queueing, but the secure browser preview/print path asks the customer for a PDF because reliable Office conversion is outside the MVP
+- DOC, DOCX, PPT, and PPTX: converted to PDF on upload, then use the protected PDF preview and print routes. The original filename remains visible on the request; the uploaded Office source is removed after conversion.
+
+Office conversion requires LibreOffice Writer and Impress (`soffice` or `libreoffice`) on every application worker. Set `SOFFICE_BINARY` to an executable path if it is not on `PATH`. Conversion has a 60-second timeout by default (`OFFICE_CONVERSION_TIMEOUT_SECONDS`), uses a temporary profile per request, and rejects empty or oversized PDF output. The deployment script checks that the binary is present before updating the service.
 
 ## Expiry cleanup
 

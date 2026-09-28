@@ -6,6 +6,7 @@ from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from .conversion import ConversionError
 from .models import PrintJob, ResumableUpload, Shop
 
 
@@ -193,6 +194,21 @@ class ResumableUploadTests(TestCase):
         upload_file = self.put_parts(content)
         response = self.client.post(started["complete_url"], data="{}", content_type="application/json")
         self.assertEqual(response.status_code, 503)
+        self.assertFalse(PrintJob.objects.exists())
+        self.assertNotIn(upload_file.object_key, self.s3.objects)
+        self.assertEqual(ResumableUpload.objects.get().status, ResumableUpload.Status.FAILED)
+
+    def test_conversion_failure_rejects_and_deletes_uploaded_office_source(self):
+        content = b"PK\x03\x04sample"
+        started = self.start(self.payload(
+            name="slides.pptx", size=len(content),
+            content_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        )).json()
+        upload_file = self.put_parts(content)
+        with patch("printing.resumable.create_print_jobs_from_storage", side_effect=ConversionError("Office conversion failed. Try a PDF instead.")):
+            response = self.client.post(started["complete_url"], data="{}", content_type="application/json")
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("Try a PDF", response.json()["error"])
         self.assertFalse(PrintJob.objects.exists())
         self.assertNotIn(upload_file.object_key, self.s3.objects)
         self.assertEqual(ResumableUpload.objects.get().status, ResumableUpload.Status.FAILED)

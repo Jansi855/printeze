@@ -7,13 +7,15 @@ from django.conf import settings
 from .models import PrintJob
 from .pricing import selected_page_count
 
-ALLOWED_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png", ".doc", ".docx"}
+ALLOWED_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png", ".doc", ".docx", ".ppt", ".pptx"}
 ALLOWED_MIME_TYPES = {
     "application/pdf",
     "image/jpeg",
     "image/png",
     "application/msword",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-powerpoint",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 }
 
 
@@ -27,8 +29,8 @@ def validate_upload_metadata(*, filename, size, content_type, shop=None):
         raise forms.ValidationError(f"File must be {settings.MAX_UPLOAD_SIZE_MB} MB or smaller.")
     extension = Path(filename).suffix.lower()
     if extension not in ALLOWED_EXTENSIONS:
-        raise forms.ValidationError("Upload a PDF, JPG, PNG, DOC, or DOCX file.")
-    if shop and extension in {".pdf", ".doc", ".docx"} and not shop.supports_pdf:
+        raise forms.ValidationError("Upload a PDF, JPG, PNG, DOC, DOCX, PPT, or PPTX file.")
+    if shop and extension in {".pdf", ".doc", ".docx", ".ppt", ".pptx"} and not shop.supports_pdf:
         raise forms.ValidationError("This shop is not accepting document files.")
     if shop and extension in {".jpg", ".jpeg", ".png"} and not shop.supports_images:
         raise forms.ValidationError("This shop is not accepting image files.")
@@ -48,6 +50,8 @@ def validate_document_signature(filename, header):
         ".png": (b"\x89PNG\r\n\x1a\n", "This does not appear to be a valid PNG image."),
         ".docx": (b"PK\x03\x04", "This does not appear to be a valid DOCX document."),
         ".doc": (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "This does not appear to be a valid DOC document."),
+        ".ppt": (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "This does not appear to be a valid PPT presentation."),
+        ".pptx": (b"PK\x03\x04", "This does not appear to be a valid PPTX presentation."),
     }
     signature, message = signatures[extension]
     if not header.startswith(signature):
@@ -77,7 +81,7 @@ class MultipleFileField(forms.FileField):
 
 
 class PrintJobForm(forms.ModelForm):
-    document = MultipleFileField(max_length=500, widget=MultipleFileInput(attrs={"accept": ".pdf,.jpg,.jpeg,.png,.doc,.docx"}))
+    document = MultipleFileField(max_length=500, widget=MultipleFileInput(attrs={"accept": ".pdf,.jpg,.jpeg,.png,.doc,.docx,.ppt,.pptx"}))
     submission_token = forms.CharField(widget=forms.HiddenInput)
     page_choice = forms.ChoiceField(choices=(("all", "All pages"), ("custom", "Custom range")), initial="all", widget=forms.RadioSelect)
 
@@ -109,9 +113,12 @@ class PrintJobForm(forms.ModelForm):
         self.fields["color_mode"].choices = [choice for choice in PrintJob.ColorMode.choices if (choice[0] == PrintJob.ColorMode.BW and shop.supports_bw) or (choice[0] == PrintJob.ColorMode.COLOR and shop.supports_color)]
         self.fields["paper_size"].choices = [choice for choice in PrintJob.PaperSize.choices if (choice[0] == PrintJob.PaperSize.A4 and shop.supports_a4) or (choice[0] == PrintJob.PaperSize.A3 and shop.supports_a3)]
         self.fields["print_side"].choices = [choice for choice in PrintJob.PrintSide.choices if (choice[0] == PrintJob.PrintSide.SINGLE and shop.supports_single_sided) or (choice[0] == PrintJob.PrintSide.DOUBLE and shop.supports_double_sided)]
+        for name in ("color_mode", "paper_size", "print_side"):
+            if len(self.fields[name].choices) == 1:
+                self.fields[name].initial = self.fields[name].choices[0][0]
         accepted = []
         if shop.supports_pdf:
-            accepted.extend([".pdf", ".doc", ".docx"])
+            accepted.extend([".pdf", ".doc", ".docx", ".ppt", ".pptx"])
         if shop.supports_images:
             accepted.extend([".jpg", ".jpeg", ".png"])
         self.fields["document"].widget.attrs["accept"] = ",".join(accepted)

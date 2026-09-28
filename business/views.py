@@ -638,6 +638,7 @@ def account(request):
         initial={
             "full_name": request.user.get_full_name(),
             "mobile_number": profile.mobile_number or "",
+            "upi_id": shop.upi_id,
         },
     )
     password_form = ChangePasswordForm(
@@ -655,6 +656,8 @@ def account(request):
                     locked_profile.phone = mobile
                 locked_profile.mobile_number = mobile
                 locked_profile.save(update_fields=["phone", "mobile_number"])
+                shop.upi_id = form.cleaned_data["upi_id"]
+                shop.save(update_fields=["upi_id"])
         except IntegrityError:
             form.add_error("mobile_number", "This mobile number is already associated with another account.")
         else:

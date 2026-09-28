@@ -873,6 +873,14 @@ input[type="file"] {
   flex-direction: column;
 }
 
+.success-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 24px;
+}
+
 .login-body {
   background: var(--ink);
   color: #fff;

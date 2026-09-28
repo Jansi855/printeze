@@ -1,0 +1,171 @@
+import io
+import subprocess
+import uuid
+from datetime import timedelta
+from decimal import Decimal
+from pathlib import Path
+from unittest.mock import patch
+
+import pymupdf
+from django.contrib.auth import get_user_model
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from business.models import BusinessProfile
+from .conversion import ConversionError, convert_office_file
+from .models import PrintJob, ResumableUpload, ResumableUploadFile, Shop
+from .services import create_print_jobs_from_storage
+from .test_storage_portability import PATHLESS_STORAGES, PathlessMemoryStorage
+
+
+def pdf_bytes():
+    with pymupdf.open() as document:
+        document.new_page().insert_text((72, 72), "Converted page")
+        return document.tobytes()
+
+
+OFFICE_FILES = (
+    ("letter.doc", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "application/msword"),
+    ("letter.docx", b"PK\x03\x04", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    ("slides.ppt", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "application/vnd.ms-powerpoint"),
+    ("slides.pptx", b"PK\x03\x04", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+)
+
+
+@override_settings(STORAGES=PATHLESS_STORAGES)
+class OfficePaymentTests(TestCase):
+    def setUp(self):
+        PathlessMemoryStorage.files.clear()
+        self.shop = Shop.objects.create(name="Test & Print", slug="test-print")
+        self.user = get_user_model().objects.create_user("owner", password="test-pass")
+        self.shop.owner = self.user
+        self.shop.save(update_fields=["owner"])
+        BusinessProfile.objects.create(user=self.user, phone="9876543210", terms_accepted_at=timezone.now())
+
+    def upload_payload(self, document):
+        self.client.get(reverse("printing:shop_upload", args=[self.shop.slug]))
+        return {
+            "submission_token": self.client.session["upload_tokens"][-1],
+            "customer_name": "Ravi", "document": document,
+            "color_mode": "BW", "copies": 2, "paper_size": "A4",
+            "print_side": "SINGLE", "page_choice": "all", "page_range": "",
+            "orientation": "AUTO",
+        }
+
+    def test_office_uploads_become_printable_pdfs(self):
+        for name, header, mime in OFFICE_FILES:
+            with self.subTest(name=name):
+                with patch("printing.services.convert_office_file", return_value=ContentFile(pdf_bytes(), name="document.pdf")):
+                    response = self.client.post(
+                        reverse("printing:shop_upload", args=[self.shop.slug]),
+                        self.upload_payload(SimpleUploadedFile(name, header + b"sample", content_type=mime)),
+                    )
+                self.assertEqual(response.status_code, 302)
+                job = PrintJob.objects.latest("pk")
+                self.assertEqual(job.original_filename, name)
+                self.assertEqual(job.file_type, "pdf")
+                self.assertTrue(job.is_previewable)
+                self.assertEqual(job.document_page_count, 1)
+                self.assertTrue(job.document.name.endswith(".pdf"))
+                with job.document.open("rb") as source:
+                    self.assertTrue(source.read().startswith(b"%PDF-"))
+
+    def test_conversion_failure_does_not_create_a_job(self):
+        name, header, mime = OFFICE_FILES[1]
+        with patch("printing.services.convert_office_file", side_effect=ConversionError("Office conversion failed. Try a PDF instead.")):
+            response = self.client.post(
+                reverse("printing:submit_request", args=[self.shop.slug]),
+                self.upload_payload(SimpleUploadedFile(name, header, content_type=mime)),
+            )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("Try a PDF", response.json()["error"])
+        self.assertFalse(PrintJob.objects.exists())
+
+    def test_receipt_links_back_to_upload_and_encodes_upi_payment(self):
+        job = PrintJob.objects.create(
+            shop=self.shop, request_code="4821", customer_name="Ravi",
+            original_filename="file.pdf", file_type="pdf", file_size=10,
+            expires_at=timezone.now() + timedelta(hours=1),
+            estimated_price=Decimal("12.50"),
+        )
+        receipt_url = reverse("printing:otp", args=[job.uuid])
+        receipt = self.client.get(receipt_url)
+        self.assertContains(receipt, "Print another")
+        self.assertContains(receipt, reverse("printing:shop_upload", args=[self.shop.slug]))
+        self.assertNotContains(receipt, "Pay with UPI")
+        self.client.force_login(self.user)
+        account_url = reverse("business:account")
+        self.assertContains(self.client.get(account_url), "Shop UPI ID")
+        invalid = self.client.post(account_url, {"action": "profile", "full_name": "Owner", "mobile_number": "", "upi_id": "not a vpa"})
+        self.assertContains(invalid, "Enter a valid UPI ID")
+        self.shop.refresh_from_db()
+        self.assertEqual(self.shop.upi_id, "")
+        saved = self.client.post(account_url, {"action": "profile", "full_name": "Owner", "mobile_number": "", "upi_id": "print.shop@bank"})
+        self.assertEqual(saved.status_code, 302)
+        self.shop.refresh_from_db()
+        self.assertEqual(self.shop.upi_id, "print.shop@bank")
+        self.client.logout()
+        receipt = self.client.get(receipt_url)
+        self.assertContains(receipt, "Pay with UPI")
+        self.assertEqual(receipt.context["upi_url"], "upi://pay?pa=print.shop%40bank&pn=Test+%26+Print&cu=INR&tn=Printeze+print+request&am=12.50")
+        self.assertEqual(receipt["Cache-Control"], "private, no-store")
+        job.status = PrintJob.Status.COMPLETED
+        job.save(update_fields=["status"])
+        self.assertNotContains(self.client.get(receipt_url), "Pay with UPI")
+
+    def test_single_shop_choices_are_hidden_and_submit_valid_values(self):
+        self.shop.supports_color = False
+        self.shop.supports_a3 = False
+        self.shop.supports_double_sided = False
+        self.shop.save(update_fields=["supports_color", "supports_a3", "supports_double_sided"])
+        page = self.client.get(reverse("printing:shop_upload", args=[self.shop.slug]))
+        for field, value in (("color_mode", "BW"), ("paper_size", "A4"), ("print_side", "SINGLE")):
+            self.assertContains(page, f'type="hidden" name="{field}" value="{value}"')
+        self.assertNotContains(page, "<legend>Print type</legend>")
+        self.assertEqual(page.context["form"].fields["color_mode"].initial, "BW")
+
+    def test_resumable_office_conversion_uses_pathless_storage_and_removes_source(self):
+        original_key = f"printjobs/{uuid.uuid4()}/document.pptx"
+        default_storage.save(original_key, ContentFile(b"PK\x03\x04sample"))
+        upload = ResumableUpload.objects.create(
+            shop=self.shop, session_key_hash="a" * 64, submission_token="token",
+            preferences={"customer_name": "Ravi", "color_mode": "BW", "copies": 1,
+                         "paper_size": "A4", "print_side": "SINGLE", "page_range": "",
+                         "orientation": "AUTO", "comment": "", "request_metadata": []},
+            expires_at=timezone.now() + timedelta(hours=1),
+        )
+        ResumableUploadFile.objects.create(
+            upload=upload, original_filename="slides.pptx", file_size=12,
+            content_type=OFFICE_FILES[3][2], object_key=original_key,
+            multipart_upload_id="finished", part_size=5242880,
+            status=ResumableUploadFile.Status.COMPLETED,
+        )
+        with patch("printing.services.convert_office_file", return_value=ContentFile(pdf_bytes(), name="document.pdf")):
+            with self.captureOnCommitCallbacks(execute=True):
+                job = create_print_jobs_from_storage(upload=upload)[0]
+        self.assertEqual(job.file_type, "pdf")
+        self.assertEqual(job.original_filename, "slides.pptx")
+        self.assertTrue(default_storage.exists(job.document.name))
+        self.assertFalse(default_storage.exists(original_key))
+
+
+class ConversionRunnerTests(TestCase):
+    def test_converter_validates_generated_pdf(self):
+        def produce_pdf(command, **_kwargs):
+            outdir = Path(command[command.index("--outdir") + 1])
+            (outdir / "source.pdf").write_bytes(pdf_bytes())
+            return subprocess.CompletedProcess(command, 0)
+
+        with patch("printing.conversion.shutil.which", return_value="/usr/bin/soffice"), patch("printing.conversion.subprocess.run", side_effect=produce_pdf):
+            result = convert_office_file(io.BytesIO(b"PK\x03\x04sample"), "slides.pptx")
+        self.assertEqual(result.name, "document.pdf")
+        self.assertTrue(result.read().startswith(b"%PDF-"))
+
+    def test_converter_reports_missing_binary(self):
+        with patch("printing.conversion.shutil.which", return_value=None):
+            with self.assertRaisesRegex(ConversionError, "temporarily unavailable"):
+                convert_office_file(io.BytesIO(b"sample"), "slides.ppt")

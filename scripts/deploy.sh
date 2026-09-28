@@ -34,6 +34,18 @@ fi
 
 "$VENV_DIR/bin/pip" install --disable-pip-version-check -r "$SOURCE_DIR/requirements.txt"
 
+"$VENV_DIR/bin/python" - "$SOURCE_DIR/.env" <<'PY' || fail "LibreOffice is required for DOC, DOCX, PPT, and PPTX conversion"
+import os
+import shutil
+import sys
+from dotenv import load_dotenv
+
+load_dotenv(sys.argv[1])
+binary = os.getenv("SOFFICE_BINARY") or shutil.which("soffice") or shutil.which("libreoffice")
+if not binary or not os.access(binary, os.X_OK):
+    sys.exit(1)
+PY
+
 (
     cd "$SOURCE_DIR"
     "$VENV_DIR/bin/python" manage.py check --deploy

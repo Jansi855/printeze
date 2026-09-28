@@ -44,6 +44,7 @@ class Shop(models.Model):
     state = models.CharField(max_length=80, blank=True)
     pin_code = models.CharField(max_length=10, blank=True)
     phone = models.CharField(max_length=20, blank=True)
+    upi_id = models.CharField(max_length=255, blank=True)
     alternate_contact = models.CharField(max_length=20, blank=True)
     shop_type = models.CharField(max_length=24, choices=ShopType.choices, default=ShopType.OTHER)
     description = models.TextField(blank=True, max_length=1000)

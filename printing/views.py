@@ -1,6 +1,7 @@
 import json
 import logging
 import secrets
+from urllib.parse import urlencode
 
 from botocore.exceptions import ClientError
 from django import forms
@@ -13,6 +14,7 @@ from .forms import PrintJobForm
 from .models import PrintJob, ResumableUpload, Shop
 from .resumable import (
     IncompleteUpload,
+    DocumentConversionFailed,
     ResumableUploadError,
     abort_upload,
     complete_upload,
@@ -118,8 +120,8 @@ def shop_upload(request, shop_slug):
             jobs = create_print_jobs(form=form, shop=shop)
         except ShopUnavailable:
             return render(request, "customer/shop_unavailable.html", {"shop": shop, "message": "This shop is no longer accepting print requests."})
-        except UploadFailed:
-            form.add_error(None, "We couldn't save your files. Please select them again and retry.")
+        except UploadFailed as exc:
+            form.add_error(None, str(exc) or "We couldn't save your files. Please select them again and retry.")
             return render(request, "customer/upload.html", {"shop": shop, "form": form, "resumable_uploads": resumable_uploads_enabled()}, status=503)
         request.session["upload_tokens"] = [item for item in tokens if item != token]
         response = redirect("printing:otp", job_uuid=jobs[0].uuid)
@@ -144,8 +146,8 @@ def submit_request(request, shop_slug):
         jobs = create_print_jobs(form=form, shop=shop)
     except ShopUnavailable:
         return JsonResponse({"error": "This shop is no longer accepting print requests."}, status=409)
-    except UploadFailed:
-        return JsonResponse({"error": "We couldn't save your files. Please select them again and retry."}, status=503)
+    except UploadFailed as exc:
+        return JsonResponse({"error": str(exc) or "We couldn't save your files. Please select them again and retry."}, status=422 if str(exc) else 503)
     request.session["upload_tokens"] = [item for item in tokens if item != token]
     response = JsonResponse({"redirect_url": reverse("printing:otp", args=[jobs[0].uuid])}, status=201)
     return _remember_customer_name(response, request, form.cleaned_data["customer_name"])
@@ -199,6 +201,8 @@ def resumable_complete(request, shop_slug, upload_uuid):
         job = complete_upload(upload)
     except IncompleteUpload as exc:
         return JsonResponse({"error": str(exc), "incomplete": True}, status=409)
+    except DocumentConversionFailed as exc:
+        return JsonResponse({"error": str(exc)}, status=422)
     except (ClientError, ResumableUploadError, forms.ValidationError):
         logger.exception("Could not complete multipart upload", extra={"upload_uuid": str(upload.uuid)})
         return JsonResponse({"error": "The upload could not be verified. Please retry."}, status=503)
@@ -226,4 +230,15 @@ def resumable_abort(request, shop_slug, upload_uuid):
 def request_otp(request, job_uuid):
     job = get_object_or_404(PrintJob, uuid=job_uuid)
     jobs = list(PrintJob.objects.filter(upload_batch=job.upload_batch, shop=job.shop).order_by("created_at", "pk")) if job.upload_batch else [job]
-    return render(request, "customer/otp.html", {"job": job, "jobs": jobs})
+    upi_url = None
+    if job.shop.upi_id and all(
+        item.status in {PrintJob.Status.PENDING, PrintJob.Status.PRINTING}
+        and not item.is_expired for item in jobs
+    ):
+        params = {"pa": job.shop.upi_id, "pn": job.shop.name, "cu": "INR", "tn": "Printeze print request"}
+        if all(item.estimated_price is not None for item in jobs):
+            params["am"] = str(sum(item.estimated_price for item in jobs))
+        upi_url = "upi://pay?" + urlencode(params)
+    response = render(request, "customer/otp.html", {"job": job, "jobs": jobs, "upi_url": upi_url})
+    response["Cache-Control"] = "private, no-store"
+    return response

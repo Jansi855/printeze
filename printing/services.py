@@ -5,9 +5,11 @@ from datetime import timedelta
 from pathlib import Path
 
 from django.conf import settings
+from django.core.files.storage import default_storage
 from django.db import transaction
 from django.utils import timezone
 
+from .conversion import OFFICE_EXTENSIONS, ConversionError, convert_office_file
 from .models import PrintJob, Shop
 from .preview import delete_preview_artifacts
 from .pricing import actual_print_snapshot, pricing_snapshot
@@ -50,18 +52,26 @@ def create_print_jobs(*, form, shop):
                 raise ShopUnavailable("This shop is no longer accepting print requests.")
             for uploaded in form.documents:
                 filename = Path(uploaded.name).name[:255]
+                stored_file = (
+                    convert_office_file(uploaded, filename)
+                    if Path(filename).suffix.lower() in OFFICE_EXTENSIONS else uploaded
+                )
+                stored_type = (
+                    "pdf" if stored_file is not uploaded
+                    else Path(filename).suffix.lower().lstrip(".")
+                )
                 price = pricing_snapshot(
-                    file_type=Path(filename).suffix.lower().lstrip("."),
-                    source=uploaded,
+                    file_type=stored_type,
+                    source=stored_file,
                     page_range=preferences["page_range"],
                     copies=preferences["copies"],
                     tiers=tiers,
                 )
                 job = PrintJob(
                     **preferences, actual_copies=preferences["copies"], shop=shop, upload_batch=batch,
-                    request_code=generate_request_code(), document=uploaded,
-                    original_filename=filename, file_type=Path(filename).suffix.lower().lstrip("."),
-                    file_size=uploaded.size, expires_at=expires_at, **price,
+                    request_code=generate_request_code(), document=stored_file,
+                    original_filename=filename, file_type=stored_type,
+                    file_size=stored_file.size, expires_at=expires_at, **price,
                 )
                 jobs.append(job)
                 job.save()
@@ -76,7 +86,7 @@ def create_print_jobs(*, form, shop):
                 except Exception:
                     logger.exception("Failed to remove rolled-back upload", extra={"job_uuid": str(job.uuid)})
         logger.exception("Print upload batch failed", extra={"shop_id": shop.pk})
-        raise UploadFailed from exc
+        raise UploadFailed(str(exc) if isinstance(exc, ConversionError) else "") from exc
     for job in jobs:
         logger.info("Print file uploaded and job created", extra={"job_uuid": str(job.uuid), "shop_id": shop.pk})
     return jobs
@@ -87,39 +97,69 @@ def create_print_jobs_from_storage(*, upload):
     jobs = []
     expires_at = timezone.now() + timedelta(minutes=settings.PRINT_JOB_EXPIRY_MINUTES)
     tiers = list(upload.shop.pricing_tiers.all())
-    for uploaded_file in upload.files.all():
-        job = PrintJob(
-            uuid=uploaded_file.job_uuid,
-            **upload.preferences,
-            actual_copies=upload.preferences["copies"],
-            shop=upload.shop,
-            upload_batch=upload.upload_batch,
-            request_code=generate_request_code(),
-            document=uploaded_file.object_key,
-            original_filename=uploaded_file.original_filename,
-            file_type=Path(uploaded_file.original_filename).suffix.lower().lstrip("."),
-            file_size=uploaded_file.file_size,
-            expires_at=expires_at,
-        )
-        job.save()
-        try:
-            with job.document.storage.open(job.document.name, "rb") as source:
-                price = pricing_snapshot(
-                    file_type=job.file_type,
-                    source=source,
-                    page_range=job.page_range,
-                    copies=job.copies,
-                    tiers=tiers,
-                )
-            for field, value in price.items():
-                setattr(job, field, value)
-            job.save(update_fields=[*price, "updated_at"])
-        except Exception:
-            logger.exception(
-                "Could not calculate print job pricing",
-                extra={"job_uuid": str(job.uuid), "shop_id": upload.shop_id},
+    converted_keys = []
+    originals_to_delete = []
+    try:
+        for uploaded_file in upload.files.all():
+            filename = uploaded_file.original_filename
+            file_type = Path(filename).suffix.lower().lstrip(".")
+            object_key = uploaded_file.object_key
+            file_size = uploaded_file.file_size
+            if Path(filename).suffix.lower() in OFFICE_EXTENSIONS:
+                with default_storage.open(object_key, "rb") as source:
+                    converted = convert_office_file(source, filename)
+                converted_key = default_storage.save(f"printjobs/{uploaded_file.job_uuid}/document.pdf", converted)
+                converted_keys.append(converted_key)
+                originals_to_delete.append(object_key)
+                object_key, file_type, file_size = converted_key, "pdf", converted.size
+            job = PrintJob(
+                uuid=uploaded_file.job_uuid,
+                **upload.preferences,
+                actual_copies=upload.preferences["copies"],
+                shop=upload.shop,
+                upload_batch=upload.upload_batch,
+                request_code=generate_request_code(),
+                document=object_key,
+                original_filename=filename,
+                file_type=file_type,
+                file_size=file_size,
+                expires_at=expires_at,
             )
-        jobs.append(job)
+            job.save()
+            try:
+                with job.document.storage.open(job.document.name, "rb") as source:
+                    price = pricing_snapshot(
+                        file_type=job.file_type,
+                        source=source,
+                        page_range=job.page_range,
+                        copies=job.copies,
+                        tiers=tiers,
+                    )
+                for field, value in price.items():
+                    setattr(job, field, value)
+                job.save(update_fields=[*price, "updated_at"])
+            except Exception:
+                logger.exception(
+                    "Could not calculate print job pricing",
+                    extra={"job_uuid": str(job.uuid), "shop_id": upload.shop_id},
+                )
+            jobs.append(job)
+    except Exception:
+        for key in converted_keys:
+            try:
+                default_storage.delete(key)
+            except Exception:
+                logger.exception("Could not remove failed converted upload", extra={"object_key": key})
+        raise
+
+    def remove_originals():
+        for key in originals_to_delete:
+            try:
+                default_storage.delete(key)
+            except Exception:
+                logger.exception("Could not remove converted upload source", extra={"object_key": key})
+
+    transaction.on_commit(remove_originals)
     for job in jobs:
         logger.info(
             "Resumable print file verified and job created",
