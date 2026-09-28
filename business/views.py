@@ -5,12 +5,12 @@ from urllib.parse import urlencode
 
 import qrcode
 from django.contrib import messages
-from django.contrib.auth import get_user_model, login
+from django.contrib.auth import get_user_model, login, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Case, Count, IntegerField, Q, Value, When
 from django.db.models.functions import TruncDate
 from django.http import Http404, HttpResponse, JsonResponse
@@ -23,6 +23,7 @@ from printing.models import PrintJob, Shop
 from core.throttling import request_allowed
 from .forms import (
     AccountForm,
+    ChangePasswordForm,
     OpeningHourFormSet,
     OwnerRegistrationForm,
     PricingTierFormSet,
@@ -155,27 +156,32 @@ def register(request):
         )
     form = OwnerRegistrationForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        with transaction.atomic():
-            email = form.cleaned_data["email"]
-            user = User.objects.create_user(
-                username=email,
-                email=email,
-                password=form.cleaned_data["password1"],
-                first_name=form.cleaned_data["full_name"],
-                is_active=True,
+        try:
+            with transaction.atomic():
+                email = form.cleaned_data["email"]
+                user = User.objects.create_user(
+                    username=email,
+                    email=email,
+                    password=form.cleaned_data["password1"],
+                    first_name=form.cleaned_data["full_name"],
+                    is_active=True,
+                )
+                BusinessProfile.objects.create(
+                    user=user,
+                    phone=form.cleaned_data["phone"],
+                    mobile_number=form.cleaned_data["phone"],
+                    terms_accepted_at=timezone.now(),
+                )
+                audit("OWNER_REGISTERED", actor=user, metadata={"email": email})
+        except IntegrityError:
+            form.add_error("phone", "This mobile number is already associated with another account.")
+        else:
+            login(request, user, backend="accounts.backends.EmailOrUsernameBackend")
+            messages.success(
+                request,
+                "Your shopkeeper account was created. Add your store details to continue.",
             )
-            BusinessProfile.objects.create(
-                user=user,
-                phone=form.cleaned_data["phone"],
-                terms_accepted_at=timezone.now(),
-            )
-            audit("OWNER_REGISTERED", actor=user, metadata={"email": email})
-        login(request, user, backend="accounts.backends.EmailOrUsernameBackend")
-        messages.success(
-            request,
-            "Your shopkeeper account was created. Add your store details to continue.",
-        )
-        return redirect("business:setup")
+            return redirect("business:setup")
     return render(request, "business/register.html", {"form": form})
 
 
@@ -625,19 +631,46 @@ def account(request):
     if not profile:
         raise Http404("Owner account unavailable")
     shop = _owner_shop(request)
+    action = request.POST.get("action") if request.method == "POST" else None
     form = AccountForm(
-        request.POST or None,
-        initial={"full_name": request.user.get_full_name(), "phone": profile.phone},
+        request.POST if action == "profile" else None,
+        profile=profile,
+        initial={
+            "full_name": request.user.get_full_name(),
+            "mobile_number": profile.mobile_number or "",
+        },
     )
-    if request.method == "POST" and form.is_valid():
-        request.user.first_name = form.cleaned_data["full_name"]
-        request.user.save(update_fields=["first_name"])
-        profile.phone = form.cleaned_data["phone"]
-        profile.save(update_fields=["phone"])
-        messages.success(request, "Account details updated.")
+    password_form = ChangePasswordForm(
+        request.user,
+        request.POST if action == "password" else None,
+    )
+    if action == "profile" and form.is_valid():
+        try:
+            with transaction.atomic():
+                locked_profile = BusinessProfile.objects.select_for_update().get(pk=profile.pk)
+                mobile = form.cleaned_data["mobile_number"]
+                request.user.first_name = form.cleaned_data["full_name"]
+                request.user.save(update_fields=["first_name"])
+                if mobile:
+                    locked_profile.phone = mobile
+                locked_profile.mobile_number = mobile
+                locked_profile.save(update_fields=["phone", "mobile_number"])
+        except IntegrityError:
+            form.add_error("mobile_number", "This mobile number is already associated with another account.")
+        else:
+            messages.success(request, "Account details updated.")
+            return redirect("business:account")
+    elif action == "password" and password_form.is_valid():
+        with transaction.atomic():
+            user = User.objects.select_for_update().get(pk=request.user.pk)
+            user.set_password(password_form.cleaned_data["new_password1"])
+            user.save(update_fields=["password"])
+            audit("ACCOUNT_PASSWORD_CHANGED", actor=user, shop=shop, obj=user)
+        update_session_auth_hash(request, user)
+        messages.success(request, "Your password was changed successfully.")
         return redirect("business:account")
     return render(
         request,
         "business/account.html",
-        {"form": form, "profile": profile, "shop": shop},
+        {"form": form, "password_form": password_form, "profile": profile, "shop": shop},
     )

@@ -6,8 +6,10 @@ from django.contrib.auth import get_user_model, password_validation
 from django.core.exceptions import ValidationError
 from django.forms import BaseInlineFormSet, inlineformset_factory
 
+from accounts.identifiers import normalize_mobile_number
+
 from printing.models import Shop, ShopPricingTier, ShopRequestField
-from .models import ShopOpeningHour
+from .models import BusinessProfile, ShopOpeningHour
 
 User = get_user_model()
 
@@ -100,7 +102,10 @@ class OwnerRegistrationForm(forms.Form):
         return email
 
     def clean_phone(self):
-        return clean_phone(self.cleaned_data["phone"])
+        mobile = normalize_mobile_number(self.cleaned_data["phone"])
+        if BusinessProfile.objects.filter(mobile_number=mobile).exists():
+            raise ValidationError("This mobile number is already associated with another account.")
+        return mobile
 
     def clean(self):
         data = super().clean()
@@ -311,7 +316,57 @@ PricingTierFormSet = inlineformset_factory(
 
 class AccountForm(forms.Form):
     full_name = forms.CharField(max_length=150)
-    phone = forms.CharField(max_length=20)
+    mobile_number = forms.CharField(label="Registered mobile number", max_length=20, required=False)
 
-    def clean_phone(self):
-        return clean_phone(self.cleaned_data["phone"])
+    def __init__(self, *args, profile=None, **kwargs):
+        self.profile = profile
+        super().__init__(*args, **kwargs)
+
+    def clean_mobile_number(self):
+        raw = self.cleaned_data["mobile_number"]
+        if not raw:
+            return None
+        mobile = normalize_mobile_number(raw)
+        duplicate = BusinessProfile.objects.filter(mobile_number=mobile)
+        if self.profile:
+            duplicate = duplicate.exclude(pk=self.profile.pk)
+        if duplicate.exists():
+            raise ValidationError("This mobile number is already associated with another account.")
+        return mobile
+
+
+class ChangePasswordForm(forms.Form):
+    current_password = forms.CharField(
+        label="Current password", strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
+    )
+    new_password1 = forms.CharField(
+        label="New password", strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
+    new_password2 = forms.CharField(
+        label="Confirm new password", strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
+
+    def __init__(self, user, *args, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean(self):
+        cleaned = super().clean()
+        current = cleaned.get("current_password")
+        new_password = cleaned.get("new_password1")
+        confirmation = cleaned.get("new_password2")
+        if current and not self.user.check_password(current):
+            self.add_error("current_password", "Your current password is incorrect.")
+        if new_password and confirmation and new_password != confirmation:
+            self.add_error("new_password2", "The new passwords do not match.")
+        if new_password and self.user.check_password(new_password):
+            self.add_error("new_password1", "Choose a password different from your current password.")
+        if new_password:
+            try:
+                password_validation.validate_password(new_password, self.user)
+            except ValidationError as exc:
+                self.add_error("new_password1", exc)
+        return cleaned

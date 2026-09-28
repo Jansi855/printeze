@@ -1,5 +1,5 @@
 <header class="platform-header">
-  <a class="brand brand-inverse" href="{% url 'platform:dashboard' %}">
+  <a class="brand brand-inverse" href="{% url 'home' %}" aria-label="Go to Printeze homepage">
     {% include "includes/brand_mark.html" %}
     <span>Printeze</span>
     <small>Platform</small>
@@ -11,6 +11,7 @@
     <a href="{% url 'platform:approvals' %}"{% if request.resolver_match.namespace == 'platform' and request.resolver_match.url_name == 'approvals' %} class="active" aria-current="page"{% endif %}>Approvals</a>
     <a href="{% url 'platform:reports' %}"{% if request.resolver_match.namespace == 'platform' and request.resolver_match.url_name == 'reports' %} class="active" aria-current="page"{% endif %}>Reports</a>
     <a href="{% url 'platform:site_settings' %}"{% if request.resolver_match.namespace == 'platform' and request.resolver_match.url_name == 'site_settings' %} class="active" aria-current="page"{% endif %}>Site Settings</a>
+    <a class="platform-website" href="{% url 'home' %}">Visit Website</a>
     <form method="post" action="{% url 'logout' %}">
       {% csrf_token %}
       <button type="submit">Logout</button>

@@ -1,1 +1,20 @@
-{% extends "business/base_business.html" %}{% block title %}Account · Printeze{% endblock %}{% block business_content %}<div class="dashboard-title"><div><span class="kicker">ACCOUNT</span><h1>Your owner account</h1><p>Email: <strong>{{ user.email }}</strong></p></div></div><form method="post" class="form-card">{% csrf_token %}{% for field in form %}<div class="form-group">{{ field.label_tag }}{{ field }}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>{% endfor %}<button class="button" type="submit">Save account</button><a class="text-link" href="{% url 'password_reset' %}">Change password by email</a></form>{% endblock %}
+{% extends "business/base_business.html" %}
+{% block title %}Account · Printeze{% endblock %}
+{% block business_content %}
+<div class="dashboard-title"><div><span class="kicker">ACCOUNT SETTINGS</span><h1>Your owner account</h1><p>Email: <strong>{{ user.email }}</strong></p></div></div>
+<div class="account-settings-grid">
+  <form method="post" class="form-card account-settings-card">
+    {% csrf_token %}<input type="hidden" name="action" value="profile">
+    <span class="kicker">PROFILE</span><h2>Profile settings</h2><p>Keep your owner details and mobile login number current.</p>
+    {% for field in form %}<div class="form-group">{{ field.label_tag }}{{ field }}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>{% endfor %}
+    <button class="button" type="submit">Save account</button>
+  </form>
+  <form method="post" class="form-card account-settings-card">
+    {% csrf_token %}<input type="hidden" name="action" value="password">
+    <span class="kicker">SECURITY</span><h2>Change password</h2><p>Enter your current password before choosing a new one.</p>
+    {% for field in password_form %}<div class="form-group">{{ field.label_tag }}{{ field }}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>{% endfor %}
+    <button class="button" type="submit">Change Password</button>
+    <a class="text-link" href="{% url 'password_reset' %}">Forgot your current password?</a>
+  </form>
+</div>
+{% endblock %}

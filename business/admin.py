@@ -9,8 +9,8 @@ from .services import audit
 
 @admin.register(BusinessProfile)
 class BusinessProfileAdmin(admin.ModelAdmin):
-    list_display = ("user", "phone", "created_at")
-    search_fields = ("user__email", "user__first_name", "phone")
+    list_display = ("user", "phone", "mobile_number", "created_at")
+    search_fields = ("user__email", "user__first_name", "phone", "mobile_number")
     readonly_fields = ("terms_accepted_at", "created_at")
 
 

@@ -65,7 +65,7 @@ class PlatformDashboardTests(TestCase):
     def test_platform_navigation_is_shared_and_marks_only_current_section(self):
         self.client.force_login(self.root)
         expected_links = (
-            "Platform Dashboard", "Shops", "Approvals", "Reports", "Site Settings", "Logout",
+            "Platform Dashboard", "Shops", "Approvals", "Reports", "Site Settings", "Visit Website", "Logout",
         )
         for url in self.platform_routes():
             with self.subTest(url=url):
@@ -74,9 +74,42 @@ class PlatformDashboardTests(TestCase):
                 html = response.content.decode()
                 self.assertIn('class="platform-header"', html)
                 self.assertNotIn('class="dashboard-navbar"', html)
+                self.assertIn(
+                    f'<a class="brand brand-inverse" href="{reverse("home")}" aria-label="Go to Printeze homepage">',
+                    html,
+                )
+                self.assertIn(
+                    f'<a class="platform-website" href="{reverse("home")}">Visit Website</a>',
+                    html,
+                )
+                self.assertIn('action="/logout/"', html)
                 for label in expected_links:
                     self.assertIn(label, html)
                 self.assertEqual(html.count('aria-current="page"'), 1)
+
+    def test_platform_website_links_keep_superuser_session_and_logout_still_ends_it(self):
+        self.client.force_login(self.root)
+        platform_url = reverse("platform:dashboard")
+        website_url = reverse("home")
+
+        dashboard = self.client.get(platform_url)
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertContains(dashboard, f'href="{website_url}">Visit Website</a>')
+        self.assertTrue(dashboard.wsgi_request.user.is_authenticated)
+
+        homepage = self.client.get(website_url)
+        self.assertEqual(homepage.status_code, 200)
+        self.assertTrue(homepage.wsgi_request.user.is_authenticated)
+
+        returned = self.client.get(platform_url)
+        self.assertEqual(returned.status_code, 200)
+        self.assertTrue(returned.wsgi_request.user.is_authenticated)
+
+        logged_out = self.client.post(reverse("logout"))
+        self.assertEqual(logged_out.status_code, 302)
+        self.assertFalse(logged_out.wsgi_request.user.is_authenticated)
+        anonymous_dashboard = self.client.get(platform_url)
+        self.assertRedirects(anonymous_dashboard, f"{reverse('login')}?next={platform_url}")
 
     def test_shopkeeper_login_routes_to_dashboard_or_status_page(self):
         cases = [

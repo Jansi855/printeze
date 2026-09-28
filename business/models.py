@@ -10,6 +10,7 @@ from printing.models import Shop
 class BusinessProfile(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="business_profile")
     phone = models.CharField(max_length=20)
+    mobile_number = models.CharField(max_length=16, unique=True, null=True, blank=True)
     email_verified_at = models.DateTimeField(null=True, blank=True)
     terms_accepted_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True)

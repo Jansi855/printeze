@@ -3212,6 +3212,19 @@ textarea:focus {
   font: 650 14px DM Sans;
 }
 
+.platform-header nav a.platform-website {
+  color: #d9e8d4;
+  padding: 9px 12px;
+  border: 1px solid #52685b;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+
+.platform-header nav a.platform-website:hover {
+  color: #fff;
+  background: #1c3025;
+}
+
 .platform-header nav form {
   margin: 0;
 }
@@ -3621,6 +3634,38 @@ textarea:focus {
     padding: 8px 0;
     text-align: left;
   }
+
+.platform-header nav.open a.platform-website {
+    padding: 10px 12px;
+  }
+}
+
+.account-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+.account-settings-card {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+
+.account-settings-card > p {
+  color: var(--muted);
+  margin-top: 0;
+}
+
+.account-settings-card .text-link {
+  display: inline-block;
+  margin-left: 14px;
+}
+
+@media (max-width: 760px) {
+  .account-settings-grid { grid-template-columns: 1fr; }
+  .account-settings-card .text-link { display: block; margin: 14px 0 0; }
 }
 
 .dashboard-code-search {
