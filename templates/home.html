@@ -28,7 +28,7 @@ Printeze — Scan, Upload &amp; Print Documents Privately
         <span>Private by design</span>
       </div>
 
-      <h1 class="home-hero-title">
+      <h1 class="home-hero-title" aria-label="Print documents without sharing your phone number.">
         Print documents
         <span class="hero-accent">without sharing</span>
         your phone number.
@@ -383,7 +383,7 @@ Printeze — Scan, Upload &amp; Print Documents Privately
 
         <div>
           <strong>
-            Temporary document storage
+            Temporary File Deleted
           </strong>
 
           <span>
@@ -397,6 +397,22 @@ Printeze — Scan, Upload &amp; Print Documents Privately
 
   </div>
 
+</section>
+
+<section class="section shell journeys">
+  <div class="journey-block">
+    <div class="journey-heading">
+      <span class="kicker">FOR PRINT SHOPS</span>
+      <h3>From registration to completed print requests</h3>
+    </div>
+    <div class="steps-grid workflow-five">
+      <article><span>01</span><h3>Register</h3><p>Create your shopkeeper account and submit your shop details.</p></article>
+      <article><span>02</span><h3>Get Approved</h3><p>Wait for the platform team to review and approve your shop.</p></article>
+      <article><span>03</span><h3>Display QR</h3><p>Show your shop's Printeze QR so customers can start requests.</p></article>
+      <article><span>04</span><h3>Receive Requests</h3><p>Review customer files and print preferences in your shop queue.</p></article>
+      <article><span>05</span><h3>Print &amp; Complete</h3><p>Print the request, confirm completion, and let the temporary file be deleted.</p></article>
+    </div>
+  </div>
 </section>
 
 
@@ -672,7 +688,7 @@ Printeze — Scan, Upload &amp; Print Documents Privately
       <div class="about-story-sticky">
 
         <span class="about-story-kicker">
-          ABOUT PRINTEZE
+          {{ site_settings.about_title }}
         </span>
 
 
@@ -683,11 +699,7 @@ Printeze — Scan, Upload &amp; Print Documents Privately
         </h2>
 
 
-        <p>
-          Printeze connects customers with nearby print shops
-          through a simple QR-based workflow — without accounts,
-          personal chats, or phone-number sharing.
-        </p>
+        <p>{{ site_settings.about_short_text }}</p>
 
 
         <a

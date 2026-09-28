@@ -1,10 +1,115 @@
-{% extends "platform/base_platform.html" %}{% block title %}Platform Dashboard · Printeze{% endblock %}
+{% extends "platform/base_platform.html" %}
+{% block title %}Platform Dashboard · Printeze{% endblock %}
 {% block platform_content %}
-<div class="platform-title"><div><span class="kicker">PRINTEZE OPERATIONS</span><h1>Platform Dashboard</h1><p>Review shops and monitor platform activity without opening customer documents.</p></div><span class="platform-badge">SUPERUSER</span></div>
-<div class="platform-stats"><article><span>Total shops</span><strong>{{ shop_stats.total }}</strong></article><article><span>Pending</span><strong>{{ shop_stats.pending }}</strong></article><article><span>Active</span><strong>{{ shop_stats.active }}</strong></article><article><span>Suspended</span><strong>{{ shop_stats.suspended }}</strong></article><article><span>Total requests</span><strong>{{ job_stats.total }}</strong></article><article><span>Completed</span><strong>{{ job_stats.completed }}</strong></article></div>
-<section class="platform-panel"><div class="panel-heading"><div><span class="kicker">ACTION REQUIRED</span><h2>Pending approvals</h2></div><a class="text-link" href="{% url 'platform:approvals' %}">View all →</a></div>
-  <div class="approval-list">{% for shop in pending_shops %}<article><div><a class="platform-shop-name" href="{% url 'platform:shop_detail' shop.uuid %}">{{ shop.name }}</a><p>{{ shop.city|default:"Location not provided" }} · Owner: {% if shop.owner %}{{ shop.owner.get_full_name|default:shop.owner.email }}{% else %}Unassigned{% endif %}</p><small>Submitted {{ shop.submitted_at|date:"d M Y, g:i A"|default:"Not recorded" }}</small></div><div class="approval-actions"><a class="button button-secondary button-small" href="{% url 'platform:shop_detail' shop.uuid %}">View</a><form method="post" action="{% url 'platform:approve_shop' shop.uuid %}">{% csrf_token %}<button class="button button-small" type="submit">Approve</button></form></div></article>{% empty %}<div class="empty-state"><strong>No shops are waiting for approval.</strong><p>New store submissions will appear here.</p></div>{% endfor %}</div>
+<div class="platform-title">
+  <div>
+    <span class="kicker">PRINTEZE OPERATIONS</span>
+    <h1>Platform Dashboard</h1>
+    <p>Review shops and monitor platform activity without opening customer documents.</p>
+  </div>
+  <span class="platform-badge">SUPERUSER</span>
+</div>
+
+<div class="platform-stats">
+  <article><span>Total shops</span><strong>{{ shop_stats.total }}</strong></article>
+  <article><span>Pending</span><strong>{{ shop_stats.pending }}</strong></article>
+  <article><span>Active</span><strong>{{ shop_stats.active }}</strong></article>
+  <article><span>Suspended</span><strong>{{ shop_stats.suspended }}</strong></article>
+  <article><span>Total requests</span><strong>{{ job_stats.total }}</strong></article>
+  <article><span>Completed</span><strong>{{ job_stats.completed }}</strong></article>
+</div>
+
+<div class="platform-columns platform-dashboard-grid">
+  <section class="platform-panel">
+    <div class="panel-heading">
+      <div>
+        <span class="kicker">LAST 7 DAYS</span>
+        <h2>Platform-wide Print Activity</h2>
+        <p>Completed print jobs across all shops</p>
+      </div>
+      <a class="text-link" href="{% url 'platform:reports' %}">View reports →</a>
+    </div>
+    <div class="platform-activity-chart" role="img" aria-label="Completed print jobs in the last seven days">
+      {% for day in activity_days %}
+      <div class="platform-chart-day">
+        <div class="platform-chart-track">
+          <span class="platform-chart-bar" style="height:{{ day.height }}%" title="{{ day.date|date:'d M Y' }}: {{ day.count }} completed print jobs"></span>
+        </div>
+        <strong>{{ day.count }}</strong>
+        <small>{{ day.label }}</small>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="platform-activity-totals">
+      <span>Today <strong>{{ activity.today }}</strong></span>
+      <span>This month <strong>{{ activity.month }}</strong></span>
+      <span>This year <strong>{{ activity.year }}</strong></span>
+    </div>
+  </section>
+
+  <aside class="platform-panel platform-quick-actions">
+    <span class="kicker">WORKSPACE</span>
+    <h2>Quick Actions</h2>
+    <a href="{% url 'platform:approvals' %}">
+      <span>View pending shops<small>{{ shop_stats.pending }} awaiting review</small></span>
+      <span aria-hidden="true">→</span>
+    </a>
+    <a href="{% url 'platform:shops' %}">
+      <span>Manage all shops<small>Search and review shops</small></span>
+      <span aria-hidden="true">→</span>
+    </a>
+    <a href="{% url 'platform:reports' %}">
+      <span>View reports<small>Anonymous print activity</small></span>
+      <span aria-hidden="true">→</span>
+    </a>
+    <a href="{% url 'platform:site_settings' %}">
+      <span>Site settings<small>Public website content</small></span>
+      <span aria-hidden="true">→</span>
+    </a>
+  </aside>
+</div>
+
+<section class="platform-panel">
+  <div class="panel-heading">
+    <div><span class="kicker">ACTION REQUIRED</span><h2>Pending approvals</h2></div>
+    <a class="text-link" href="{% url 'platform:approvals' %}">View all →</a>
+  </div>
+  <div class="approval-list">
+    {% for shop in pending_shops %}
+    <article>
+      <div>
+        <a class="platform-shop-name" href="{% url 'platform:shop_detail' shop.uuid %}">{{ shop.name }}</a>
+        <p>{{ shop.city|default:"Location not provided" }} · Owner: {% if shop.owner %}{{ shop.owner.get_full_name|default:shop.owner.email }}{% else %}Unassigned{% endif %}</p>
+        <small>Submitted {{ shop.submitted_at|date:"d M Y, g:i A"|default:"Not recorded" }}</small>
+      </div>
+      <div class="approval-actions">
+        <a class="button button-secondary button-small" href="{% url 'platform:shop_detail' shop.uuid %}">View</a>
+        <form method="post" action="{% url 'platform:approve_shop' shop.uuid %}">
+          {% csrf_token %}<button class="button button-small" type="submit">Approve</button>
+        </form>
+      </div>
+    </article>
+    {% empty %}
+    <div class="empty-state"><strong>No shops are waiting for approval.</strong><p>New store submissions will appear here.</p></div>
+    {% endfor %}
+  </div>
 </section>
-<div class="platform-columns"><section class="platform-panel"><div class="panel-heading"><h2>Recent registrations</h2><a class="text-link" href="{% url 'platform:shops' %}">All shops →</a></div>{% for shop in recent_shops %}<a class="recent-shop" href="{% url 'platform:shop_detail' shop.uuid %}"><span><strong>{{ shop.name }}</strong><small>{{ shop.city|default:"No city" }}</small></span><span class="status status-{{ shop.status|lower }}">{{ shop.get_status_display }}</span></a>{% empty %}<div class="empty-state"><strong>No shops registered yet.</strong></div>{% endfor %}</section>
-<aside class="platform-panel technical-panel"><span class="kicker">TECHNICAL ACCESS</span><h2>Django administration</h2><p>Use Django Admin for recovery, database inspection, and advanced maintenance—not routine platform operations.</p><a class="button button-secondary" href="{% url 'admin:index' %}">Open technical admin</a></aside></div>
+
+<div class="platform-columns">
+  <section class="platform-panel">
+    <div class="panel-heading"><h2>Recent registrations</h2><a class="text-link" href="{% url 'platform:shops' %}">All shops →</a></div>
+    {% for shop in recent_shops %}
+    <a class="recent-shop" href="{% url 'platform:shop_detail' shop.uuid %}">
+      <span><strong>{{ shop.name }}</strong><small>{{ shop.city|default:"No city" }}</small></span>
+      <span class="status status-{{ shop.status|lower }}">{{ shop.get_status_display }}</span>
+    </a>
+    {% empty %}<div class="empty-state"><strong>No shops registered yet.</strong></div>{% endfor %}
+  </section>
+  <aside class="platform-panel technical-panel">
+    <span class="kicker">TECHNICAL ACCESS</span>
+    <h2>Django administration</h2>
+    <p>Use Django Admin for recovery, database inspection, and advanced maintenance—not routine platform operations.</p>
+    <a class="button button-secondary" href="{% url 'admin:index' %}">Open technical admin</a>
+  </aside>
+</div>
 {% endblock %}
