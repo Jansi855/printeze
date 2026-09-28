@@ -969,14 +969,11 @@ class PrintJobFlowTests(TestCase):
         self.assertContains(
             fragment,
             reverse(
-                "staff_dashboard:mark_printing",
+                "staff_dashboard:complete_job",
                 args=[job.uuid],
             ),
         )
-        self.assertNotContains(
-            fragment,
-            reverse("staff_dashboard:complete_job", args=[job.uuid]),
-        )
+        self.assertNotContains(fragment, reverse("staff_dashboard:mark_printing", args=[job.uuid]))
 
         self.assertContains(
             fragment,
@@ -998,8 +995,9 @@ class PrintJobFlowTests(TestCase):
 
         self.assertContains(
             fragment,
-            "Mark as Printing",
+            "Done",
         )
+        self.assertNotContains(fragment, 'name="actual_copies"')
 
         self.assertContains(
             fragment,
@@ -1010,7 +1008,7 @@ class PrintJobFlowTests(TestCase):
         self.assertContains(
             fragment,
             'name="return_to" value="jobs"',
-            count=1,
+            count=2,
         )
 
         # Detailed request information remains available.
@@ -1065,7 +1063,7 @@ class PrintJobFlowTests(TestCase):
 
         self.assertTrue(job.document.storage.exists(original_name))
 
-        # Start printing before the completion action becomes available.
+        # Requests already in the legacy printing state can still be completed.
         self.client.post(
             reverse("staff_dashboard:mark_printing", args=[job.uuid]),
         )

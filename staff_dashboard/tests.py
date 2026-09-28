@@ -346,11 +346,11 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         self.assertContains(
             response,
             reverse(
-                "staff_dashboard:mark_printing",
+                "staff_dashboard:complete_job",
                 args=[job.uuid],
             ),
         )
-        self.assertNotContains(response, reverse("staff_dashboard:complete_job", args=[job.uuid]))
+        self.assertNotContains(response, reverse("staff_dashboard:mark_printing", args=[job.uuid]))
 
         self.assertContains(
             response,
@@ -363,13 +363,14 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         self.assertContains(
             response,
             'name="return_to" value="dashboard"',
-            count=1,
+            count=2,
         )
 
         self.assertContains(
             response,
-            "Mark as Printing",
+            "Done",
         )
+        self.assertNotContains(response, 'name="actual_copies"')
 
         self.assertContains(
             response,
@@ -717,11 +718,11 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         self.assertContains(
             response,
             reverse(
-                "staff_dashboard:mark_printing",
+                "staff_dashboard:complete_job",
                 args=[job.uuid],
             ),
         )
-        self.assertNotContains(response, reverse("staff_dashboard:complete_job", args=[job.uuid]))
+        self.assertNotContains(response, reverse("staff_dashboard:mark_printing", args=[job.uuid]))
 
         self.assertContains(
             response,
@@ -734,13 +735,13 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         self.assertContains(
             response,
             'name="return_to"',
-            count=1,
+            count=2,
         )
 
         self.assertContains(
             response,
             'value="jobs"',
-            count=1,
+            count=2,
         )
 
     def test_completed_jobs_are_history_only_on_jobs_page(self):
@@ -934,11 +935,11 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         self.assertContains(
             response,
             reverse(
-                "staff_dashboard:mark_printing",
+                "staff_dashboard:complete_job",
                 args=[job.uuid],
             ),
         )
-        self.assertNotContains(response, reverse("staff_dashboard:complete_job", args=[job.uuid]))
+        self.assertNotContains(response, reverse("staff_dashboard:mark_printing", args=[job.uuid]))
 
         self.assertContains(
             response,
@@ -951,7 +952,7 @@ class ShopkeeperDashboardExperienceTests(TestCase):
         self.assertContains(
             response,
             'value="jobs"',
-            count=1,
+            count=2,
         )
 
     def test_jobs_fragment_preserves_status_filter(self):
@@ -1124,16 +1125,18 @@ class ActualPrintAccountingTests(TestCase):
     def test_status_based_detail_actions_are_clear(self):
         detail_url = reverse('staff_dashboard:job_detail', args=[self.job.uuid])
         waiting = self.client.get(detail_url)
-        self.assertContains(waiting, 'Mark as Printing')
+        self.assertContains(waiting, 'Done')
+        self.assertContains(waiting, reverse('staff_dashboard:complete_job', args=[self.job.uuid]))
+        self.assertNotContains(waiting, 'Mark as Printing')
         self.assertContains(waiting, 'Cancel Request')
-        self.assertNotContains(waiting, 'Complete Print Job')
+        self.assertNotContains(waiting, 'name="actual_copies"')
         self.assertContains(waiting, 'Edit Print Details')
         self.assertNotContains(waiting, 'data-copy-step=')
         self.assertNotContains(waiting, 'Chargeable pages')
 
         self.client.post(reverse('staff_dashboard:mark_printing', args=[self.job.uuid]))
         printing = self.client.get(detail_url)
-        self.assertContains(printing, 'Complete Print Job')
+        self.assertContains(printing, 'Done')
         self.assertContains(printing, 'Edit Print Details')
         self.assertNotContains(printing, 'data-copy-step=')
         self.assertNotContains(printing, 'Mark as Printing')

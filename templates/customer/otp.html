@@ -1,4 +1,39 @@
-{% extends "base.html" %}{% block title %}Your print OTP · Printeze{% endblock %}{% block robots %}noindex,nofollow{% endblock %}{% block body_class %}upload-body{% endblock %}
+{% extends "base.html" %}{% load static %}
+{% block title %}Your print OTP · Printeze{% endblock %}
+{% block robots %}noindex,nofollow{% endblock %}
+{% block body_class %}upload-body{% endblock %}
 {% block header %}<header class="compact-header"><a class="brand" href="{% url 'home' %}">{% include "includes/brand_mark.html" %}<span>Printeze</span></a></header>{% endblock %}
-{% block content %}<section class="success-wrap"><div class="success-card"><div class="success-check" aria-hidden="true">✓</div><h1>YOUR PRINT OTP</h1>{% if jobs|length > 1 %}<p><strong>Tell these OTPs to the print operator.</strong></p>{% for uploaded_job in jobs %}<div class="uploaded-file-code"><p>{{ uploaded_job.original_filename }}</p><div class="request-code" aria-label="Print OTP {{ uploaded_job.request_code }}">{{ uploaded_job.request_code }}</div></div>{% endfor %}{% else %}<div class="request-code" aria-label="Print OTP {{ job.request_code }}">{{ job.request_code }}</div><p><strong>Tell this OTP to the print operator.</strong></p>{% endif %}<div class="success-detail"><span>{{ job.copies }} cop{{ job.copies|pluralize:"y,ies" }} · {{ job.get_color_mode_display }}</span><span>{{ job.shop.name }}</span></div><div class="success-actions"><a class="button button-secondary" href="{% url 'printing:shop_upload' job.shop.slug %}">Print another</a>{% if upi_url %}<a class="button" href="{{ upi_url }}">Pay with UPI</a>{% endif %}</div>{% if upi_url %}<p class="privacy-note">Your UPI app will open with {{ job.shop.name }}’s payment details. Confirm the amount in the app before paying.</p>{% endif %}<p class="privacy-note">Your files are temporarily stored for printing and removed after completion, cancellation, or expiry.</p></div></section>{% endblock %}
+{% block content %}
+<section class="success-wrap"><div class="success-card">
+  <div class="success-check" aria-hidden="true">✓</div><h1>YOUR PRINT OTP</h1>
+  {% if jobs|length > 1 %}
+    <p><strong>Tell these OTPs to the print operator.</strong></p>
+    {% for uploaded_job in jobs %}<div class="uploaded-file-code"><p>{{ uploaded_job.original_filename }}</p><div class="request-code" aria-label="Print OTP {{ uploaded_job.request_code }}">{{ uploaded_job.request_code }}</div></div>{% endfor %}
+  {% else %}
+    <div class="request-code" aria-label="Print OTP {{ job.request_code }}">{{ job.request_code }}</div><p><strong>Tell this OTP to the print operator.</strong></p>
+  {% endif %}
+  <div class="success-detail"><span>{{ job.copies }} cop{{ job.copies|pluralize:"y,ies" }} · {{ job.get_color_mode_display }}</span><span>{{ job.shop.name }}</span></div>
+  <div class="success-actions">
+    <a class="button button-secondary" href="{% url 'printing:shop_upload' job.shop.slug %}">Print another</a>
+    {% if upi_url %}
+      <details class="payment-details">
+        <summary class="button">Pay with UPI</summary>
+        <div class="payment-details-panel">
+          <p>Pay <strong>{{ job.shop.name }}</strong> using this UPI ID:</p>
+          <label for="shop-upi-id">Shop UPI ID</label>
+          <div class="payment-copy-row">
+            <input id="shop-upi-id" type="text" value="{{ job.shop.upi_id }}" readonly>
+            <button id="copy-upi-id" type="button" class="button button-secondary">Copy ID</button>
+          </div>
+          <p id="copy-upi-status" class="payment-copy-status" role="status" aria-live="polite"></p>
+          {% if upi_amount is not None %}<p>Estimated amount: <strong>₹{{ upi_amount }}</strong>. Confirm the final amount with the shop before paying.</p>{% endif %}
+          <p>Enter the UPI ID in your preferred payment service. You can also <a href="{{ upi_url }}">open the UPI payment link</a>; on iPhone, your phone chooses which app handles that link.</p>
+        </div>
+      </details>
+    {% endif %}
+  </div>
+  <p class="privacy-note">Your files are temporarily stored for printing and removed after completion, cancellation, or expiry.</p>
+</div></section>
+{% endblock %}
 {% block footer %}<footer class="mini-footer">Powered by <strong>Printeze</strong> · <a href="{% url 'privacy' %}">Privacy</a></footer>{% endblock %}
+{% block scripts %}<script src="{% static 'js/otp-payment.js' %}" defer></script>{% endblock %}

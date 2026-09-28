@@ -154,14 +154,9 @@
       {% if job.status == 'COMPLETED' %}<p class="staff-privacy-note">The 24-hour correction window has closed.</p>{% endif %}
       {% endif %}
 
-      {% if job.status == 'PENDING' %}
-      <div class="job-actions status-job-actions">
-        <form method="post" action="{% url 'staff_dashboard:mark_printing' job.uuid %}">{% csrf_token %}<button class="button button-wide" type="submit">Mark as Printing</button></form>
-        <form method="post" action="{% url 'staff_dashboard:cancel_job' job.uuid %}" data-confirm="Cancel request {{ job.request_code }}? The uploaded customer document and temporary preview pages will be permanently deleted.">{% csrf_token %}<button class="danger-link" type="submit">Cancel Request</button></form>
-      </div>
-      {% elif job.status == 'PRINTING' %}
+      {% if job.status == 'PENDING' or job.status == 'PRINTING' %}
       <div class="job-actions status-job-actions destructive-job-actions">
-        <form method="post" action="{% url 'staff_dashboard:complete_job' job.uuid %}">{% csrf_token %}<input type="hidden" name="actual_copies" value="{{ job.effective_copies }}"><input type="hidden" name="pages_per_copy" value="{{ pages_per_copy|default_if_none:'' }}"><button class="button button-success button-wide" type="submit">Complete Print Job</button></form>
+        <form method="post" action="{% url 'staff_dashboard:complete_job' job.uuid %}">{% csrf_token %}<button class="button button-success button-wide" type="submit">Done</button></form>
         <form method="post" action="{% url 'staff_dashboard:cancel_job' job.uuid %}" data-confirm="Cancel request {{ job.request_code }}? The uploaded customer document and temporary preview pages will be permanently deleted.">{% csrf_token %}<button class="danger-link" type="submit">Cancel Request</button></form>
       </div>
       {% endif %}

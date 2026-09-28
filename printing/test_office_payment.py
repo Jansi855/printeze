@@ -111,7 +111,12 @@ class OfficePaymentTests(TestCase):
         self.client.logout()
         receipt = self.client.get(receipt_url)
         self.assertContains(receipt, "Pay with UPI")
+        self.assertContains(receipt, '<summary class="button">Pay with UPI</summary>', html=True)
+        self.assertContains(receipt, 'value="print.shop@bank"')
+        self.assertContains(receipt, "Copy ID")
+        self.assertNotContains(receipt, '<a class="button" href="upi://')
         self.assertEqual(receipt.context["upi_url"], "upi://pay?pa=print.shop%40bank&pn=Test+%26+Print&cu=INR&tn=Printeze+print+request&am=12.50")
+        self.assertEqual(receipt.context["upi_amount"], Decimal("12.50"))
         self.assertEqual(receipt["Cache-Control"], "private, no-store")
         job.status = PrintJob.Status.COMPLETED
         job.save(update_fields=["status"])
