@@ -62,16 +62,14 @@ jobs:
           script: |
             set -euo pipefail
             cd /home/ec2-user/printez
-            test -z "$(git status --porcelain)"
             git fetch origin refs/heads/prod:refs/remotes/origin/prod
-            git cat-file -e "$RELEASE_SHA^{commit}"
+            test "$(git rev-parse origin/prod)" = "$RELEASE_SHA"
             if git show-ref --verify --quiet refs/heads/prod; then
-              git switch prod
-              git merge --ff-only "$RELEASE_SHA"
+              git switch --discard-changes prod
             else
-              git switch --create prod "$RELEASE_SHA"
-              git branch --set-upstream-to=origin/prod prod
+              git switch --discard-changes --create prod origin/prod
             fi
+            git reset --hard origin/prod
             test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
             APP_DIR=/home/ec2-user/printez SERVICE_NAME=printezy.service RELEASE_SHA="$RELEASE_SHA" \
               bash scripts/deploy.sh /home/ec2-user/printez
