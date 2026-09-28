@@ -62,7 +62,7 @@ jobs:
           script: |
             set -euo pipefail
             cd /home/ec2-user/printez
-            git fetch origin refs/heads/prod:refs/remotes/origin/prod
+            git fetch origin +refs/heads/prod:refs/remotes/origin/prod
             test "$(git rev-parse origin/prod)" = "$RELEASE_SHA"
             if git show-ref --verify --quiet refs/heads/prod; then
               git switch --discard-changes prod
