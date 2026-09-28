@@ -138,3 +138,63 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   if (consent.classList.contains("consent-invalid")) showError();
 });
+
+// Settings remain one Django form; section navigation only changes visibility.
+document.addEventListener("DOMContentLoaded", () => {
+  const form = document.querySelector("#shop-settings");
+  if (!form) return;
+  const sections = [...form.querySelectorAll(".settings-section")];
+  const links = [...form.querySelectorAll(".settings-nav a")];
+  const showSection = id => {
+    const selected = sections.find(section => section.id === id) || sections[0];
+    sections.forEach(section => { section.hidden = section !== selected; });
+    links.forEach(link => {
+      if (link.hash === `#${selected.id}`) link.setAttribute("aria-current", "location");
+      else link.removeAttribute("aria-current");
+    });
+  };
+  links.forEach(link => link.addEventListener("click", event => {
+    event.preventDefault();
+    history.replaceState(null, "", link.hash);
+    showSection(link.hash.slice(1));
+    const heading = document.getElementById(link.hash.slice(1)).querySelector("h2");
+    heading.setAttribute("tabindex", "-1");
+    heading.focus({preventScroll: true});
+  }));
+  window.addEventListener("hashchange", () => showSection(location.hash.slice(1)));
+  const firstError = form.querySelector(".settings-section .errorlist, .settings-section .field-error");
+  showSection(firstError?.closest(".settings-section").id || location.hash.slice(1));
+  const dirty = () => { form.querySelector("[data-settings-status]").textContent = "Unsaved changes · Save applies to all sections."; };
+  form.addEventListener("input", dirty);
+  form.addEventListener("change", dirty);
+
+  form.querySelectorAll("[data-records]").forEach(group => {
+    const prefix = group.dataset.records;
+    const list = group.querySelector("[data-record-list]");
+    const empty = group.querySelector("[data-record-empty]");
+    const sync = () => {
+      const records = [...list.querySelectorAll("[data-record]")];
+      let count = 0;
+      records.forEach(record => {
+        const deleted = record.querySelector('[name$="-DELETE"]')?.checked || false;
+        record.classList.toggle("is-removed", deleted);
+        record.querySelector(".record-edit").textContent = deleted ? "Removal pending · Undo" : "Edit";
+        if (record.dataset.persisted === "true" && !deleted) count++;
+        const summary = record.querySelector("[data-record-summary]");
+        if (prefix === "pricing") {
+          const pages = record.querySelector('[name$="-min_pages"]').value;
+          const rate = record.querySelector('[name$="-rate_per_page"]').value;
+          summary.textContent = `${pages || "New"}+ pages · ₹${rate || "—"}/page`;
+        } else {
+          const name = record.querySelector('[name$="-label"]').value;
+          const hint = record.querySelector('[name$="-placeholder"]').value;
+          summary.textContent = (name || "New customer field") + (hint ? ` · Hint: ${hint}` : "");
+        }
+      });
+      empty.hidden = count > 0;
+    };
+    list.addEventListener("input", sync);
+    list.addEventListener("change", sync);
+    sync();
+  });
+});

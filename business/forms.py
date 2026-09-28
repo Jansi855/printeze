@@ -158,11 +158,29 @@ class ShopSetupForm(ShopLocationForm):
 
 
 class ShopSettingsForm(ShopLocationForm):
+    def general_fields(self):
+        return [self[name] for name in ("name", "phone", "alternate_contact", "description", "accepting_jobs")]
+
+    def capability_groups(self):
+        return [(title, [self[name] for name in names]) for title, names in (
+            ("Print modes", ("supports_bw", "supports_color")),
+            ("Paper sizes", ("supports_a4", "supports_a3")),
+            ("Sides", ("supports_single_sided", "supports_double_sided")),
+            ("Accepted documents", ("supports_pdf", "supports_images")),
+        )]
+
     class Meta:
         model = Shop
         fields = ["name", "address", "locality", "city", "district", "state", "pin_code", "country", "latitude", "longitude", "phone", "alternate_contact", "description", "accepting_jobs",
                   "supports_bw", "supports_color", "supports_a4", "supports_a3", "supports_single_sided", "supports_double_sided", "supports_pdf", "supports_images"]
         widgets = {"description": forms.Textarea(attrs={"rows": 3}), "address": forms.Textarea(attrs={"rows": 3})}
+        labels = {
+            "name": "Shop name", "phone": "Phone", "alternate_contact": "Alternate contact",
+            "accepting_jobs": "Accepting jobs", "supports_bw": "Black & White printing",
+            "supports_color": "Colour printing", "supports_a4": "A4 paper", "supports_a3": "A3 paper",
+            "supports_single_sided": "Single-sided printing", "supports_double_sided": "Double-sided printing",
+            "supports_pdf": "PDF documents", "supports_images": "Images",
+        }
 
     def clean_phone(self):
         return clean_phone(self.cleaned_data["phone"])
@@ -250,6 +268,7 @@ class PricingTierForm(forms.ModelForm):
     class Meta:
         model = ShopPricingTier
         fields = ["min_pages", "rate_per_page"]
+        labels = {"min_pages": "From page count", "rate_per_page": "Rate per page (₹)"}
         widgets = {
             "min_pages": forms.NumberInput(attrs={"min": 1, "step": 1}),
             "rate_per_page": forms.NumberInput(

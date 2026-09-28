@@ -95,7 +95,7 @@ document.addEventListener("DOMContentLoaded", () => {
     root.classList.remove("is-editing", "is-rendering");
     customizeButton.setAttribute("aria-expanded", "false");
     updating.hidden = true;
-    showPreview(endpoint(root.dataset.previewUrl));
+    if (!preview.dataset.previewSrc) showPreview(endpoint(root.dataset.previewUrl));
     customizeButton.focus();
   };
 
@@ -105,6 +105,7 @@ document.addEventListener("DOMContentLoaded", () => {
     root.classList.add("is-editing");
     customizeButton.setAttribute("aria-expanded", "true");
     saveState.textContent = "";
+    if (preview.dataset.previewSrc) showPreview(endpoint(root.dataset.previewUrl, getSettings()));
     panel.querySelector("input:not([type=hidden])").focus();
   });
   document.getElementById("qr-cancel").addEventListener("click", () => {

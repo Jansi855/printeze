@@ -9,7 +9,7 @@
   <div class="{% if platform_mode %}platform-title{% else %}dashboard-title{% endif %} qr-page-heading">
     <div>
       <span class="kicker">{% if platform_mode %}SHOP QR MANAGEMENT{% else %}SHOP QR{% endif %}</span>
-      <h1>{% if platform_mode %}Manage QR{% else %}Your Customer Upload QR{% endif %}</h1>
+      <h1>{% if platform_mode %}Manage QR{% else %}Customer Upload QR{% endif %}</h1>
       {% if platform_mode %}
         <p>Shop: {{ shop.name }}{% if shop.city %} · {{ shop.city }}{% endif %}</p>
       {% else %}
@@ -18,26 +18,38 @@
     </div>
   </div>
   {% if platform_mode and shop.status != 'ACTIVE' %}<p class="qr-admin-notice">This shop is currently {{ shop.get_status_display|lower }}. QR customization does not change shop status.</p>{% endif %}
-  <div class="qr-management-layout">
+  {% if not platform_mode and not shop.accepting_jobs %}<p class="qr-admin-notice">Customer uploads are currently paused.</p>{% endif %}
+  <div class="qr-management-layout{% if not platform_mode %} qr-shop-layout{% endif %}">
+    {% if not platform_mode %}
+    <section class="qr-work-card qr-code-card" aria-label="Customer upload QR preview">
+      <img id="qr-code-preview" src="{% url 'business:qr_image' %}" alt="Customer upload QR code for {{ shop.name }}" width="280" height="280">
+      <strong>{{ shop.name }}</strong><small>Scan to upload documents</small>
+    </section>
+    {% endif %}
+    {% if platform_mode %}
     <section class="qr-work-card qr-live-card" aria-label="Poster preview">
       {% if platform_mode %}<div class="qr-card-heading"><h2>QR Preview</h2></div>{% endif %}
       <div class="qr-preview-stage">
         <span class="qr-updating" id="qr-updating" hidden>Updating preview…</span>
         <img class="qr-poster-preview" id="qr-live-preview" src="{% url 'business:qr_poster_preview' %}{{ endpoint_suffix }}" alt="QR poster for {{ shop.name }}">
       </div>
-      {% if platform_mode %}</section><aside class="qr-work-card qr-platform-actions-card" aria-label="QR Actions"><h2>QR Actions</h2><p>Download, print, or customize this shop's existing QR poster.</p>{% endif %}
+      </section>
+    {% endif %}
+    <aside class="qr-work-card {% if platform_mode %}qr-platform-actions-card{% else %}qr-shop-actions{% endif %}" aria-label="QR Actions"><h2>{% if platform_mode %}QR Actions{% else %}Ready for your customers{% endif %}</h2><p>{% if platform_mode %}Download, print, or customize this shop's existing QR poster.{% else %}Display this QR at your counter. Customers can scan, upload and submit without an account.{% endif %}</p>
       <div class="qr-main-actions" id="qr-main-actions">
+        {% if not platform_mode %}<a class="button" href="{% url 'business:qr_image' %}?download=1">↓ Download QR</a>{% endif %}
         <button class="button button-secondary" id="qr-customize" type="button" aria-expanded="false" aria-controls="qr-customization-panel">⚙ Customize QR</button>
         <div class="qr-export-actions">
-          <button class="button" id="qr-download" type="button"><span><strong>↓ Download Poster</strong><small>High Quality PNG</small></span></button>
+          <button class="button{% if not platform_mode %} button-secondary{% endif %}" id="qr-download" type="button"><span><strong>↓ Download Poster</strong><small>High Quality PNG</small></span></button>
           <button class="button button-secondary" id="qr-print" type="button"><span><strong>Print Poster</strong><small>Optimized for A4</small></span></button>
         </div>
       </div>
       <p class="qr-action-error" id="qr-action-error" role="alert"></p>
       <p class="qr-save-state" id="qr-save-state" role="status" aria-live="polite"></p>
-    {% if platform_mode %}</aside>{% else %}</section>{% endif %}
+    </aside>
     <section class="qr-work-card qr-controls-card" id="qr-customization-panel" aria-label="Customize QR" hidden>
       <div class="qr-card-heading"><h2>Customize QR</h2></div>
+      {% if not platform_mode %}<div class="qr-editor-preview"><span class="qr-updating" id="qr-updating" hidden>Updating preview…</span><img id="qr-live-preview" class="qr-poster-preview" data-preview-src="{% url 'business:qr_poster_preview' %}{{ endpoint_suffix }}" alt="Customized poster preview for {{ shop.name }}"></div>{% endif %}
       <form id="qr-design-form" novalidate>
         {% csrf_token %}
         <fieldset class="qr-control-group">

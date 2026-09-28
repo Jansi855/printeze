@@ -231,7 +231,7 @@ class BusinessPlatformTests(TestCase):
             self.client.get(reverse("staff_dashboard:dashboard")).status_code, 403
         )
         details = self.client.get(reverse("business:settings"))
-        self.assertContains(details, "Store details")
+        self.assertContains(details, "General")
         self.assertNotContains(details, "QR code")
         self.assertNotContains(details, "Print jobs")
 
