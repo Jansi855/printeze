@@ -28,7 +28,6 @@
           </div>
           <p id="copy-upi-status" class="payment-copy-status" role="status" aria-live="polite"></p>
           {% if upi_amount is not None %}<p>Estimated amount: <strong>₹{{ upi_amount }}</strong>. Confirm the final amount with the shop before paying.</p>{% endif %}
-          <p><a href="{{ upi_url }}">Open payment link</a></p>
         </div>
       </details>
     {% endif %}
@@ -37,4 +36,4 @@
 </div></section>
 {% endblock %}
 {% block footer %}<footer class="mini-footer">Powered by <strong>Printeze</strong> · <a href="{% url 'privacy' %}">Privacy</a></footer>{% endblock %}
-{% block scripts %}<script src="{% static 'js/otp-payment.js' %}?v=2" defer></script>{% endblock %}
+{% block scripts %}<script src="{% static 'js/otp-payment.js' %}?v=3" defer></script>{% endblock %}
