@@ -1,0 +1,1610 @@
+/* Loaded only by home.html. Shared templates and navigation behavior stay intact. */
+.printeze-home {
+  --ink: #173f30;
+  --muted: #657268;
+  --paper: #f8f9f2;
+  --lime: #d3f68a;
+  --line: #dfe6d9;
+  background: var(--paper);
+  overflow-x: visible;
+}
+
+.printeze-home .site-header {
+  height: 84px;
+  background: #fdfef9;
+  border-color: #e8ecdf;
+  border-radius: 0 0 22px 22px;
+  box-shadow: 0 4px 24px #23462e03;
+}
+
+.printeze-home .brand { letter-spacing: -.8px; }
+.printeze-home .brand-mark { border-radius: 10px; }
+.printeze-home .site-header nav { gap: 24px; }
+.printeze-home .site-header nav > a:not(.button) {
+  position: relative;
+  color: #3f5145;
+  padding-block: 10px;
+}
+.printeze-home .site-header nav > a:not(.button)::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 4px;
+  height: 2px;
+  background: #4d7944;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 220ms ease;
+}
+.printeze-home .site-header nav > a:is(:hover, :focus-visible)::after { transform: scaleX(1); }
+.printeze-home .button {
+  min-height: 52px;
+  padding: 13px 23px;
+  border-radius: 12px;
+  transition: transform 240ms ease, box-shadow 240ms ease, background-color 240ms ease;
+}
+.printeze-home .button:hover { transform: translateY(-2px); box-shadow: 0 8px 22px #173f3026; }
+.printeze-home .button-small { min-height: 44px; padding: 10px 17px; }
+.printeze-home .button-secondary { background: #fffef9; border-color: #d9e0d2; }
+.printeze-home .button-secondary:hover { background: #edf3e5; }
+.printeze-home .button-arrow { display: inline-block; font-size: 23px; line-height: 1; transition: transform 240ms ease; }
+.printeze-home .button:hover .button-arrow { transform: translateX(4px); }
+.printeze-home :is(a, button):focus-visible { outline: 3px solid #61862c; outline-offset: 5px; }
+
+.printeze-home .hero {
+  position: relative;
+  grid-template-columns: minmax(0, 1.23fr) minmax(0, 1fr);
+  column-gap: 64px;
+  row-gap: 0;
+  min-height: 638px;
+  padding-block: 82px 64px;
+  align-items: center;
+}
+.printeze-home .hero-copy { min-width: 0; }
+.printeze-home .eyebrow {
+  padding: 7px 13px;
+  font-size: 12px;
+  letter-spacing: .035em;
+  font-weight: 600;
+  border-color: #dfe8d0;
+  background: #edf5e2;
+  color: #47623b;
+}
+.printeze-home .pulse-dot { width: 6px; height: 6px; background: #689b3b; box-shadow: 0 0 0 3px #689b3b12; }
+.printeze-home .hero h1 {
+  font-size: clamp(44px, 4.45vw, 60px);
+  line-height: 1.13;
+  letter-spacing: -.052em;
+  margin: 24px 0 21px;
+  font-weight: 800;
+}
+.printeze-home .hero h1 span {
+  color: #50813b;
+  background: linear-gradient(transparent 80%, #d9ebbe 80%, #d9ebbe 94%, transparent 94%);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.printeze-home .hero-copy > p { font-size: 16px; line-height: 1.85; max-width: 470px; margin: 0; }
+.printeze-home .hero-actions { flex-direction: row; gap: 14px; margin: 28px 0 0; }
+.printeze-home .home-icon { width: 24px; height: 24px; flex: 0 0 auto; }
+.printeze-home .hero-actions .home-icon { width: 19px; height: 19px; }
+.printeze-home .trust-row {
+  grid-column: 1;
+  gap: 17px;
+  margin-top: 26px;
+  font-size: 11px;
+  color: #5d6c5c;
+}
+.printeze-home .trust-row > span { display: inline-flex; gap: 6px; align-items: center; }
+.printeze-home .benefit-check { color: #568135; font-size: 13px; }
+
+.printeze-home .flow-card {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  isolation: isolate;
+  position: relative;
+  width: 100%;
+  max-width: none;
+  padding: 27px;
+  border-radius: 26px;
+  border: 1px solid #335c45;
+  background: linear-gradient(135deg, #1d4935, #133826);
+  box-shadow: 0 24px 48px -18px #1a462747, 0 3px 6px #173f300a;
+  transform: none;
+}
+.printeze-home .flow-card::before {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 80px 25px #cceba550;
+  pointer-events: none;
+}
+.printeze-home .flow-top { align-items: center; margin-bottom: 26px; gap: 10px; font-size: 10px; letter-spacing: .13em; color: #e1ebdf; font-weight: 600; }
+.printeze-home .secure-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 9px; padding: 5px 8px; border: 1px solid #bbdf9c40; border-radius: 6px; background: #d3f68a0c; }
+.printeze-home .secure-chip > span { font-size: 7px; }
+.printeze-home .home-journey { list-style: none; margin: 0; padding: 0; display: grid; gap: 17px; }
+.printeze-home .flow-step {
+  position: relative;
+  grid-template-columns: 44px minmax(0, 1fr) 20px;
+  gap: 13px;
+  min-height: 85px;
+  padding: 16px;
+  border-radius: 13px;
+  background: #ffffff07;
+  border-color: #ffffff1c;
+  transition: transform 240ms ease, border-color 240ms ease;
+}
+.printeze-home .flow-step + .flow-step::before { content: ""; position: absolute; left: 37px; top: -18px; height: 16px; border-left: 1px dashed #9fb89b60; }
+.printeze-home .flow-step:hover { transform: translateY(-2px); border-color: #d3f68a70; }
+.printeze-home .flow-step.active { background: var(--lime); border-color: var(--lime); color: #224126; }
+.printeze-home .flow-icon { width: 43px; height: 43px; border-radius: 10px; color: #d7e7c7; background: #ffffff09; transition: transform 240ms ease; }
+.printeze-home .flow-step.active .flow-icon { background: #2c511d0d; color: #34522b; }
+.printeze-home .flow-step:hover .flow-icon { transform: scale(1.04); }
+.printeze-home .flow-step strong { font-size: 16px; font-weight: 600; }
+.printeze-home .flow-step small { font-size: 11px; line-height: 1.6; margin-top: 2px; color: #b9cdb9; }
+.printeze-home .flow-step.active small { color: #4e653b; }
+.printeze-home .flow-step b { color: #b3c6ad; font-size: 11px; font-weight: 500; }
+.printeze-home .flow-step.active b { color: #526c39; }
+.printeze-home .journey-note { display: flex; align-items: center; justify-content: center; gap: 7px; color: #c1d2b7; font-size: 10px; padding-top: 24px; }
+.printeze-home .journey-note .home-icon { width: 15px; height: 15px; color: var(--lime); }
+
+.printeze-home .home-features { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 30px 0; border-block: 1px solid var(--line); }
+.printeze-home .home-feature { display: flex; align-items: center; gap: 13px; padding-inline: 24px; border-right: 1px solid var(--line); min-width: 0; }
+.printeze-home .home-feature:first-child { padding-left: 0; }
+.printeze-home .home-feature:last-child { border-right: 0; padding-right: 0; }
+.printeze-home .feature-icon { width: 42px; height: 42px; display: grid; place-items: center; flex-shrink: 0; border-radius: 12px; background: #edf2e4; color: #53733e; }
+.printeze-home .home-feature strong { display: block; font-size: 13px; font-weight: 600; }
+.printeze-home .home-feature small { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+/* Retain every existing lower-page section, with the same visual language. */
+.printeze-home .section { padding-block: 88px; }
+.printeze-home .section-heading { display: block; margin-bottom: 38px; }
+.printeze-home .section-heading h2 { margin-top: 14px; }
+.printeze-home :is(.section, .privacy-band, .cta-section) h2 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.2; }
+.printeze-home .journey-block + .journey-block { margin-top: 48px; }
+.printeze-home .journey-heading h3 { font-size: 20px; margin: 8px 0 23px; }
+.printeze-home .steps-grid h3 { font-size: 17px; line-height: 1.4; margin-top: 24px; }
+.printeze-home .steps-grid p { font-size: 14px; line-height: 1.75; }
+.printeze-home .privacy-band { padding-block: 80px; background: #173f30; }
+.printeze-home .privacy-grid { gap: 80px; }
+.printeze-home .privacy-band h2 { margin-top: 14px; }
+.printeze-home .privacy-band p { font-size: 16px; line-height: 1.8; }
+.printeze-home .privacy-visual { height: 310px; }
+.printeze-home .cta-section { padding-block: 80px; max-width: 860px; }
+.printeze-home .cta-section h2 { margin-top: 16px; }
+.printeze-home .cta-section p { font-size: 16px; }
+.printeze-home .cta-section + .cta-section { border-top: 1px solid var(--line); }
+.printeze-home .about-preview { padding-block: 40px 72px; }
+.printeze-home .about-preview h2 { font-size: 30px; margin-top: 14px; }
+.printeze-home :is(#how-it-works, #start-printing) { scroll-margin-top: 28px; }
+
+@keyframes printeze-home-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes printeze-home-arrive { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
+@media (prefers-reduced-motion: no-preference) {
+  .printeze-home .hero-copy > * { animation: printeze-home-rise 650ms both; }
+  .printeze-home .hero-copy h1 { animation-delay: 70ms; }
+  .printeze-home .hero-copy > p { animation-delay: 140ms; }
+  .printeze-home .hero-actions { animation-delay: 210ms; }
+  .printeze-home .flow-card { animation: printeze-home-arrive 750ms 120ms both; }
+}
+
+@media (max-width: 1100px) {
+  .printeze-home .site-header { padding-inline: 24px; }
+  .printeze-home .site-header nav { gap: 14px; font-size: 12px; }
+  .printeze-home .hero { gap: 0 36px; padding-block: 65px 50px; min-height: 580px; }
+  .printeze-home .hero h1 { font-size: clamp(40px, 4.5vw, 49px); }
+  .printeze-home .flow-card { padding: 22px; }
+  .printeze-home .home-feature { padding-inline: 15px; gap: 10px; }
+  .printeze-home .feature-icon { width: 34px; height: 38px; }
+  .printeze-home .trust-row { gap: 8px 14px; }
+}
+
+/* Same Menu button, .open class and business.js handler at smaller widths. */
+@media (max-width: 900px) {
+  .printeze-home .site-header { height: 72px; }
+  .printeze-home .site-menu { display: block; min-height: 44px; }
+  .printeze-home .site-header > nav { display: none; position: absolute; z-index: 20; top: calc(100% - 6px); left: 20px; right: 20px; background: #fffef9; border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: var(--shadow); flex-direction: column; align-items: stretch; gap: 4px; font-size: 14px; }
+  .printeze-home .site-header > nav.open { display: flex; }
+  .printeze-home .site-header > nav.open a { display: block; min-height: 44px; }
+  .printeze-home .site-header nav > a:not(.button) { padding: 11px 8px; }
+  .printeze-home .site-header .nav-logout button { min-height: 44px; }
+  .printeze-home .hero { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 0 24px; }
+  .printeze-home .hero h1 { font-size: 40px; }
+  .printeze-home .hero-copy > p { font-size: 15px; line-height: 1.75; }
+  .printeze-home .hero-actions { gap: 9px; }
+  .printeze-home .hero-actions .button { padding-inline: 13px; font-size: 13px; }
+  .printeze-home .flow-card { padding: 19px; }
+  .printeze-home .flow-step { padding: 13px 10px; gap: 9px; grid-template-columns: 36px minmax(0, 1fr) 17px; }
+  .printeze-home .flow-icon { width: 34px; height: 38px; }
+  .printeze-home .flow-step strong { font-size: 15px; }
+  .printeze-home .flow-step small { font-size: 10px; }
+  .printeze-home .journey-note { font-size: 9px; }
+  .printeze-home .home-features { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 0; }
+  .printeze-home .home-feature { padding-inline: 22px; }
+  .printeze-home .home-feature:nth-child(odd) { padding-left: 0; }
+  .printeze-home .home-feature:nth-child(even) { border-right: 0; }
+}
+
+@media (max-width: 700px) {
+  .printeze-home .shell { width: calc(100% - 40px); }
+  .printeze-home .hero { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 44px 36px; }
+  .printeze-home .hero h1 { font-size: clamp(38px, 7.5vw, 46px); line-height: 1.16; }
+  .printeze-home .hero-copy > p { max-width: 500px; font-size: 16px; }
+  .printeze-home .hero-actions { gap: 12px; margin-top: 24px; }
+  .printeze-home .hero-actions .button { padding-inline: 18px; font-size: 14px; }
+  .printeze-home .flow-card { grid-column: 1; grid-row: auto; max-width: 500px; margin: 40px auto 0; padding: 24px; }
+  .printeze-home .flow-step { grid-template-columns: 44px minmax(0, 1fr) 20px; gap: 13px; padding: 15px; }
+  .printeze-home .flow-icon { width: 42px; height: 42px; }
+  .printeze-home .flow-step strong { font-size: 16px; }
+  .printeze-home .flow-step small { font-size: 11px; }
+  .printeze-home .journey-note { font-size: 10px; }
+  .printeze-home .trust-row { justify-content: center; gap: 10px 16px; margin-top: 27px; }
+  .printeze-home .home-feature { align-items: flex-start; gap: 9px; padding-inline: 12px; }
+  .printeze-home .home-feature strong { font-size: 12px; }
+  .printeze-home .home-feature small { font-size: 10px; }
+  .printeze-home .feature-icon { width: 28px; height: 32px; border-radius: 8px; }
+  .printeze-home .feature-icon .home-icon { width: 20px; height: 20px; }
+  .printeze-home .section { padding-block: 60px; }
+  .printeze-home .privacy-grid { gap: 38px; }
+  .printeze-home .privacy-band { padding-block: 56px; }
+  .printeze-home .privacy-visual { height: 260px; }
+  .printeze-home .cta-section { padding-block: 60px; }
+}
+
+@media (max-width: 380px) {
+  .printeze-home .shell { width: calc(100% - 32px); }
+  .printeze-home .hero h1 { font-size: 38px; }
+  .printeze-home .hero-actions { flex-direction: column; align-items: stretch; }
+  .printeze-home .flow-card { padding: 17px; }
+  .printeze-home .flow-step { padding: 12px 10px; gap: 9px; grid-template-columns: 35px minmax(0, 1fr) 17px; }
+  .printeze-home .flow-icon { width: 34px; height: 38px; }
+  .printeze-home .flow-step small { font-size: 10px; }
+  .printeze-home .home-feature { display: block; }
+  .printeze-home .feature-icon { margin-bottom: 9px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:has(body.printeze-home) { scroll-behavior: auto; }
+  .printeze-home *, .printeze-home *::before, .printeze-home *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .printeze-home .button:hover, .printeze-home .button:hover .button-arrow, .printeze-home .flow-step:hover, .printeze-home .flow-step:hover .flow-icon { transform: none; }
+}
+
+
+/* =========================================================
+   ABOUT STORY - SCROLL ACTIVE STATE
+   ========================================================= */
+
+.about-story-card {
+  transform: scale(0.965);
+  opacity: 0.72;
+
+  filter: saturate(0.92);
+
+  transition:
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.35s ease,
+    filter 0.35s ease,
+    box-shadow 0.45s ease,
+    border-color 0.35s ease;
+}
+
+.about-story-card.is-active {
+  transform: scale(1);
+
+  opacity: 1;
+
+  filter: saturate(1);
+
+  border-color: rgba(126, 200, 50, 0.34);
+
+  box-shadow:
+    0 30px 70px rgba(16, 39, 31, 0.13);
+}
+
+
+/* Active icon gets stronger */
+
+.about-story-card.is-active .about-card-icon {
+  background:
+    linear-gradient(
+      145deg,
+      #9bea3f,
+      #dff3b9
+    );
+
+  color: #153521;
+
+  transform: scale(1.08);
+}
+
+
+/* Active number becomes slightly stronger */
+
+.about-story-card.is-active .about-card-number {
+  color: rgba(94, 155, 39, 0.22);
+}
+
+
+/* Inactive copy slightly recedes */
+
+.about-story-card:not(.is-active)
+.about-card-content {
+  opacity: 0.82;
+}
+
+
+/* Smooth icon motion */
+
+.about-card-icon,
+.about-card-number,
+.about-card-content {
+  transition:
+    transform 0.4s ease,
+    opacity 0.35s ease,
+    color 0.35s ease,
+    background 0.35s ease;
+}
+
+
+@media (max-width: 900px) {
+
+  .about-story-card,
+  .about-story-card.is-active {
+    transform: none;
+    opacity: 1;
+    filter: none;
+  }
+
+}
+
+/* =========================================================
+   ABOUT STORY - STICKY LEFT COLUMN FIX
+   ========================================================= */
+
+.about-story-layout {
+  align-items: stretch;
+}
+
+.about-story-copy {
+  position: relative;
+
+  align-self: stretch;
+
+  height: 100%;
+}
+
+.about-story-sticky {
+  position: sticky;
+
+  top: 110px;
+
+  height: fit-content;
+}
+
+/* =========================================================
+   ABOUT STORY - REAL STICKY FIX
+   ========================================================= */
+
+.about-story {
+  overflow: visible !important;
+}
+
+.about-story-layout {
+  align-items: stretch !important;
+}
+
+.about-story-copy {
+  position: relative;
+  align-self: stretch;
+  height: auto !important;
+}
+
+.about-story-sticky {
+  position: sticky !important;
+  top: 100px !important;
+
+  height: fit-content;
+  align-self: flex-start;
+
+  z-index: 5;
+}
+
+/* =========================================================
+   ABOUT STORY - FINAL STICKY COLUMN FIX
+   ========================================================= */
+
+.about-story {
+  overflow: visible !important;
+}
+
+.about-story-layout {
+  align-items: start !important;
+}
+
+/* Make the whole LEFT column sticky */
+.about-story-copy {
+  position: sticky !important;
+  top: 105px !important;
+
+  align-self: start !important;
+
+  height: fit-content !important;
+
+  z-index: 10;
+}
+
+/* Inner wrapper must NOT also be sticky */
+.about-story-sticky {
+  position: relative !important;
+  top: auto !important;
+
+  height: auto !important;
+}
+
+
+/* Right column remains normal scrolling content */
+.about-story-cards {
+  position: relative;
+
+  min-width: 0;
+}
+
+/* =========================================================
+   ABOUT STORY - JS PINNED LEFT COLUMN
+   ========================================================= */
+
+.about-story {
+  position: relative !important;
+  overflow: visible !important;
+}
+
+.about-story-layout {
+  position: relative !important;
+  align-items: start !important;
+}
+
+/* Reset all previous sticky attempts */
+.about-story-copy {
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+
+  align-self: start !important;
+
+  height: 100% !important;
+}
+
+.about-story-sticky {
+  position: relative !important;
+
+  top: auto !important;
+  left: auto !important;
+  bottom: auto !important;
+
+  width: 100%;
+}
+
+
+/* =========================================================
+   WHILE ABOUT SECTION IS ACTIVE
+   ========================================================= */
+
+.about-story-copy.is-pinned .about-story-sticky {
+  position: fixed !important;
+
+  top: 105px !important;
+
+  left: var(--about-copy-left) !important;
+
+  width: var(--about-copy-width) !important;
+
+  z-index: 20;
+}
+
+
+/* =========================================================
+   WHEN WE REACH THE END
+   ========================================================= */
+
+.about-story-copy.is-ended .about-story-sticky {
+  position: absolute !important;
+
+  top: auto !important;
+  bottom: 0 !important;
+
+  left: 0 !important;
+
+  width: 100% !important;
+
+  z-index: 20;
+}
+
+
+/* =========================================================
+   MOBILE - NO PINNING
+   ========================================================= */
+
+@media (max-width: 900px) {
+
+  .about-story-copy,
+  .about-story-copy.is-pinned,
+  .about-story-copy.is-ended {
+    height: auto !important;
+  }
+
+  .about-story-copy .about-story-sticky,
+  .about-story-copy.is-pinned .about-story-sticky,
+  .about-story-copy.is-ended .about-story-sticky {
+    position: relative !important;
+
+    top: auto !important;
+    left: auto !important;
+    bottom: auto !important;
+
+    width: 100% !important;
+  }
+
+}
+
+/* =========================================================
+   ABOUT STORY - FINAL MOTION POLISH
+   ========================================================= */
+
+.about-story-card {
+  transform:
+    translateY(18px)
+    scale(0.97);
+
+  opacity: 0.72;
+
+  filter:
+    saturate(0.92)
+    brightness(0.985);
+
+  transition:
+    transform 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.4s ease,
+    filter 0.4s ease,
+    box-shadow 0.5s ease,
+    border-color 0.4s ease;
+}
+
+.about-story-card.is-active {
+  transform:
+    translateY(0)
+    scale(1);
+
+  opacity: 1;
+
+  filter:
+    saturate(1)
+    brightness(1);
+
+  border-color:
+    rgba(130, 201, 52, 0.34);
+
+  box-shadow:
+    0 28px 68px rgba(16, 39, 31, 0.12);
+}
+
+
+/* Active icon */
+
+.about-story-card.is-active .about-card-icon {
+  transform:
+    translateY(-2px)
+    scale(1.08);
+
+  background:
+    linear-gradient(
+      145deg,
+      #9bea3f,
+      #dff3b9
+    );
+}
+
+
+/* Slightly stronger active heading */
+
+.about-story-card.is-active h3 {
+  transform: translateX(0);
+  opacity: 1;
+}
+
+
+/* Inactive content recedes */
+
+.about-story-card:not(.is-active)
+.about-card-content {
+  opacity: 0.78;
+}
+
+
+/* Reduce excessive vertical space between cards */
+
+.about-story-cards {
+  gap: 58px;
+}
+
+
+/* Smooth internal elements */
+
+.about-card-icon,
+.about-card-content,
+.about-card-number,
+.about-card-content h3 {
+  transition:
+    transform 0.45s ease,
+    opacity 0.35s ease,
+    color 0.35s ease,
+    background 0.35s ease;
+}
+
+
+/* Mobile */
+
+@media (max-width: 900px) {
+
+  .about-story-card,
+  .about-story-card.is-active {
+    transform: none;
+    opacity: 1;
+    filter: none;
+  }
+
+}
+
+/* =========================================================
+   ABOUT STORY - SOHUB STYLE SCROLL MOTION
+   ========================================================= */
+
+
+/* ---------------------------------------------------------
+   RIGHT COLUMN
+   --------------------------------------------------------- */
+
+.about-story-cards {
+  position: relative;
+
+  display: flex;
+  flex-direction: column;
+
+  gap: 90px;
+
+  padding-bottom: 120px;
+
+  perspective: 1200px;
+}
+
+
+/* ---------------------------------------------------------
+   CARD BASE
+   --------------------------------------------------------- */
+
+.about-story-card {
+  position: relative !important;
+
+  top: auto !important;
+
+  z-index: 1;
+
+  min-height: 380px;
+
+  transform:
+    translate3d(
+      0,
+      var(--card-y, 40px),
+      0
+    )
+    scale(
+      var(--card-scale, 0.94)
+    ) !important;
+
+  opacity:
+    var(--card-opacity, 0.45) !important;
+
+  filter:
+    blur(
+      var(--card-blur, 1px)
+    )
+    saturate(
+      calc(
+        0.88 +
+        var(--card-progress, 0) * 0.12
+      )
+    );
+
+  transform-origin:
+    center center;
+
+  will-change:
+    transform,
+    opacity,
+    filter;
+
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+
+/* ---------------------------------------------------------
+   ACTIVE CARD
+   --------------------------------------------------------- */
+
+.about-story-card.is-active {
+  z-index: 5;
+
+  border-color:
+    rgba(132, 207, 46, 0.38);
+
+  box-shadow:
+    0 30px 75px
+    rgba(16, 39, 31, 0.13);
+}
+
+
+/* ---------------------------------------------------------
+   ACTIVE ICON
+   --------------------------------------------------------- */
+
+.about-story-card.is-active
+.about-card-icon {
+  transform:
+    scale(1.08);
+
+  background:
+    linear-gradient(
+      145deg,
+      #9bea3f,
+      #dff5b6
+    );
+
+  border-color:
+    rgba(116, 184, 47, 0.38);
+
+  box-shadow:
+    0 12px 28px
+    rgba(123, 199, 48, 0.16);
+}
+
+
+/* ---------------------------------------------------------
+   CARD CONTENT
+   --------------------------------------------------------- */
+
+.about-card-content {
+  opacity:
+    calc(
+      0.72 +
+      var(--card-progress, 0) * 0.28
+    );
+
+  transform:
+    translateY(
+      calc(
+        (1 - var(--card-progress, 0))
+        * 10px
+      )
+    );
+}
+
+
+/* ---------------------------------------------------------
+   LARGE NUMBER
+   --------------------------------------------------------- */
+
+.about-card-number {
+  opacity:
+    calc(
+      0.06 +
+      var(--card-progress, 0)
+      * 0.12
+    );
+
+  transform:
+    translateY(
+      calc(
+        (1 - var(--card-progress, 0))
+        * -8px
+      )
+    );
+}
+
+
+/* ---------------------------------------------------------
+   REMOVE OLD HOVER TRANSFORM
+   --------------------------------------------------------- */
+
+.about-story-card:hover {
+  transform:
+    translate3d(
+      0,
+      var(--card-y, 0px),
+      0
+    )
+    scale(
+      var(--card-scale, 1)
+    ) !important;
+}
+
+
+/* =========================================================
+   LEFT SIDE PINNING
+   ========================================================= */
+
+.about-story-copy {
+  position: relative !important;
+
+  height: 100% !important;
+}
+
+.about-story-sticky {
+  position: relative !important;
+}
+
+
+.about-story-copy.is-pinned
+.about-story-sticky {
+  position: fixed !important;
+
+  top: 105px !important;
+
+  left:
+    var(--about-copy-left) !important;
+
+  width:
+    var(--about-copy-width) !important;
+
+  z-index: 20;
+}
+
+
+.about-story-copy.is-ended
+.about-story-sticky {
+  position: absolute !important;
+
+  top: auto !important;
+
+  bottom: 0 !important;
+
+  left: 0 !important;
+
+  width: 100% !important;
+}
+
+
+/* =========================================================
+   MOBILE
+   ========================================================= */
+
+@media (max-width: 900px) {
+
+  .about-story-cards {
+    gap: 22px;
+
+    padding-bottom: 0;
+  }
+
+
+  .about-story-card {
+    transform: none !important;
+
+    opacity: 1 !important;
+
+    filter: none !important;
+  }
+
+
+  .about-story-copy.is-pinned
+  .about-story-sticky,
+
+  .about-story-copy.is-ended
+  .about-story-sticky {
+    position: relative !important;
+
+    top: auto !important;
+    left: auto !important;
+    bottom: auto !important;
+
+    width: 100% !important;
+  }
+
+}
+
+
+/* =========================================================
+   ACCESSIBILITY
+   ========================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+
+  .about-story-card {
+    transform: none !important;
+
+    opacity: 1 !important;
+
+    filter: none !important;
+  }
+
+}
+
+/* =========================================================
+   ABOUT STORY - FORCE SCROLLING SPACE
+   ========================================================= */
+
+.about-story {
+  min-height: 260vh !important;
+}
+
+.about-story-layout {
+  min-height: 230vh !important;
+}
+
+.about-story-cards {
+  min-height: 210vh !important;
+
+  justify-content: flex-start;
+}
+
+.about-story-card {
+  min-height: 380px;
+}
+
+/* =========================================================
+   ABOUT STORY — SOHUB STYLE SCROLL STAGE
+   FINAL OVERRIDE
+   ========================================================= */
+
+
+/* Tall section creates actual scroll distance */
+
+.about-story {
+  position: relative !important;
+
+  min-height: 300vh !important;
+
+  padding: 0 !important;
+
+  overflow: visible !important;
+
+  background:
+    radial-gradient(
+      circle at 8% 30%,
+      rgba(139, 216, 37, 0.08),
+      transparent 30%
+    ),
+    #fbfcf7;
+}
+
+
+/* =========================================================
+   STICKY FULL-SCREEN STAGE
+   ========================================================= */
+
+.about-story-layout {
+  position: sticky !important;
+
+  top: 0 !important;
+
+  width: min(1160px, calc(100% - 40px));
+
+  height: 100vh;
+
+  margin-inline: auto;
+
+  display: grid !important;
+
+  grid-template-columns:
+    minmax(0, 0.82fr)
+    minmax(0, 1.18fr);
+
+  gap: 80px;
+
+  align-items: center !important;
+}
+
+
+/* =========================================================
+   LEFT SIDE
+   ========================================================= */
+
+.about-story-copy {
+  position: relative !important;
+
+  top: auto !important;
+
+  left: auto !important;
+
+  height: auto !important;
+
+  min-height: 0 !important;
+
+  align-self: center !important;
+}
+
+
+.about-story-sticky,
+.about-story-copy.is-pinned .about-story-sticky,
+.about-story-copy.is-ended .about-story-sticky {
+  position: relative !important;
+
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+
+  width: auto !important;
+
+  transform: none !important;
+}
+
+
+/* =========================================================
+   RIGHT CARD STAGE
+   ========================================================= */
+
+.about-story-cards {
+  position: relative !important;
+
+  width: 100%;
+
+  height: 430px;
+
+  min-height: 430px !important;
+
+  padding: 0 !important;
+
+  margin: 0 !important;
+
+  display: block !important;
+
+  perspective: 1200px;
+}
+
+
+/* Every card occupies SAME position */
+
+.about-story-card,
+.about-card-1,
+.about-card-2,
+.about-card-3 {
+  position: absolute !important;
+
+  inset: 0 !important;
+
+  top: 0 !important;
+
+  width: 100%;
+
+  height: 100%;
+
+  min-height: 0 !important;
+
+  margin: 0 !important;
+
+  z-index: var(--z, 1) !important;
+
+  transform:
+    translate3d(
+      0,
+      var(--y, 120px),
+      0
+    )
+    scale(
+      var(--scale, 0.95)
+    ) !important;
+
+  opacity:
+    var(--opacity, 0) !important;
+
+  filter:
+    blur(
+      var(--blur, 0px)
+    );
+
+  transform-origin: center center;
+
+  will-change:
+    transform,
+    opacity,
+    filter;
+
+  pointer-events: none;
+
+  transition:
+    box-shadow 0.25s ease,
+    border-color 0.25s ease;
+}
+
+
+/* Current visible card can receive interaction */
+
+.about-story-card[style*="--opacity: 1"] {
+  pointer-events: auto;
+}
+
+
+/* REMOVE previous hover movement */
+
+.about-story-card:hover {
+  transform:
+    translate3d(
+      0,
+      var(--y, 0px),
+      0
+    )
+    scale(
+      var(--scale, 1)
+    ) !important;
+}
+
+
+/* =========================================================
+   CARD POLISH
+   ========================================================= */
+
+.about-story-card {
+  display: grid;
+
+  grid-template-columns:
+    78px minmax(0, 1fr);
+
+  align-items: center;
+
+  gap: 30px;
+
+  padding: 42px;
+
+  overflow: hidden;
+
+  border:
+    1px solid rgba(16, 39, 31, 0.08);
+
+  border-radius: 28px;
+
+  background:
+    linear-gradient(
+      145deg,
+      #ffffff,
+      #f3f9e8
+    );
+
+  box-shadow:
+    0 24px 65px
+    rgba(16, 39, 31, 0.1);
+}
+
+
+.about-card-2 {
+  background:
+    linear-gradient(
+      145deg,
+      #f0f8e3,
+      #ffffff
+    );
+}
+
+
+.about-card-3 {
+  background:
+    linear-gradient(
+      145deg,
+      #ffffff,
+      #eaf6dc
+    );
+}
+
+
+/* =========================================================
+   NUMBER
+   ========================================================= */
+
+.about-card-number {
+  position: absolute;
+
+  top: 28px;
+  right: 32px;
+
+  font-family: Manrope, sans-serif;
+
+  font-size: 68px;
+
+  font-weight: 800;
+
+  line-height: 1;
+
+  color:
+    rgba(72, 125, 45, 0.12);
+}
+
+
+/* =========================================================
+   ICON
+   ========================================================= */
+
+.about-card-icon {
+  width: 72px;
+  height: 72px;
+
+  display: grid;
+  place-items: center;
+
+  border-radius: 20px;
+
+  background:
+    linear-gradient(
+      145deg,
+      #9bea3f,
+      #dff3ba
+    );
+
+  color: #244b1d;
+
+  font-size: 28px;
+
+  font-weight: 800;
+
+  box-shadow:
+    0 12px 30px
+    rgba(120, 195, 48, 0.14);
+}
+
+
+/* =========================================================
+   TEXT
+   ========================================================= */
+
+.about-card-content {
+  min-width: 0;
+
+  opacity: 1 !important;
+
+  transform: none !important;
+}
+
+
+.about-card-content > span {
+  display: block;
+
+  margin-bottom: 14px;
+
+  color: #688065;
+
+  font-size: 10px;
+
+  font-weight: 800;
+
+  letter-spacing: 0.18em;
+}
+
+
+.about-card-content h3 {
+  max-width: 500px;
+
+  margin: 0;
+
+  color: #10251e;
+
+  font-family: Manrope, sans-serif;
+
+  font-size: clamp(30px, 3vw, 44px);
+
+  font-weight: 800;
+
+  line-height: 1.05;
+
+  letter-spacing: -0.04em;
+}
+
+
+.about-card-content p {
+  max-width: 500px;
+
+  margin: 18px 0 0;
+
+  color: #68776f;
+
+  font-size: 15px;
+
+  line-height: 1.65;
+}
+
+
+/* =========================================================
+   MOBILE — NORMAL CARDS
+   ========================================================= */
+
+@media (max-width: 900px) {
+
+  .about-story {
+    min-height: auto !important;
+
+    padding: 75px 0 !important;
+  }
+
+
+  .about-story-layout {
+    position: relative !important;
+
+    top: auto !important;
+
+    height: auto;
+
+    grid-template-columns: 1fr;
+
+    gap: 50px;
+  }
+
+
+  .about-story-cards {
+    height: auto;
+
+    min-height: 0 !important;
+
+    display: grid !important;
+
+    gap: 20px;
+  }
+
+
+  .about-story-card,
+  .about-card-1,
+  .about-card-2,
+  .about-card-3 {
+    position: relative !important;
+
+    inset: auto !important;
+
+    width: 100%;
+
+    height: auto;
+
+    min-height: 280px !important;
+
+    transform: none !important;
+
+    opacity: 1 !important;
+
+    filter: none !important;
+
+    pointer-events: auto;
+  }
+
+}
+
+/* =========================================================
+   ABOUT STORY - FORCE DESKTOP CARD STACKING
+   ========================================================= */
+
+@media (min-width: 901px) {
+
+  .about-story-cards {
+    position: relative !important;
+    display: block !important;
+    height: 430px !important;
+    min-height: 430px !important;
+  }
+
+  .about-story-card,
+  .about-card-1,
+  .about-card-2,
+  .about-card-3 {
+    position: absolute !important;
+
+    top: 0 !important;
+    right: 0 !important;
+    bottom: auto !important;
+    left: 0 !important;
+
+    width: 100% !important;
+    height: 430px !important;
+
+    margin: 0 !important;
+  }
+
+}
+
+/* =========================================================
+   ABOUT STORY - KEEP LEFT CONTENT VISIBLE
+   ========================================================= */
+
+@media (min-width: 901px) {
+
+  .about-story-layout {
+    align-items: center !important;
+  }
+
+  .about-story-copy {
+    position: relative !important;
+
+    display: block !important;
+
+    visibility: visible !important;
+
+    opacity: 1 !important;
+
+    transform: none !important;
+
+    top: auto !important;
+    left: auto !important;
+    bottom: auto !important;
+
+    height: auto !important;
+    min-height: 0 !important;
+
+    align-self: center !important;
+
+    z-index: 20 !important;
+  }
+
+  .about-story-sticky {
+    position: relative !important;
+
+    display: block !important;
+
+    visibility: visible !important;
+
+    opacity: 1 !important;
+
+    transform: none !important;
+
+    top: auto !important;
+    left: auto !important;
+    bottom: auto !important;
+
+    width: 100% !important;
+
+    z-index: 20 !important;
+  }
+
+}
+
+/* =========================================================
+   ABOUT STORY - PIN THE ENTIRE STAGE
+   ========================================================= */
+
+@media (min-width: 901px) {
+
+  .about-story {
+    position: relative !important;
+    min-height: 300vh !important;
+    overflow: visible !important;
+  }
+
+  .about-story-layout {
+    position: sticky !important;
+    top: 0 !important;
+
+    height: 100vh !important;
+
+    display: grid !important;
+
+    grid-template-columns:
+      minmax(0, 0.82fr)
+      minmax(0, 1.18fr);
+
+    gap: 80px;
+
+    align-items: center !important;
+
+    overflow: visible !important;
+  }
+
+  .about-story-copy {
+    position: relative !important;
+
+    top: auto !important;
+    left: auto !important;
+    bottom: auto !important;
+
+    display: block !important;
+
+    opacity: 1 !important;
+    visibility: visible !important;
+
+    transform: none !important;
+
+    height: auto !important;
+    min-height: 0 !important;
+
+    align-self: center !important;
+
+    z-index: 50 !important;
+  }
+
+  .about-story-sticky,
+  .about-story-copy.is-pinned .about-story-sticky,
+  .about-story-copy.is-ended .about-story-sticky {
+    position: relative !important;
+
+    top: auto !important;
+    left: auto !important;
+    bottom: auto !important;
+
+    width: 100% !important;
+
+    opacity: 1 !important;
+    visibility: visible !important;
+
+    transform: none !important;
+  }
+
+}
+
+/* =========================================================
+   ABOUT STORY - STAGE VIEWPORT ALIGNMENT
+   ========================================================= */
+
+@media (min-width: 901px) {
+
+  .about-story-layout {
+    top: 72px !important;
+
+    height: calc(100vh - 72px) !important;
+
+    align-items: center !important;
+  }
+
+}
+
+/* =========================================================
+   ABOUT STORY - REMOVE EXCESS EMPTY SPACE
+   ========================================================= */
+
+.about-story {
+  min-height: auto !important;
+  height: auto !important;
+
+  padding-top: 70px !important;
+  padding-bottom: 90px !important;
+}
+
+.about-story-layout {
+  min-height: 0 !important;
+  height: auto !important;
+}
+
+/* =========================================================
+   ABOUT STORY - REMOVE TOP EMPTY SPACE
+   ========================================================= */
+
+@media (min-width: 901px) {
+
+  .about-story-layout {
+    align-items: start !important;
+
+    padding-top: 70px !important;
+
+    box-sizing: border-box;
+  }
+
+  .about-story-copy {
+    align-self: start !important;
+  }
+
+  .about-story-cards {
+    align-self: start !important;
+  }
+
+}
+
+/* =========================================================
+   CTA -> ABOUT SPACING FIX
+   ========================================================= */
+
+.home-cta-section {
+  padding-bottom: 24px !important;
+}
+
+.about-story {
+  margin-top: 0 !important;
+  padding-top: 28px !important;
+}
+
+@media (min-width: 901px) {
+  .about-story-layout {
+    padding-top: 28px !important;
+  }
+}
