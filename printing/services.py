@@ -1,17 +1,19 @@
 import logging
 import secrets
+import time
 import uuid
+from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 
 from django.conf import settings
 from django.core.files.storage import default_storage
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
 from .conversion import OFFICE_EXTENSIONS, ConversionError, convert_office_file
-from .models import PrintJob, Shop
+from .models import PrintJob, PrintSubmission, Shop
 from .preview import delete_preview_artifacts
 from .pricing import actual_print_snapshot, pricing_snapshot
 
@@ -34,138 +36,299 @@ class ShopUnavailable(UploadFailed):
     pass
 
 
-def create_print_jobs(*, form, shop):
-    """Save the validated selection together, retaining each job's file lifecycle."""
-    batch = uuid.uuid4()
+class SubmissionInProgress(UploadFailed):
+    pass
+
+
+@dataclass
+class PreparedPrintFile:
+    job_uuid: uuid.UUID
+    original_filename: str
+    object_key: str
+    file_type: str
+    file_size: int
+    price: dict
+
+
+@dataclass
+class PreparedPrintBatch:
+    files: list[PreparedPrintFile] = field(default_factory=list)
+    staged_keys: list[str] = field(default_factory=list)
+    originals_to_delete: list[str] = field(default_factory=list)
+
+
+def new_batch_deadline():
+    return time.monotonic() + settings.PRINT_BATCH_PROCESSING_TIMEOUT_SECONDS
+
+
+def _remaining_conversion_timeout(deadline):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise ConversionError("The documents took too long to process. Try uploading PDFs instead.")
+    return min(settings.OFFICE_CONVERSION_TIMEOUT_SECONDS, remaining)
+
+
+def _check_batch_deadline(deadline):
+    if deadline - time.monotonic() <= 0:
+        raise ConversionError("The documents took too long to process. Try uploading PDFs instead.")
+
+
+def _delete_staged_files(keys):
+    for key in keys:
+        try:
+            default_storage.delete(key)
+        except Exception:
+            logger.exception("Could not remove uncommitted print file", extra={"object_key": key})
+
+
+def delete_replaced_uploads(keys):
+    for key in keys:
+        try:
+            default_storage.delete(key)
+        except Exception:
+            logger.exception("Could not remove replaced upload source", extra={"object_key": key})
+
+
+def _prepare_saved_file(*, job_uuid, filename, file_type, file_size, object_key,
+                        preferences, tiers, deadline):
+    _check_batch_deadline(deadline)
+    with default_storage.open(object_key, "rb") as source:
+        price = pricing_snapshot(
+            file_type=file_type,
+            source=source,
+            page_range=preferences["page_range"],
+            copies=preferences["copies"],
+            tiers=tiers,
+        )
+    _check_batch_deadline(deadline)
+    return PreparedPrintFile(
+        job_uuid=job_uuid,
+        original_filename=filename,
+        object_key=object_key,
+        file_type=file_type,
+        file_size=file_size,
+        price=price,
+    )
+
+
+def prepare_print_files(*, form, shop, deadline=None):
+    """Convert, stage, and price direct uploads without opening a transaction."""
+    deadline = deadline or new_batch_deadline()
+    batch = PreparedPrintBatch()
+    preferences = {name: form.cleaned_data[name] for name in (
+        "customer_name", "color_mode", "copies", "paper_size", "print_side",
+        "page_range", "orientation", "comment",
+    )}
+    tiers = list(shop.pricing_tiers.all())
+    try:
+        uploads = [
+            (uploaded, Path(uploaded.name).name[:255], uuid.uuid4())
+            for uploaded in form.documents
+        ]
+        for uploaded, filename, job_uuid in uploads:
+            _check_batch_deadline(deadline)
+            is_office = Path(filename).suffix.lower() in OFFICE_EXTENSIONS
+            stored_file = (
+                convert_office_file(
+                    uploaded,
+                    filename,
+                    timeout=_remaining_conversion_timeout(deadline),
+                )
+                if is_office else uploaded
+            )
+            _check_batch_deadline(deadline)
+            file_type = "pdf" if is_office else Path(filename).suffix.lower().lstrip(".")
+            object_key = default_storage.save(
+                f"printjobs/{job_uuid}/document.{file_type}", stored_file,
+            )
+            batch.staged_keys.append(object_key)
+            batch.files.append(_prepare_saved_file(
+                job_uuid=job_uuid,
+                filename=filename,
+                file_type=file_type,
+                file_size=stored_file.size,
+                object_key=object_key,
+                preferences=preferences,
+                tiers=tiers,
+                deadline=deadline,
+            ))
+        return batch
+    except Exception:
+        _delete_staged_files(batch.staged_keys)
+        raise
+
+
+def prepare_print_jobs_from_storage(*, upload, deadline=None):
+    """Prepare verified resumable files without creating rows or holding locks."""
+    deadline = deadline or new_batch_deadline()
+    batch = PreparedPrintBatch()
+    tiers = list(upload.shop.pricing_tiers.all())
+    try:
+        for uploaded_file in upload.files.all():
+            _check_batch_deadline(deadline)
+            filename = uploaded_file.original_filename
+            extension = Path(filename).suffix.lower()
+            file_type = extension.lstrip(".")
+            object_key = uploaded_file.object_key
+            file_size = uploaded_file.file_size
+            if extension in OFFICE_EXTENSIONS:
+                with default_storage.open(object_key, "rb") as source:
+                    converted = convert_office_file(
+                        source,
+                        filename,
+                        timeout=_remaining_conversion_timeout(deadline),
+                    )
+                _check_batch_deadline(deadline)
+                converted_key = default_storage.save(
+                    f"printjobs/{uploaded_file.job_uuid}/prepared/{uuid.uuid4().hex}/document.pdf",
+                    converted,
+                )
+                batch.staged_keys.append(converted_key)
+                batch.originals_to_delete.append(object_key)
+                object_key, file_type, file_size = converted_key, "pdf", converted.size
+            batch.files.append(_prepare_saved_file(
+                job_uuid=uploaded_file.job_uuid,
+                filename=filename,
+                file_type=file_type,
+                file_size=file_size,
+                object_key=object_key,
+                preferences=upload.preferences,
+                tiers=tiers,
+                deadline=deadline,
+            ))
+        return batch
+    except Exception:
+        _delete_staged_files(batch.staged_keys)
+        raise
+
+
+def persist_prepared_jobs(*, prepared, shop, upload_batch, preferences, expires_at):
+    """Write only database rows for files that have already been stored and priced."""
     jobs = []
+    for item in prepared.files:
+        job = PrintJob(
+            uuid=item.job_uuid,
+            **preferences,
+            actual_copies=preferences["copies"],
+            shop=shop,
+            upload_batch=upload_batch,
+            request_code=generate_request_code(),
+            document=item.object_key,
+            original_filename=item.original_filename,
+            file_type=item.file_type,
+            file_size=item.file_size,
+            expires_at=expires_at,
+            **item.price,
+        )
+        job.save()
+        jobs.append(job)
+    return jobs
+
+
+def _reserve_print_submission(*, shop, session_key_hash, submission_token):
+    now = timezone.now()
+    reservation_timeout = timedelta(
+        seconds=max(120, settings.PRINT_BATCH_PROCESSING_TIMEOUT_SECONDS + 60),
+    )
+    lookup = {
+        "shop": shop,
+        "session_key_hash": session_key_hash,
+        "submission_token": submission_token,
+    }
+    try:
+        with transaction.atomic():
+            return PrintSubmission.objects.create(
+                **lookup,
+                expires_at=now + timedelta(days=30),
+            ), True
+    except IntegrityError:
+        with transaction.atomic():
+            submission = PrintSubmission.objects.select_for_update().get(**lookup)
+            if submission.status == PrintSubmission.Status.COMPLETED:
+                return submission, False
+            if (submission.status == PrintSubmission.Status.PROCESSING
+                    and submission.updated_at > now - reservation_timeout):
+                raise SubmissionInProgress("This print request is already being processed. Please retry shortly.")
+            submission.status = PrintSubmission.Status.PROCESSING
+            submission.first_job = None
+            submission.upload_batch = uuid.uuid4()
+            submission.expires_at = now + timedelta(days=30)
+            submission.save(update_fields=[
+                "status", "first_job", "upload_batch", "expires_at", "updated_at",
+            ])
+            return submission, True
+
+
+def _mark_submission_failed(submission, upload_batch):
+    if submission is not None:
+        PrintSubmission.objects.filter(
+            pk=submission.pk,
+            upload_batch=upload_batch,
+            status=PrintSubmission.Status.PROCESSING,
+        ).update(status=PrintSubmission.Status.FAILED, updated_at=timezone.now())
+
+
+def create_print_jobs(*, form, shop, session_key_hash=None):
+    """Prepare files without locks, then persist the batch after rechecking the shop."""
     preferences = {name: form.cleaned_data[name] for name in (
         "customer_name", "color_mode", "copies", "paper_size", "print_side",
         "page_range", "orientation", "comment",
     )}
     preferences["request_metadata"] = form.request_metadata
-    expires_at = timezone.now() + timedelta(minutes=settings.PRINT_JOB_EXPIRY_MINUTES)
-    tiers = list(shop.pricing_tiers.all())
+    submission = None
+    if session_key_hash and form.cleaned_data.get("submission_token"):
+        submission, owns_reservation = _reserve_print_submission(
+            shop=shop,
+            session_key_hash=session_key_hash,
+            submission_token=form.cleaned_data["submission_token"],
+        )
+        if not owns_reservation:
+            jobs = list(PrintJob.objects.filter(upload_batch=submission.upload_batch).order_by("created_at", "pk"))
+            if jobs:
+                return jobs
+            raise UploadFailed("This print request has already completed.")
+
+    batch = submission.upload_batch if submission else uuid.uuid4()
+    prepared = None
     try:
+        prepared = prepare_print_files(form=form, shop=shop)
+        expires_at = timezone.now() + timedelta(minutes=settings.PRINT_JOB_EXPIRY_MINUTES)
         with transaction.atomic():
+            if submission:
+                locked_submission = PrintSubmission.objects.select_for_update().get(pk=submission.pk)
+                if (locked_submission.status != PrintSubmission.Status.PROCESSING
+                        or locked_submission.upload_batch != batch):
+                    raise SubmissionInProgress("This print request is already being processed. Please retry shortly.")
             locked_shop = Shop.objects.select_for_update().get(pk=shop.pk)
             if (locked_shop.status != Shop.Status.ACTIVE or not locked_shop.is_active
                     or not locked_shop.accepting_jobs):
                 raise ShopUnavailable("This shop is no longer accepting print requests.")
-            for uploaded in form.documents:
-                filename = Path(uploaded.name).name[:255]
-                stored_file = (
-                    convert_office_file(uploaded, filename)
-                    if Path(filename).suffix.lower() in OFFICE_EXTENSIONS else uploaded
-                )
-                stored_type = (
-                    "pdf" if stored_file is not uploaded
-                    else Path(filename).suffix.lower().lstrip(".")
-                )
-                price = pricing_snapshot(
-                    file_type=stored_type,
-                    source=stored_file,
-                    page_range=preferences["page_range"],
-                    copies=preferences["copies"],
-                    tiers=tiers,
-                )
-                job = PrintJob(
-                    **preferences, actual_copies=preferences["copies"], shop=shop, upload_batch=batch,
-                    request_code=generate_request_code(), document=stored_file,
-                    original_filename=filename, file_type=stored_type,
-                    file_size=stored_file.size, expires_at=expires_at, **price,
-                )
-                jobs.append(job)
-                job.save()
-    except ShopUnavailable:
-        raise
-    except Exception as exc:
-        # Database rollback does not roll back private storage writes.
-        for job in jobs:
-            if job.document and job.document._committed:
-                try:
-                    job.document.storage.delete(job.document.name)
-                except Exception:
-                    logger.exception("Failed to remove rolled-back upload", extra={"job_uuid": str(job.uuid)})
-        logger.exception("Print upload batch failed", extra={"shop_id": shop.pk})
-        raise UploadFailed(str(exc) if isinstance(exc, ConversionError) else "") from exc
-    for job in jobs:
-        logger.info("Print file uploaded and job created", extra={"job_uuid": str(job.uuid), "shop_id": shop.pk})
-    return jobs
-
-
-def create_print_jobs_from_storage(*, upload):
-    """Create jobs for a verified resumable upload without copying its objects."""
-    jobs = []
-    expires_at = timezone.now() + timedelta(minutes=settings.PRINT_JOB_EXPIRY_MINUTES)
-    tiers = list(upload.shop.pricing_tiers.all())
-    converted_keys = []
-    originals_to_delete = []
-    try:
-        for uploaded_file in upload.files.all():
-            filename = uploaded_file.original_filename
-            file_type = Path(filename).suffix.lower().lstrip(".")
-            object_key = uploaded_file.object_key
-            file_size = uploaded_file.file_size
-            if Path(filename).suffix.lower() in OFFICE_EXTENSIONS:
-                with default_storage.open(object_key, "rb") as source:
-                    converted = convert_office_file(source, filename)
-                converted_key = default_storage.save(f"printjobs/{uploaded_file.job_uuid}/document.pdf", converted)
-                converted_keys.append(converted_key)
-                originals_to_delete.append(object_key)
-                object_key, file_type, file_size = converted_key, "pdf", converted.size
-            job = PrintJob(
-                uuid=uploaded_file.job_uuid,
-                **upload.preferences,
-                actual_copies=upload.preferences["copies"],
-                shop=upload.shop,
-                upload_batch=upload.upload_batch,
-                request_code=generate_request_code(),
-                document=object_key,
-                original_filename=filename,
-                file_type=file_type,
-                file_size=file_size,
+            jobs = persist_prepared_jobs(
+                prepared=prepared,
+                shop=locked_shop,
+                upload_batch=batch,
+                preferences=preferences,
                 expires_at=expires_at,
             )
-            job.save()
-            try:
-                with job.document.storage.open(job.document.name, "rb") as source:
-                    price = pricing_snapshot(
-                        file_type=job.file_type,
-                        source=source,
-                        page_range=job.page_range,
-                        copies=job.copies,
-                        tiers=tiers,
-                    )
-                for field, value in price.items():
-                    setattr(job, field, value)
-                job.save(update_fields=[*price, "updated_at"])
-            except Exception:
-                logger.exception(
-                    "Could not calculate print job pricing",
-                    extra={"job_uuid": str(job.uuid), "shop_id": upload.shop_id},
-                )
-            jobs.append(job)
-    except Exception:
-        for key in converted_keys:
-            try:
-                default_storage.delete(key)
-            except Exception:
-                logger.exception("Could not remove failed converted upload", extra={"object_key": key})
+            if submission:
+                locked_submission.status = PrintSubmission.Status.COMPLETED
+                locked_submission.first_job = jobs[0]
+                locked_submission.save(update_fields=["status", "first_job", "updated_at"])
+    except ShopUnavailable:
+        _delete_staged_files(prepared.staged_keys if prepared else [])
+        _mark_submission_failed(submission, batch)
         raise
+    except SubmissionInProgress:
+        _delete_staged_files(prepared.staged_keys if prepared else [])
+        raise
+    except Exception as exc:
+        _delete_staged_files(prepared.staged_keys if prepared else [])
+        _mark_submission_failed(submission, batch)
+        logger.exception("Print upload batch failed", extra={"shop_id": shop.pk})
+        raise UploadFailed(str(exc) if isinstance(exc, ConversionError) else "") from exc
 
-    def remove_originals():
-        for key in originals_to_delete:
-            try:
-                default_storage.delete(key)
-            except Exception:
-                logger.exception("Could not remove converted upload source", extra={"object_key": key})
-
-    transaction.on_commit(remove_originals)
     for job in jobs:
-        logger.info(
-            "Resumable print file verified and job created",
-            extra={"job_uuid": str(job.uuid), "shop_id": upload.shop_id},
-        )
+        logger.info("Print file uploaded and job created", extra={"job_uuid": str(job.uuid), "shop_id": shop.pk})
     return jobs
 
 

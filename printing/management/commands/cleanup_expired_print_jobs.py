@@ -1,11 +1,9 @@
-from datetime import timedelta
-
 from django.core.management.base import BaseCommand
 from django.db.models import Q
 from django.utils import timezone
 
-from printing.models import ResumableUpload
-from printing.resumable import abort_upload, resumable_uploads_enabled
+from printing.models import PrintSubmission, ResumableUpload
+from printing.resumable import abort_upload, completion_stale_after, resumable_uploads_enabled
 from printing.services import expire_stale_print_jobs
 
 
@@ -15,9 +13,10 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         expired, failed = expire_stale_print_jobs()
         now = timezone.now()
+        PrintSubmission.objects.filter(expires_at__lte=now).delete()
         stale_uploads = ResumableUpload.objects.filter(expires_at__lte=now).filter(
             Q(status=ResumableUpload.Status.UPLOADING)
-            | Q(status=ResumableUpload.Status.COMPLETING, updated_at__lte=now - timedelta(minutes=2))
+            | Q(status=ResumableUpload.Status.COMPLETING, updated_at__lte=now - completion_stale_after())
         )
         aborted = 0
         if resumable_uploads_enabled():

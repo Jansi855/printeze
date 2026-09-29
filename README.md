@@ -109,6 +109,7 @@ Copy `.env.example` to `.env`. Important settings include:
 - `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_STORAGE_BUCKET_NAME`, `AWS_S3_ENDPOINT_URL`, `AWS_S3_REGION_NAME`, and `AWS_S3_ADDRESSING_STYLE`: supplied by the chosen private S3-compatible storage provider.
 - `MAX_UPLOAD_SIZE_MB`: defaults to 20.
 - `MAX_UPLOAD_FILES`: defaults to 10 files in one request.
+- `PRINT_BATCH_PROCESSING_TIMEOUT_SECONDS`: maximum preparation budget for one upload batch; defaults to 90 seconds.
 - `RESUMABLE_UPLOADS_ENABLED`: defaults to `False`; enable it only after bucket CORS is configured.
 - `PRINT_JOB_EXPIRY_MINUTES`: defaults to 60.
 - `DEFAULT_FROM_EMAIL`: sender used by approval, invitation, and password-reset messages.
@@ -148,7 +149,7 @@ Browser security has real limits: screenshots, developer tools, browser internal
 - JPG, JPEG, PNG: protected preview and aspect-ratio-preserving print output
 - DOC, DOCX, PPT, and PPTX: converted to PDF on upload, then use the protected PDF preview and print routes. The original filename remains visible on the request; the uploaded Office source is removed after conversion.
 
-Office conversion requires LibreOffice Writer and Impress (`soffice` or `libreoffice`) on every application worker. Set `SOFFICE_BINARY` to an executable path if it is not on `PATH`. Conversion has a 60-second timeout by default (`OFFICE_CONVERSION_TIMEOUT_SECONDS`), uses a temporary profile per request, and rejects empty or oversized PDF output. The deployment script checks that the binary is present before updating the service.
+Office conversion requires LibreOffice Writer and Impress (`soffice` or `libreoffice`) on every application worker. Set `SOFFICE_BINARY` to an executable path if it is not on `PATH`. Each conversion has a 60-second timeout by default (`OFFICE_CONVERSION_TIMEOUT_SECONDS`), and the full file preparation batch has a shared 90-second budget by default (`PRINT_BATCH_PROCESSING_TIMEOUT_SECONDS`). Conversion uses a temporary profile per request and rejects empty or oversized PDF output. The deployment script checks that the binary is present before updating the service.
 
 ## Expiry cleanup
 
@@ -241,6 +242,7 @@ AWS_S3_REGION_NAME=auto
 AWS_S3_ADDRESSING_STYLE=path
 MAX_UPLOAD_SIZE_MB=20
 MAX_UPLOAD_FILES=10
+PRINT_BATCH_PROCESSING_TIMEOUT_SECONDS=90
 RESUMABLE_UPLOADS_ENABLED=False
 PRINT_JOB_EXPIRY_MINUTES=60
 SECURE_SSL_REDIRECT=False
@@ -282,6 +284,7 @@ AWS_S3_REGION_NAME=auto
 AWS_S3_ADDRESSING_STYLE=path
 MAX_UPLOAD_SIZE_MB=20
 MAX_UPLOAD_FILES=10
+PRINT_BATCH_PROCESSING_TIMEOUT_SECONDS=90
 RESUMABLE_UPLOADS_ENABLED=True
 PRINT_JOB_EXPIRY_MINUTES=60
 DIRECT_OBJECT_DELIVERY_ENABLED=True

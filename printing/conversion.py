@@ -19,7 +19,7 @@ class ConversionError(Exception):
     pass
 
 
-def convert_office_file(source, filename):
+def convert_office_file(source, filename, *, timeout=None):
     """Return a printable PDF, without depending on a storage backend's path()."""
     extension = Path(filename).suffix.lower()
     if extension not in OFFICE_EXTENSIONS:
@@ -44,7 +44,10 @@ def convert_office_file(source, filename):
                 command,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
-                timeout=settings.OFFICE_CONVERSION_TIMEOUT_SECONDS,
+                timeout=(
+                    settings.OFFICE_CONVERSION_TIMEOUT_SECONDS
+                    if timeout is None else timeout
+                ),
                 check=False,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:

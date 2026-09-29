@@ -251,6 +251,29 @@ class PrintJob(models.Model):
         return self.expires_at <= timezone.now()
 
 
+class PrintSubmission(models.Model):
+    class Status(models.TextChoices):
+        PROCESSING = "PROCESSING", "Processing"
+        COMPLETED = "COMPLETED", "Completed"
+        FAILED = "FAILED", "Failed"
+
+    shop = models.ForeignKey(Shop, on_delete=models.CASCADE, related_name="print_submissions")
+    session_key_hash = models.CharField(max_length=64)
+    submission_token = models.CharField(max_length=64)
+    upload_batch = models.UUIDField(default=uuidlib.uuid4, editable=False, db_index=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PROCESSING, db_index=True)
+    first_job = models.ForeignKey(PrintJob, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    expires_at = models.DateTimeField(db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=["shop", "session_key_hash", "submission_token"],
+            name="unique_print_submission_token",
+        )]
+
+
 class ResumableUpload(models.Model):
     class Status(models.TextChoices):
         UPLOADING = "UPLOADING", "Uploading"
