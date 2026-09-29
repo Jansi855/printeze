@@ -7,19 +7,7 @@ const vm = require('node:vm');
 const source = readFileSync(join(__dirname, '../static/js/otp-payment.js'), 'utf8');
 
 function setup(clipboard, device = {}) {
-  const payLink = {
-    href: 'upi://pay?pa=print.shop%40bank',
-    addEventListener(_event, handler) { this.handler = handler; },
-    click() {
-      const event = { prevented: false, preventDefault() { this.prevented = true; } };
-      this.handler?.(event);
-      return event;
-    },
-  };
-  const paymentDetails = {
-    open: false,
-    scrollIntoView() { this.scrolled = true; },
-  };
+  const payLink = { href: 'upi://pay?pa=print.shop%40bank' };
   const copyButton = { addEventListener(_event, handler) { this.click = handler; } };
   const upiId = {
     value: 'print.shop@bank',
@@ -29,7 +17,6 @@ function setup(clipboard, device = {}) {
   const status = { textContent: '' };
   const elements = {
     'pay-with-upi': payLink,
-    'payment-details': paymentDetails,
     'copy-upi-id': copyButton,
     'shop-upi-id': upiId,
     'copy-upi-status': status,
@@ -39,26 +26,22 @@ function setup(clipboard, device = {}) {
     getElementById(id) { return elements[id]; },
   };
   vm.runInNewContext(source, { document, navigator: { clipboard, ...device } });
-  return { payLink, paymentDetails, copyButton, upiId, status };
+  return { payLink, copyButton, upiId, status };
 }
 
-test('payment link keeps its direct action on Android', () => {
+test('payment link keeps the generic UPI URL on Android', () => {
   const ui = setup(undefined, { userAgent: 'Mozilla/5.0 (Linux; Android 14)' });
-  assert.equal(ui.payLink.click().prevented, false);
-  assert.equal(ui.paymentDetails.open, false);
+  assert.equal(ui.payLink.href, 'upi://pay?pa=print.shop%40bank');
 });
 
-test('payment link reveals the UPI ID before handing off on iPhone', () => {
+test('payment link opens Google Pay directly on iPhone', () => {
   const ui = setup(undefined, { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' });
-  assert.equal(ui.payLink.click().prevented, true);
-  assert.equal(ui.paymentDetails.open, true);
-  assert.equal(ui.paymentDetails.scrolled, true);
+  assert.equal(ui.payLink.href, 'gpay://upi/pay?pa=print.shop%40bank');
 });
 
-test('payment link also reveals the UPI ID on desktop-mode iPad', () => {
+test('payment link opens Google Pay directly on desktop-mode iPad', () => {
   const ui = setup(undefined, { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X)', platform: 'MacIntel', maxTouchPoints: 5 });
-  assert.equal(ui.payLink.click().prevented, true);
-  assert.equal(ui.paymentDetails.open, true);
+  assert.equal(ui.payLink.href, 'gpay://upi/pay?pa=print.shop%40bank');
 });
 
 test('copies the UPI ID', async () => {

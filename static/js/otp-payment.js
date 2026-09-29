@@ -1,18 +1,13 @@
 document.addEventListener('DOMContentLoaded', () => {
   const payLink = document.getElementById('pay-with-upi');
-  const paymentDetails = document.getElementById('payment-details');
   const copyButton = document.getElementById('copy-upi-id');
   const upiId = document.getElementById('shop-upi-id');
   const status = document.getElementById('copy-upi-status');
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent || '')
     || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-  if (payLink && paymentDetails && isIOS) {
-    payLink.addEventListener('click', (event) => {
-      event.preventDefault();
-      paymentDetails.open = true;
-      paymentDetails.scrollIntoView({ block: 'nearest' });
-    });
+  if (payLink && isIOS && payLink.href.startsWith('upi://pay?')) {
+    payLink.href = payLink.href.replace('upi://pay?', 'gpay://upi/pay?');
   }
 
   if (!copyButton || !upiId || !status) return;
