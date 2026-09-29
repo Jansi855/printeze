@@ -7,6 +7,7 @@ from pathlib import Path
 from django.conf import settings
 from django.core.files.storage import default_storage
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from .conversion import OFFICE_EXTENSIONS, ConversionError, convert_office_file
@@ -250,6 +251,48 @@ def adjust_print_details(job, user, copies, reason="", expected_updated_at=None,
         "reason": reason, "adjusted_at": timezone.now().isoformat(), "adjusted_by": user.pk,
     })
     return job
+
+
+def expire_stale_print_jobs(queryset=None, *, retry_deletion=True):
+    jobs = queryset if queryset is not None else PrintJob.objects.all()
+    stale = Q(
+        status__in=[PrintJob.Status.PENDING, PrintJob.Status.PRINTING, PrintJob.Status.FAILED],
+        expires_at__lte=timezone.now(),
+    )
+    if retry_deletion:
+        stale |= Q(status=PrintJob.Status.EXPIRED, document__gt="")
+
+    expired = failed = 0
+    for job_id in jobs.filter(stale).order_by("expires_at").values_list("pk", flat=True).iterator():
+        transitioned, deletion_failed = _expire_stale_print_job(
+            job_id, retry_deletion=retry_deletion
+        )
+        expired += transitioned
+        failed += deletion_failed
+    return expired, failed
+
+
+@transaction.atomic
+def _expire_stale_print_job(job_id, *, retry_deletion):
+    job = PrintJob.objects.select_for_update().select_related("shop").get(pk=job_id)
+    transitioned = (
+        job.status in {PrintJob.Status.PENDING, PrintJob.Status.PRINTING, PrintJob.Status.FAILED}
+        and job.expires_at <= timezone.now()
+    )
+    retry = retry_deletion and job.status == PrintJob.Status.EXPIRED and bool(job.document)
+    if not transitioned and not retry:
+        return 0, 0
+
+    if transitioned:
+        job.status = PrintJob.Status.EXPIRED
+        job.save(update_fields=["status", "updated_at"])
+        from business.services import audit
+
+        audit("JOB_EXPIRED", shop=job.shop, obj=job, metadata={"request_code": job.request_code})
+
+    if not terminate_print_job(job, PrintJob.Status.EXPIRED):
+        return int(transitioned), 1
+    return int(transitioned), 0
 
 
 @transaction.atomic

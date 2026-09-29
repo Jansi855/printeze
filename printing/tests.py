@@ -655,6 +655,25 @@ class PrintJobFlowTests(TestCase):
         self.assertFalse(job.document.storage.exists(artifact))
         call_command("cleanup_expired_print_jobs")
 
+    def test_expiry_revokes_job_when_cleanup_fails_and_retries_file_deletion(self):
+        job = self.create_job(expires_at=timezone.now() - timedelta(minutes=1))
+        original_name = job.document.name
+
+        with patch(
+            "printing.services.delete_preview_artifacts",
+            side_effect=[False, True],
+        ):
+            call_command("cleanup_expired_print_jobs")
+            job.refresh_from_db()
+            self.assertEqual(job.status, PrintJob.Status.EXPIRED)
+            self.assertTrue(job.document.storage.exists(original_name))
+
+            call_command("cleanup_expired_print_jobs")
+
+        job.refresh_from_db()
+        self.assertEqual(job.status, PrintJob.Status.EXPIRED)
+        self.assertFalse(job.document)
+
     def test_missing_already_deleted_file_does_not_crash_cleanup(self):
         job = self.create_job(expires_at=timezone.now() - timedelta(minutes=1))
         os.remove(job.document.path)

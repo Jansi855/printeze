@@ -138,7 +138,7 @@ The database stores metadata, not file blobs. Uploads use random UUID paths such
 
 The default local filesystem backend is for development. Production can switch to a private S3-compatible object storage backend through Django's storage API without changing print-job business logic. Configure that backend in `FILE_STORAGE_BACKEND` and provide its documented credentials as environment variables. Run `python manage.py configure_upload_cors` once after setting `SITE_URL` and `CSRF_TRUSTED_ORIGINS`; the storage credential needs permission to update bucket CORS. Then set `RESUMABLE_UPLOADS_ENABLED=True` to use resumable 5 MiB multipart transfers directly from the browser. Until both steps are complete, the original server upload remains active.
 
-Completing, cancelling, or expiring a request first removes generated preview artifacts and then the original. The job reaches its terminal status only after deletion succeeds. Printeze removes intentional download paths and minimizes persistent document exposure during the printing workflow.
+Completing and cancelling a request remove generated preview artifacts and the original before changing the status. Expiration revokes a job as soon as its deadline passes, then cleanup removes the artifacts and retries failed deletions. Expired jobs remain unavailable while storage cleanup is retrying.
 
 Browser security has real limits: screenshots, developer tools, browser internals, operating-system caches, print spool files, screen recording, virtual printers, and determined reproduction of visible information cannot be prevented by a normal web application. Printeze does not claim otherwise and does not rely on disabling right-click or keyboard shortcuts as a security boundary.
 
@@ -152,7 +152,7 @@ Office conversion requires LibreOffice Writer and Impress (`soffice` or `libreof
 
 ## Expiry cleanup
 
-Run this command regularly (for example, every five minutes using the host scheduler):
+Print jobs expire after 60 minutes by default (`PRINT_JOB_EXPIRY_MINUTES`). The EC2 deployment installs a systemd timer that runs cleanup every five minutes, deleting expired files and marking their jobs expired. Expired jobs become unavailable at the 60-minute mark; their files are removed on the next cleanup run. Local development and other hosts must schedule this command themselves:
 
 ```bash
 python manage.py cleanup_expired_print_jobs
@@ -319,13 +319,13 @@ DJANGO_SUPERUSER_PASSWORD=<strong-production-password>
 
 After the first successful deployment, remove `DJANGO_SUPERUSER_PASSWORD` and set `CREATE_SUPERUSER=False` (or remove it). Later builds remain safe: when disabled the command does nothing, and when the requested superuser already exists it exits successfully without changing the password. No web bootstrap route exists.
 
-Run the expiry command periodically with any scheduler or cron service:
+The EC2 deploy script installs and starts `printezy-cleanup.timer`. To run cleanup on local development or another host, schedule:
 
 ```bash
 python manage.py cleanup_expired_print_jobs
 ```
 
-It is the authoritative cleanup process for expired documents and preview artifacts; no provider-specific scheduler is embedded in the application.
+The command is safe to run repeatedly and is the authoritative cleanup process for expired documents and preview artifacts. On EC2, inspect the schedule with `systemctl list-timers printezy-cleanup.timer` and command output with `journalctl -u printezy-cleanup.service`.
 
 ### External services still to create
 
@@ -374,8 +374,9 @@ The EC2 host fingerprint is pinned in the workflow through Appleboy's
 `fingerprint` input, so a separate `EC2_KNOWN_HOSTS` secret is not required.
 
 The deployment preserves `.env`, `.venv`, `media/`, `staticfiles/`, and the
-geocoding cache on EC2. The deploy user needs passwordless `sudo` access only
-for `nginx -t` and restarting/checking the `printezy` systemd service. The
+geocoding cache on EC2. The deploy user needs passwordless `sudo` access to
+install the cleanup systemd units, reload systemd, enable/check the cleanup
+timer, run `nginx -t`, and restart/check the `printezy` systemd service. The
 workflow serializes production deployments so two releases cannot overlap;
 the server script also takes a host-side lock. Deployment stops if the server
 checkout is dirty or the requested release is not a fast-forward.

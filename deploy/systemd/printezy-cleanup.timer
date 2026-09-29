@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Printeze job cleanup every five minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+AccuracySec=1s
+Unit=printezy-cleanup.service
+
+[Install]
+WantedBy=timers.target
