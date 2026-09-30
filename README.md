@@ -398,6 +398,37 @@ Do not overwrite the production `.env`. Production still needs owner-supplied SM
 
 The internal Django package remains `printezy` (`printezy.settings`, `printezy.wsgi`, and `printezy.asgi`) to avoid breaking imports and service configuration. Historical migration state and the `printezy_actions` related name are also retained. Internal cache keys, local test prefixes, sample database names, the existing `printezy` systemd unit, and the legacy QR download filename remain compatible technical identifiers; customer-facing branding is **Printeze**.
 
+## Shop settings improvements (issue #21)
+
+Operating hours include a **Copy to all** button on each day. It copies that
+day's closed/open state and opening/closing times to the other days; changes
+take effect when **Save changes** is pressed. Desktop settings navigation and
+navigation stays visible while scrolling the page. All settings sections appear
+in one continuous page without internal scroll panes. The header's save button
+applies every section, and successful saves show a dismissible toast.
+
+New primary, alternate, registration, and account contact entries require
+exactly ten ASCII digits, without spaces or a country code. Alternate contact
+is optional and must differ from the primary shop contact. Existing Indian
+contacts are shown as ten local digits when editing. Registered mobile login
+identifiers retain their existing canonical storage and accepted login formats.
+Legacy contacts that cannot be displayed as ten local digits must be corrected
+when editing the settings; existing records are not silently rewritten.
+
+Pricing tiers can be default rates for all prints or rates for a specific
+BW/Colour and A4/A3 combination. Select both dimensions for a specific schedule.
+Every schedule starts at one chargeable page and can contain up to twenty
+quantity tiers. A specific schedule replaces the entire default schedule for
+that combination; its tiers are never mixed with default volume discounts.
+Without a matching specific schedule, default rates apply. Without either,
+the price remains unknown. Saved job quotes are preserved, while explicit
+quantity/page corrections use the job's print mode and paper size.
+
+Migration `printing/0017` adds the pricing dimensions with empty defaults, so
+all existing tiers continue to apply to all print combinations. Deploy with
+`python manage.py migrate` and `python manage.py collectstatic --noinput` before
+restarting the application.
+
 ## Actual print quantities and completed accounting
 
 `PrintJob.copies` remains the customer's original requested quantity. `actual_copies`

@@ -745,7 +745,7 @@ class PrintJobFlowTests(TestCase):
             {
                 "full_name": "Final Workflow Owner",
                 "email": "workflow@example.com",
-                "phone": "+919876543211",
+                "phone": "9876543211",
                 "password1": password,
                 "password2": password,
                 "accept_terms": "on",
@@ -768,7 +768,7 @@ class PrintJobFlowTests(TestCase):
                 "city": "Pune",
                 "state": "Maharashtra",
                 "pin_code": "411001",
-                "phone": "+919876543211",
+                "phone": "9876543211",
                 "shop_type": Shop.ShopType.PRINT_SHOP,
                 "description": "End-to-end workflow test",
                 "supports_bw": "on",

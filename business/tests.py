@@ -33,7 +33,7 @@ class BusinessPlatformTests(TestCase):
             {
                 "full_name": "Anita Owner",
                 "email": email,
-                "phone": "+919876543210",
+                "phone": "9876543210",
                 "password1": self.password,
                 "password2": self.password,
                 "accept_terms": "on",
@@ -54,7 +54,7 @@ class BusinessPlatformTests(TestCase):
                 "city": "Pune",
                 "state": "Maharashtra",
                 "pin_code": "411001",
-                "phone": "+919876543210",
+                "phone": "9876543210",
                 "alternate_contact": "",
                 "shop_type": Shop.ShopType.PRINT_SHOP,
                 "description": "Fast local printing",
@@ -116,7 +116,7 @@ class BusinessPlatformTests(TestCase):
         data = {
             "full_name": "Anita Owner",
             "email": "new@example.com",
-            "phone": "+919876543210",
+            "phone": "9876543210",
             "password1": self.password,
             "password2": self.password,
         }
@@ -730,7 +730,15 @@ class BusinessPlatformTests(TestCase):
             data[f"hours-{index}-day_of_week"] = str(opening_hour.day_of_week)
             data[f"hours-{index}-is_closed"] = "on"
         saved = self.client.post(reverse("business:settings"), data)
-        self.assertRedirects(saved, reverse("business:settings"))
+        self.assertRedirects(saved, reverse("business:settings"), fetch_redirect_response=False)
+        confirmation = self.client.get(reverse("business:settings"))
+        self.assertContains(confirmation, 'data-settings-toast')
+        self.assertContains(confirmation, 'Store settings updated.')
+        self.assertNotContains(confirmation, 'settings-save-bar')
+        data["phone"] = "invalid"
+        rejected = self.client.post(reverse("business:settings"), data)
+        self.assertContains(rejected, 'Your changes have not been saved.')
+        self.assertNotContains(rejected, 'data-settings-toast')
         self.assertTrue(
             ShopRequestField.objects.filter(
                 shop=shop, label="Enrollment number", placeholder="2026CS1042"

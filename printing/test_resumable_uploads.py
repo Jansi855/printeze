@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .conversion import ConversionError
-from .models import PrintJob, PrintSubmission, ResumableUpload, Shop
+from .models import PrintJob, PrintSubmission, ResumableUpload, Shop, ShopPricingTier
 
 
 S3_SETTINGS = {
@@ -194,6 +194,23 @@ class ResumableUploadTests(TestCase):
         repeated = self.client.post(started["complete_url"], data="{}", content_type="application/json")
         self.assertEqual(repeated.status_code, 200)
         self.assertEqual(PrintJob.objects.count(), 1)
+
+    def test_resumable_upload_prices_selected_color_and_paper_size(self):
+        from .tests import png_file
+
+        ShopPricingTier.objects.create(shop=self.shop, min_pages=1, rate_per_page='2')
+        ShopPricingTier.objects.create(shop=self.shop, min_pages=1, rate_per_page='20', color_mode='COLOR', paper_size='A3')
+        content = png_file().read()
+        payload = self.payload(name='image.png', size=len(content), content_type='image/png')
+        payload.update(color_mode='COLOR', paper_size='A3')
+        started = self.start(payload).json()
+        self.put_parts(content)
+        with patch('printing.services.default_storage.open', return_value=ContentFile(content)):
+            response = self.client.post(started['complete_url'], data='{}', content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        job = PrintJob.objects.get()
+        self.assertEqual(job.rate_per_page, 20)
+        self.assertEqual(job.estimated_price, 40)
 
     def test_incomplete_upload_can_be_retried_without_creating_a_job(self):
         size = 5 * 1024 * 1024 + 8
