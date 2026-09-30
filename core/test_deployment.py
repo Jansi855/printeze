@@ -29,6 +29,15 @@ class DeploymentConfigurationTests(SimpleTestCase):
         self.assertEqual(config["PORT"], 5432)
         self.assertEqual(config["NAME"], "printezy")
 
+    def test_postgresql_connections_disable_cursors_incompatible_with_transaction_pooling(self):
+        for host in ("db.example.test", "db-pooler.example.test"):
+            with self.subTest(host=host):
+                config = database_config(f"postgresql://demo:password@{host}/printezy")
+                self.assertTrue(config.get("DISABLE_SERVER_SIDE_CURSORS", False))
+
+    def test_sqlite_configuration_keeps_default_cursor_setting(self):
+        self.assertFalse(database_config("").get("DISABLE_SERVER_SIDE_CURSORS", False))
+
     def test_boolean_list_and_integer_parsing(self):
         with patch.dict(os.environ, {"BOOL_VALUE": "False", "LIST_VALUE": " one, two ", "INT_VALUE": "20"}):
             self.assertFalse(env_bool("BOOL_VALUE", True))

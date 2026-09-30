@@ -44,7 +44,12 @@ def env_list(name, default=""):
 
 def database_config(database_url=""):
     url = database_url.strip() or f"sqlite:///{BASE_DIR / 'db.sqlite3'}"
-    return dj_database_url.parse(url, conn_max_age=600, conn_health_checks=True)
+    config = dj_database_url.parse(url, conn_max_age=600, conn_health_checks=True)
+    if config["ENGINE"] == "django.db.backends.postgresql":
+        # Transaction poolers can switch PostgreSQL sessions between cursor
+        # creation and fetching, including during stale-job cleanup.
+        config["DISABLE_SERVER_SIDE_CURSORS"] = True
+    return config
 
 
 S3_STORAGE_BACKENDS = {"storages.backends.s3.S3Storage", "storages.backends.s3boto3.S3Boto3Storage"}
