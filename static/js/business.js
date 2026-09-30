@@ -139,20 +139,15 @@ document.addEventListener("DOMContentLoaded", () => {
   if (consent.classList.contains("consent-invalid")) showError();
 });
 
-// Settings remain one continuous Django form; navigation follows page scrolling.
+// Settings remain one Django form; section navigation only changes visibility.
 document.addEventListener("DOMContentLoaded", () => {
   const form = document.querySelector("#shop-settings");
   if (!form) return;
   const sections = [...form.querySelectorAll(".settings-section")];
   const links = [...form.querySelectorAll(".settings-nav a")];
-  const navigation = form.querySelector(".settings-nav");
-  const sizeNavigation = () => {
-    navigation.style.setProperty("--settings-nav-height", `${navigation.getBoundingClientRect().height}px`);
-  };
-  sizeNavigation();
-  new ResizeObserver(sizeNavigation).observe(navigation);
-  const markSection = id => {
+  const showSection = id => {
     const selected = sections.find(section => section.id === id) || sections[0];
+    sections.forEach(section => { section.hidden = section !== selected; });
     links.forEach(link => {
       if (link.hash === `#${selected.id}`) link.setAttribute("aria-current", "location");
       else link.removeAttribute("aria-current");
@@ -161,28 +156,14 @@ document.addEventListener("DOMContentLoaded", () => {
   links.forEach(link => link.addEventListener("click", event => {
     event.preventDefault();
     history.replaceState(null, "", link.hash);
-    const section = document.getElementById(link.hash.slice(1));
-    markSection(section.id);
-    section.scrollIntoView({block: "start", behavior: "instant"});
-    const heading = section.querySelector("h2");
+    showSection(link.hash.slice(1));
+    const heading = document.getElementById(link.hash.slice(1)).querySelector("h2");
     heading.setAttribute("tabindex", "-1");
     heading.focus({preventScroll: true});
   }));
-  window.addEventListener("hashchange", () => markSection(location.hash.slice(1)));
+  window.addEventListener("hashchange", () => showSection(location.hash.slice(1)));
   const firstError = form.querySelector(".settings-section .errorlist, .settings-section .field-error");
-  const initialSection = firstError?.closest(".settings-section");
-  markSection(initialSection?.id || location.hash.slice(1));
-  if (initialSection) initialSection.scrollIntoView({block: "start", behavior: "instant"});
-  let scrollPending = false;
-  window.addEventListener("scroll", () => {
-    if (scrollPending) return;
-    scrollPending = true;
-    requestAnimationFrame(() => {
-      const current = sections.filter(section => section.getBoundingClientRect().top <= 112).at(-1) || sections[0];
-      markSection(current.id);
-      scrollPending = false;
-    });
-  }, {passive: true});
+  showSection(firstError?.closest(".settings-section").id || location.hash.slice(1));
   const dirty = () => { form.querySelector("[data-settings-status]").textContent = "Unsaved changes · Save applies to all sections."; };
   form.addEventListener("input", dirty);
   form.addEventListener("change", dirty);
@@ -203,9 +184,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (prefix === "pricing") {
           const pages = record.querySelector('[name$="-min_pages"]').value;
           const rate = record.querySelector('[name$="-rate_per_page"]').value;
-          const mode = record.querySelector('[name$="-color_mode"]');
-          const size = record.querySelector('[name$="-paper_size"]');
-          summary.textContent = `${mode.selectedOptions[0].textContent} · ${size.selectedOptions[0].textContent} · ${pages || "New"}+ pages · ₹${rate || "—"}/page`;
+          summary.textContent = `${pages || "New"}+ pages · ₹${rate || "—"}/page`;
         } else {
           const name = record.querySelector('[name$="-label"]').value;
           const hint = record.querySelector('[name$="-placeholder"]').value;

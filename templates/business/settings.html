@@ -1,26 +1,23 @@
 {% extends "business/base_business.html" %}
 {% load static %}
 {% block title %}Shop settings · Printeze{% endblock %}
-{% block business_messages %}
-{% if messages %}<div class="settings-toasts" aria-label="Settings notifications">{% for message in messages %}<div class="settings-toast settings-toast-{{ message.tags }}" role="status" data-settings-toast><span>{{ message }}</span><button type="button" aria-label="Dismiss notification" data-dismiss-toast>×</button></div>{% endfor %}</div>{% endif %}
-{% endblock %}
 {% block business_content %}
-<div class="dashboard-title settings-heading"><div><span class="kicker">STORE SETTINGS</span><h1>Shop settings</h1><p>{{ shop.name }} · Manage your shop details, printing and operating hours.</p></div><button class="button" type="submit" form="shop-settings">Save changes</button></div>
+<div class="dashboard-title"><div><span class="kicker">STORE SETTINGS</span><h1>Configure {{ shop.name }}</h1><p>Manage shop information, printing capabilities, pricing and operating hours.</p></div></div>
 <form method="post" class="shop-settings" id="shop-settings" novalidate>
   {% csrf_token %}
   {% if form.errors or formset.total_error_count or pricing_formset.total_error_count or request_field_formset.total_error_count %}
   <div class="alert alert-error" role="alert">Please correct the highlighted settings. Your changes have not been saved.{{ form.non_field_errors }}</div>
   {% endif %}
-  <div class="panel settings-layout">
-    <div class="settings-sidebar"><nav class="settings-nav" aria-label="Settings sections">
+  <div class="settings-layout">
+    <nav class="settings-nav" aria-label="Settings sections">
       <a href="#settings-general">General</a>
       <a href="#settings-capabilities">Print capabilities</a>
       <a href="#settings-location">Location</a>
       {% if request_field_formset %}<a href="#settings-fields">Customer fields</a>{% endif %}
       <a href="#settings-pricing">Pricing</a>
       <a href="#settings-hours">Operating hours</a>
-    </nav></div>
-    <div class="settings-content" role="region" aria-label="Settings content">
+    </nav>
+    <div class="settings-content">
       <section class="panel settings-section" id="settings-general" aria-labelledby="general-title">
         <h2 id="general-title" tabindex="-1">General</h2><p>Your shop details and availability for new requests.</p>
         <div class="settings-grid">{% for field in form.general_fields %}
@@ -50,7 +47,7 @@
       </section>
       {% endif %}
       <section class="panel settings-section" id="settings-pricing" aria-labelledby="pricing-title">
-        <h2 id="pricing-title" tabindex="-1">Per-page pricing</h2><p>Set default rates for all prints, or choose both a print mode and paper size for separate rates. Specific rates override defaults. Each schedule must start at 1 page; copies count as pages.</p>
+        <h2 id="pricing-title" tabindex="-1">Per-page pricing</h2><p>Set a rate from each chargeable-page threshold. Start at 1 page; copies count as pages.</p>
         <div data-records="pricing">
           {{ pricing_formset.management_form }}{{ pricing_formset.non_form_errors }}
           <div data-record-list>{% for record in pricing_formset %}
@@ -70,14 +67,13 @@
             <div class="settings-toggle"><label for="{{ hour_form.is_closed.id_for_label }}">Closed</label>{{ hour_form.is_closed }}</div>
             <div class="form-group"><label for="{{ hour_form.opening_time.id_for_label }}">Opens</label>{{ hour_form.opening_time }}{{ hour_form.opening_time.errors }}</div>
             <div class="form-group"><label for="{{ hour_form.closing_time.id_for_label }}">Closes</label>{{ hour_form.closing_time }}{{ hour_form.closing_time.errors }}</div>
-            <button type="button" class="button button-secondary copy-hours" data-copy-hours aria-label="Copy {{ hour_form.instance.get_day_of_week_display }} hours to all days">Copy to all</button>
             {{ hour_form.non_field_errors }}
           </div>
         {% endfor %}</div>
       </section>
     </div>
   </div>
-  <span class="settings-live-status" data-settings-status role="status">Changes apply to all sections.</span>
+  <div class="settings-save-bar"><span data-settings-status role="status">Changes apply to all sections.</span><button class="button" type="submit">Save changes</button></div>
 </form>
 {% endblock %}
-{% block dashboard_scripts %}<script src="{% static 'js/location.js' %}" defer></script><script src="{% static 'js/settings-hours.js' %}" defer></script>{% endblock %}
+{% block dashboard_scripts %}<script src="{% static 'js/location.js' %}" defer></script>{% endblock %}

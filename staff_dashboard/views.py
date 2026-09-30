@@ -25,7 +25,7 @@ from printing.preview import (
     get_print_page,
     prepare_preview,
 )
-from printing.pricing import actual_print_snapshot, default_pages_per_copy, rate_for_pages, tiers_for_print
+from printing.pricing import actual_print_snapshot, default_pages_per_copy, rate_for_pages
 from printing.services import (
     adjust_print_details,
     complete_print_job,
@@ -273,7 +273,7 @@ def _render_job_detail(request, job, *, copies_form=None, quote=None, adjusting=
     per_copy = default_pages_per_copy(job)
     pricing_tiers = [
         {"min_pages": tier.min_pages, "rate_per_page": str(tier.rate_per_page)}
-        for tier in tiers_for_print(job.shop.pricing_tiers.all(), job.color_mode, job.paper_size)
+        for tier in job.shop.pricing_tiers.all()
     ]
     return render(
         request,
@@ -317,7 +317,7 @@ def update_job_price(request, job_uuid):
     if billable_pages % job.effective_copies:
         messages.error(request, "Chargeable pages must be a multiple of the copies printed.")
         return _job_redirect(request, "staff_dashboard:job_detail", job)
-    rate = rate_for_pages(job.shop.pricing_tiers.all(), billable_pages, job.color_mode, job.paper_size)
+    rate = rate_for_pages(list(job.shop.pricing_tiers.all()), billable_pages)
     if rate is None:
         messages.error(request, "Configure per-page pricing in Store settings first.")
         return _job_redirect(request, "staff_dashboard:job_detail", job)

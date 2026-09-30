@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model, password_validation
 from django.core.exceptions import ValidationError
 from django.forms import BaseInlineFormSet, inlineformset_factory
 
-from accounts.identifiers import contact_number_for_display, normalize_mobile_number, validate_contact_number
+from accounts.identifiers import normalize_mobile_number
 
 from printing.models import Shop, ShopPricingTier, ShopRequestField
 from .models import BusinessProfile, ShopOpeningHour
@@ -77,16 +77,16 @@ class PlatformReportForm(ReportPeriodForm):
 
 
 def clean_phone(value):
-    return validate_contact_number(value)
-
-
-CONTACT_WIDGET = {"type": "tel", "inputmode": "numeric", "maxlength": "10", "pattern": "[0-9]{10}", "placeholder": "10-digit phone number"}
+    value = re.sub(r"[\s()-]", "", value or "")
+    if not re.fullmatch(r"\+?[0-9]{7,15}", value):
+        raise ValidationError("Enter a valid phone number.")
+    return value
 
 
 class OwnerRegistrationForm(forms.Form):
     full_name = forms.CharField(max_length=150)
     email = forms.EmailField()
-    phone = forms.CharField(max_length=10, validators=[validate_contact_number], widget=forms.TextInput(attrs=CONTACT_WIDGET))
+    phone = forms.CharField(max_length=20)
     password1 = forms.CharField(label="Password", strip=False, widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
     password2 = forms.CharField(label="Confirm password", strip=False, widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
     accept_terms = forms.BooleanField(
@@ -127,11 +127,6 @@ class ShopLocationForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         for name in ("latitude", "longitude"):
             self.fields[name].widget = forms.HiddenInput()
-        for name in ("phone", "alternate_contact"):
-            if name in self.fields:
-                self.fields[name].widget = forms.TextInput(attrs=CONTACT_WIDGET)
-                if not self.is_bound:
-                    self.initial[name] = contact_number_for_display(self.initial.get(name))
         self.fields["locality"].label = "Area / Locality"
         self.fields["address"].label = "Shop Address"
         self.fields["pin_code"].label = "PIN Code"
@@ -168,16 +163,6 @@ class ShopSetupForm(ShopLocationForm):
 
 
 class ShopSettingsForm(ShopLocationForm):
-    def clean_alternate_contact(self):
-        value = self.cleaned_data.get("alternate_contact", "")
-        return validate_contact_number(value) if value else ""
-
-    def clean(self):
-        data = super().clean()
-        if data.get("alternate_contact") and data["alternate_contact"] == data.get("phone"):
-            self.add_error("alternate_contact", "Alternate contact must differ from the primary contact.")
-        return data
-
     def general_fields(self):
         return [self[name] for name in ("name", "phone", "alternate_contact", "description", "accepting_jobs")]
 
@@ -285,12 +270,9 @@ RequestFieldFormSet = inlineformset_factory(
 
 
 class PricingTierForm(forms.ModelForm):
-    color_mode = forms.ChoiceField(required=False, choices=[("", "All print modes"), ("BW", "Black & White"), ("COLOR", "Colour")])
-    paper_size = forms.ChoiceField(required=False, choices=[("", "All paper sizes"), ("A4", "A4"), ("A3", "A3")])
-
     class Meta:
         model = ShopPricingTier
-        fields = ["color_mode", "paper_size", "min_pages", "rate_per_page"]
+        fields = ["min_pages", "rate_per_page"]
         labels = {"min_pages": "From page count", "rate_per_page": "Rate per page (₹)"}
         widgets = {
             "min_pages": forms.NumberInput(attrs={"min": 1, "step": 1}),
@@ -299,31 +281,25 @@ class PricingTierForm(forms.ModelForm):
             ),
         }
 
-    def clean(self):
-        data = super().clean()
-        if bool(data.get("color_mode")) != bool(data.get("paper_size")):
-            raise ValidationError("Choose both a print mode and paper size, or leave both as defaults for all prints.")
-        return data
-
 
 class BasePricingTierFormSet(BaseInlineFormSet):
     def clean(self):
         super().clean()
         if any(self.errors):
             return
-        schedules = {}
-        for form in self.forms:
-            data = form.cleaned_data
-            if data and not data.get("DELETE") and data.get("min_pages"):
-                key = (data.get("color_mode", ""), data.get("paper_size", ""))
-                schedules.setdefault(key, []).append(data["min_pages"])
-        for thresholds in schedules.values():
-            if min(thresholds) != 1:
-                raise ValidationError("The first pricing threshold for each print mode and paper size must start at 1 page.")
-            if len(thresholds) != len(set(thresholds)):
-                raise ValidationError("Each pricing threshold must be unique within its print mode and paper size.")
-            if len(thresholds) > 20:
-                raise ValidationError("Configure no more than 20 tiers for each print mode and paper size.")
+        thresholds = sorted(
+            form.cleaned_data["min_pages"]
+            for form in self.forms
+            if form.cleaned_data
+            and not form.cleaned_data.get("DELETE")
+            and form.cleaned_data.get("min_pages")
+        )
+        if not thresholds:
+            return
+        if thresholds[0] != 1:
+            raise ValidationError("The first pricing threshold must start at 1 page.")
+        if len(thresholds) != len(set(thresholds)):
+            raise ValidationError("Each pricing threshold must be unique.")
 
 
 PricingTierFormSet = inlineformset_factory(
@@ -333,14 +309,14 @@ PricingTierFormSet = inlineformset_factory(
     formset=BasePricingTierFormSet,
     extra=3,
     can_delete=True,
-    max_num=100,
+    max_num=20,
     validate_max=True,
 )
 
 
 class AccountForm(forms.Form):
     full_name = forms.CharField(max_length=150)
-    mobile_number = forms.CharField(label="Registered mobile number", max_length=10, required=False, widget=forms.TextInput(attrs=CONTACT_WIDGET))
+    mobile_number = forms.CharField(label="Registered mobile number", max_length=20, required=False)
     upi_id = forms.CharField(
         label="Shop UPI ID", max_length=255, required=False,
         help_text="Customers can open their UPI app from the print OTP page.",
@@ -350,14 +326,12 @@ class AccountForm(forms.Form):
     def __init__(self, *args, profile=None, **kwargs):
         self.profile = profile
         super().__init__(*args, **kwargs)
-        if not self.is_bound:
-            self.initial["mobile_number"] = contact_number_for_display(self.initial.get("mobile_number"))
 
     def clean_mobile_number(self):
         raw = self.cleaned_data["mobile_number"]
         if not raw:
             return None
-        mobile = normalize_mobile_number(validate_contact_number(raw))
+        mobile = normalize_mobile_number(raw)
         duplicate = BusinessProfile.objects.filter(mobile_number=mobile)
         if self.profile:
             duplicate = duplicate.exclude(pk=self.profile.pk)

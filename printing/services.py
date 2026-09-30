@@ -99,8 +99,6 @@ def _prepare_saved_file(*, job_uuid, filename, file_type, file_size, object_key,
             page_range=preferences["page_range"],
             copies=preferences["copies"],
             tiers=tiers,
-            color_mode=preferences["color_mode"],
-            paper_size=preferences["paper_size"],
         )
     _check_batch_deadline(deadline)
     return PreparedPrintFile(

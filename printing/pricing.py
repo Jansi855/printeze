@@ -53,33 +53,25 @@ def document_page_count(file_type, source):
                 pass
 
 
-def tiers_for_print(tiers, color_mode="BW", paper_size="A4"):
-    """Select one complete schedule; specific rates replace the default schedule."""
-    tiers = list(tiers)
-    specific = [tier for tier in tiers if tier.color_mode == color_mode and tier.paper_size == paper_size]
-    selected = specific or [tier for tier in tiers if not tier.color_mode and not tier.paper_size]
-    return sorted(selected, key=lambda tier: tier.min_pages)
-
-
-def rate_for_pages(tiers, page_count, color_mode="BW", paper_size="A4"):
+def rate_for_pages(tiers, page_count):
     if not page_count:
         return None
     applicable = None
-    for tier in tiers_for_print(tiers, color_mode, paper_size):
+    for tier in tiers:
         if tier.min_pages > page_count:
             break
         applicable = tier.rate_per_page
     return applicable
 
 
-def pricing_snapshot(*, file_type, source, page_range, copies, tiers, color_mode="BW", paper_size="A4"):
+def pricing_snapshot(*, file_type, source, page_range, copies, tiers):
     source_pages = document_page_count(file_type, source)
     try:
         selected_pages = selected_page_count(page_range) if page_range else source_pages
     except (TypeError, ValueError):
         selected_pages = None
     billable_pages = selected_pages * copies if selected_pages else None
-    rate = rate_for_pages(tiers, billable_pages, color_mode, paper_size)
+    rate = rate_for_pages(tiers, billable_pages)
     total = (Decimal(billable_pages) * rate).quantize(Decimal("0.01")) if rate else None
     return {
         "document_page_count": source_pages,
@@ -128,7 +120,7 @@ def actual_print_snapshot(job, copies, *, pages_per_copy=None):
             and job.estimated_price is not None):
         rate, amount = job.rate_per_page, job.estimated_price
     else:
-        rate = rate_for_pages(job.shop.pricing_tiers.all(), pages, job.color_mode, job.paper_size)
+        rate = rate_for_pages(list(job.shop.pricing_tiers.all()), pages)
         amount = (Decimal(pages) * rate).quantize(Decimal("0.01")) if rate is not None else None
         if job.estimated_price is not None and amount is None:
             raise ValidationError("Configure shop pricing and page count before changing copies.")

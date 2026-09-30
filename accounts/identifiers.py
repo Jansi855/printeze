@@ -3,23 +3,6 @@ import re
 from django.core.exceptions import ValidationError
 
 
-def validate_contact_number(value):
-    """Validate new contact input; canonical login identifiers remain separate."""
-    if not re.fullmatch(r"[0-9]{10}", value or ""):
-        raise ValidationError("Enter a 10-digit phone number, without spaces or a country code.")
-    return value
-
-
-def contact_number_for_display(value):
-    """Show legacy Indian contacts as local numbers without rewriting stored data."""
-    compact = re.sub(r"[\s()-]", "", value or "")
-    if re.fullmatch(r"(?:\+91|91|0091)[0-9]{10}", compact):
-        return compact[-10:]
-    if re.fullmatch(r"[0-9]{10}", compact):
-        return compact
-    return value or ""
-
-
 def normalize_mobile_number(value):
     """Return a stable login representation without guessing foreign country codes."""
     compact = re.sub(r"[\s()-]", "", (value or "").strip())
