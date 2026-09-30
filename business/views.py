@@ -351,12 +351,13 @@ def settings_view(request):
         and pricing_formset.is_valid()
         and request_fields_valid
     ):
-        form.save()
-        formset.save()
-        pricing_formset.save()
-        if request_field_formset is not None:
-            request_field_formset.save()
-        audit("STORE_SETTINGS_UPDATED", actor=request.user, shop=shop, obj=shop)
+        with transaction.atomic():
+            form.save()
+            formset.save()
+            pricing_formset.save()
+            if request_field_formset is not None:
+                request_field_formset.save()
+            audit("STORE_SETTINGS_UPDATED", actor=request.user, shop=shop, obj=shop)
         messages.success(request, "Store settings updated.")
         return redirect("business:settings")
     return render(

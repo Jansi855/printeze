@@ -6,6 +6,9 @@ from django.contrib.auth import get_user_model
 from django.db import models
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.utils import timezone
+from django.core.exceptions import ValidationError
+
+from accounts.identifiers import validate_contact_number
 
 User = get_user_model()
 
@@ -43,9 +46,9 @@ class Shop(models.Model):
     city = models.CharField(max_length=80, blank=True)
     state = models.CharField(max_length=80, blank=True)
     pin_code = models.CharField(max_length=10, blank=True)
-    phone = models.CharField(max_length=20, blank=True)
+    phone = models.CharField(max_length=20, blank=True, validators=[validate_contact_number])
     upi_id = models.CharField(max_length=255, blank=True)
-    alternate_contact = models.CharField(max_length=20, blank=True)
+    alternate_contact = models.CharField(max_length=20, blank=True, validators=[validate_contact_number])
     shop_type = models.CharField(max_length=24, choices=ShopType.choices, default=ShopType.OTHER)
     description = models.TextField(blank=True, max_length=1000)
     accepting_jobs = models.BooleanField(default=True)
@@ -66,6 +69,11 @@ class Shop(models.Model):
 
     def __str__(self):
         return self.name
+
+    def clean(self):
+        super().clean()
+        if self.alternate_contact and self.alternate_contact == self.phone:
+            raise ValidationError({"alternate_contact": "Alternate contact must differ from the primary contact."})
 
     @property
     def has_institution_features(self):
@@ -103,6 +111,8 @@ class ShopPricingTier(models.Model):
         on_delete=models.CASCADE,
         related_name="pricing_tiers",
     )
+    color_mode = models.CharField(max_length=5, blank=True, default="", choices=[("BW", "Black & White"), ("COLOR", "Colour")])
+    paper_size = models.CharField(max_length=2, blank=True, default="", choices=[("A4", "A4"), ("A3", "A3")])
     min_pages = models.PositiveIntegerField(
         validators=[MinValueValidator(1)],
         verbose_name="From page count",
@@ -118,13 +128,18 @@ class ShopPricingTier(models.Model):
         ordering = ["min_pages", "pk"]
         constraints = [
             models.UniqueConstraint(
-                fields=["shop", "min_pages"],
-                name="unique_shop_pricing_threshold",
-            )
+                fields=["shop", "color_mode", "paper_size", "min_pages"],
+                name="unique_shop_print_pricing_threshold",
+            ),
+            models.CheckConstraint(
+                condition=(models.Q(color_mode="", paper_size="") | models.Q(color_mode__in=["BW", "COLOR"], paper_size__in=["A4", "A3"])),
+                name="valid_shop_pricing_combination",
+            ),
         ]
 
     def __str__(self):
-        return f"{self.shop.name} · {self.min_pages}+ pages @ ₹{self.rate_per_page}"
+        mode = f"{self.get_color_mode_display()} {self.paper_size}" if self.color_mode else "All prints"
+        return f"{self.shop.name} · {mode} · {self.min_pages}+ pages @ ₹{self.rate_per_page}"
 
 
 class StaffProfile(models.Model):

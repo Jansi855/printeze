@@ -1,5 +1,5 @@
 <details class="settings-record" data-record data-persisted="{% if record.instance.pk %}true{% else %}false{% endif %}" {% if record.errors or record.instance.pk %}open{% endif %}>
-  <summary><span data-record-summary>{% if kind == 'field' %}{{ record.label.value|default:"New customer field" }}{% else %}{{ record.min_pages.value|default:"New" }}+ pages · ₹{{ record.rate_per_page.value|default:"—" }}/page{% endif %}</span><span class="record-edit">Edit</span></summary>
+  <summary><span data-record-summary>{% if kind == 'field' %}{{ record.label.value|default:"New customer field" }}{% else %}{{ record.color_mode.value|default:"All modes" }} · {{ record.paper_size.value|default:"All sizes" }} · {{ record.min_pages.value|default:"New" }}+ pages · ₹{{ record.rate_per_page.value|default:"—" }}/page{% endif %}</span><span class="record-edit">Edit</span></summary>
   {{ record.id }}{{ record.non_field_errors }}
   <div class="record-fields">
     {% for field in record.visible_fields %}{% if field.name != 'DELETE' %}<div class="form-group">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endif %}{% endfor %}
