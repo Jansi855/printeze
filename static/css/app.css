@@ -14533,50 +14533,54 @@ textarea:focus-visible {
   height: 2px; background: currentColor; border-radius: 2px;
 }
 .shop-settings { width: 100%; max-width: none }
-.settings-layout { display: grid; grid-template-columns: 205px minmax(0, 1fr); gap: 24px; align-items: start }
-.settings-nav { position: sticky; top: 20px; display: grid; gap: 4px; padding: 8px; border: 1px solid #dce4de; background: #fff; border-radius: 14px }
-.settings-nav a { display: block; padding: 12px; border-radius: 7px; font-size: 14px; font-weight: 650; color: #52665a }
-.settings-nav a:hover { background: #f2f6f3 }
-.settings-nav a[aria-current] { background: #eaf3ed; color: #215c40; box-shadow: inset 3px 0 #215c40 }
-.settings-content { min-width: 0 }
-.settings-section { margin: 0 0 20px; padding: 26px; scroll-margin-top: 20px }
+.dashboard-body:has(.shop-settings) { overflow-x: clip }
+.settings-heading { gap: 24px }
+.settings-heading .button { flex-shrink: 0 }
+.settings-layout { display: grid; grid-template-columns: 205px minmax(0, 1fr); gap: 0; align-items: stretch; padding: 0; margin: 0; border: 1px solid var(--ink); overflow: clip }
+.settings-sidebar { min-width: 0; border-right: 1px solid var(--ink); border-radius: 0; background: var(--white) }
+.settings-nav { position: sticky; top: max(92px, calc((100dvh + 76px - var(--settings-nav-height, 248px)) / 2)); display: grid; align-content: start; gap: 0; margin-inline: 12px; padding: 0; border: 0; background: var(--white); border-radius: 0 }
+.settings-nav a { display: block; padding: 10px 12px; border-radius: 9px; font-size: 14px; font-weight: 700; color: var(--muted) }
+.settings-nav a:hover { background: var(--paper); color: var(--ink) }
+.settings-nav a[aria-current] { background: var(--lime); color: var(--ink); box-shadow: inset 3px 0 var(--ink) }
+.settings-content { min-width: 0; border: 0; border-radius: 0 }
+.settings-section { margin: 0; padding: 28px; border: 0; border-radius: 0; box-shadow: none; scroll-margin-top: 92px }
+.settings-content > .panel.settings-section { border: 0; border-radius: 0; box-shadow: none }
+.settings-content > .settings-section + .settings-section { border-top: 1px solid var(--line) }
 .settings-section[hidden], .shop-settings [hidden] { display: none !important }
 .settings-section h2 { margin: 0 0 8px }
-.settings-section > p { color: #637369; margin: 0 0 24px; font-size: 14px }
-.settings-section .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px }
+.settings-section > p { color: var(--muted); margin: 0 0 24px }
+.settings-section > small { color: var(--muted) }
+.settings-section .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px }
 .settings-full-width { grid-column: 1 / -1 }
 .shop-settings .form-group { margin: 0; min-width: 0 }
-.shop-settings .form-group > label { display: block; margin-bottom: 7px; font-size: 13px; font-weight: 700 }
-.shop-settings :is(input:not([type=checkbox]):not([type=hidden]), select, textarea) { width: 100%; min-width: 0; min-height: 43px; padding: 10px 12px; border: 1px solid #cbd7ce; border-radius: 8px; background: #fff; color: #203c2b; font: inherit; font-size: 14px }
-.shop-settings textarea { resize: vertical }
+.shop-settings :is(input:not([type=checkbox]):not([type=hidden]), select, textarea) { min-width: 0 }
 .shop-settings .settings-toggle { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0 }
-.shop-settings .settings-toggle label { margin: 0; font-size: 13px; font-weight: 650; cursor: pointer }
-.shop-settings input[type=checkbox] { width: 19px; height: 19px; accent-color: #215c40; flex-shrink: 0; cursor: pointer }
-.shop-settings .settings-toggle input[type=checkbox] { appearance: none; width: 40px; height: 24px; border: 1px solid #a3b5aa; border-radius: 20px; background: #d9e2dc; position: relative }
-.shop-settings .settings-toggle input[type=checkbox]::after { content: ""; position: absolute; width: 16px; height: 16px; top: 3px; left: 3px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0003 }
-.shop-settings .settings-toggle input:checked { background: #215c40; border-color: #215c40 }
-.shop-settings .settings-toggle input:checked::after { transform: translateX(16px) }
+.shop-settings .settings-toggle label { margin: 0; font-weight: 700; cursor: pointer }
+.shop-settings input[type=checkbox] { width: 19px; height: 19px; accent-color: var(--lime-dark); flex-shrink: 0; cursor: pointer }
 .capability-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px }
-.capability-grid fieldset { min-width: 0; border: 1px solid #dce4de; border-radius: 10px; padding: 8px 16px }
-.capability-grid legend { padding: 0 6px; font-size: 13px; font-weight: 750; color: #52665a }
+.capability-grid fieldset { min-width: 0; border: 1px solid var(--line); border-radius: 0; padding: 8px 16px }
+.capability-grid legend { padding: 0 6px; font-weight: 700; color: var(--ink) }
 .settings-section .shop-location { margin: 0; padding: 0; border: 0 }
-.settings-record { border: 1px solid #dce4de; border-radius: 10px; margin-bottom: 12px; background: #fff }
+.settings-record { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; margin-bottom: 12px; background: var(--white) }
 .settings-record summary { cursor: pointer; padding: 16px; display: flex; justify-content: space-between; gap: 16px; font-weight: 700; font-size: 14px; overflow-wrap: anywhere }
-.settings-additional-rows { margin-top: 12px; padding: 14px; border: 1px dashed #b9c8be; border-radius: 10px; background: #f8faf8 }
-.settings-additional-rows > summary { cursor: pointer; color: #245239; font-size: 14px; font-weight: 700 }
+.settings-additional-rows { margin-top: 12px; padding: 16px; border: 1px dashed var(--line); border-radius: 0; background: var(--paper) }
+.settings-additional-rows > summary { cursor: pointer; color: var(--ink); font-weight: 700 }
 .settings-additional-rows[open] > summary { margin-bottom: 14px }
-.record-edit { flex-shrink: 0; font-size: 12px; font-weight: 600; color: #34684b }
+.record-edit { flex-shrink: 0; font-size: 13px; font-weight: 700; color: var(--muted) }
 .record-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 4px 16px 18px }
-.record-delete { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #a52c35; align-self: end; min-height: 43px; cursor: pointer }
+.record-delete { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--danger); align-self: end; min-height: 48px; cursor: pointer }
 .settings-record.is-removed { background: #fff7f7; border-color: #dcafb3 }
 .settings-record.is-removed summary > span:first-child { text-decoration: line-through }
-.settings-empty { padding: 22px; margin: 0 0 18px; background: #f5f8f5; color: #617266; border-radius: 10px; font-size: 14px }
-.settings-hour-row { display: grid; grid-template-columns: 1.2fr .7fr 1fr 1fr; gap: 16px; align-items: end; padding: 14px 0; border-bottom: 1px solid #e6ebe7 }
+.settings-empty { padding: 22px; margin: 0 0 18px; background: var(--paper); color: var(--muted); border-radius: 0 }
+.settings-hour-row { display: grid; grid-template-columns: 1.2fr .7fr 1fr 1fr auto; gap: 12px; align-items: end; padding: 16px 0; border-bottom: 1px solid var(--line) }
+.copy-hours { padding-inline: 12px; min-height: 48px; white-space: nowrap }
 .settings-hour-row .errorlist { grid-column: 1 / -1 }
-.shop-settings .errorlist { color: #a52c35; font-size: 13px; margin: 6px 0; padding-left: 18px }
+.shop-settings .errorlist { color: var(--danger); font-size: 14px; margin: 6px 0; padding-left: 18px }
 .shop-settings [aria-invalid=true] { border-color: #b44750 }
-.settings-save-bar { position: sticky; bottom: 12px; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 20px; padding: 14px 20px; background: #fff; border: 1px solid #dce4de; border-radius: 12px; box-shadow: 0 5px 20px #203c2b12 }
-.settings-save-bar span { color: #637369; font-size: 13px }
+.settings-live-status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.settings-toasts { position: fixed; top: 92px; right: 26px; z-index: 100; max-width: min(420px, calc(100vw - 32px)); display: grid; gap: 8px }
+.settings-toast { display: flex; align-items: center; gap: 16px; padding: 14px 18px; background: var(--navy); color: var(--white); border-radius: var(--radius); box-shadow: var(--shadow); font-size: 14px }
+.settings-toast button { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 24px; padding: 0 4px }
 .qr-customizer .qr-shop-layout, .qr-customizer.is-editing .qr-shop-layout { width: 100%; grid-template-columns: minmax(280px, .85fr) minmax(0, 1.4fr); margin-top: 0; gap: 24px }
 .qr-code-card { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 26px }
 .qr-code-card img { display: block; width: min(100%, 280px); height: auto; aspect-ratio: 1 }
@@ -14594,10 +14598,11 @@ textarea:focus-visible {
 .qr-editor-preview { position: relative; background: #f2f6ef; padding: 18px; border-radius: 10px; align-self: start; display: grid; place-items: center }
 .qr-editor-preview img { max-height: 500px; width: auto; max-width: 100%; box-shadow: 0 4px 12px #203c2b18 }
 @media (max-width: 900px) {
-  .settings-layout { grid-template-columns: 1fr; gap: 16px }
-  .settings-nav { position: static; display: flex; flex-wrap: wrap; gap: 4px }
+  .settings-layout { grid-template-columns: 1fr; gap: 0; height: auto }
+  .settings-sidebar { border-right: 0; border-bottom: 1px solid var(--ink) }
+  .settings-nav { position: static; display: flex; flex-wrap: wrap; gap: 4px; margin: 12px }
   .settings-nav a { padding: 9px 12px }
-  .settings-nav a[aria-current] { box-shadow: inset 0 -2px #215c40 }
+  .settings-nav a[aria-current] { box-shadow: inset 0 -2px var(--ink) }
   .qr-customizer .qr-shop-layout, .qr-customizer.is-editing .qr-shop-layout { grid-template-columns: 1fr }
   .qr-shop-layout .qr-controls-card { grid-template-columns: 1fr }
   .qr-editor-preview img { max-height: 360px }
@@ -14606,8 +14611,7 @@ textarea:focus-visible {
   .settings-section, .qr-shop-actions { padding: 20px }
   .settings-section .settings-grid, .capability-grid, .record-fields { grid-template-columns: 1fr }
   .settings-hour-row { grid-template-columns: 1fr 1fr; gap: 10px }
-  .settings-save-bar { padding: 12px; bottom: 8px }
-  .settings-save-bar .button { flex-shrink: 0 }
+  .settings-toasts { top: 82px; right: 16px }
   .record-edit { max-width: 100px }
 }
 

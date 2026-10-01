@@ -1,13 +1,16 @@
 import io
 import json
+from datetime import timedelta
 from unittest.mock import patch
 
+from django.core.files.base import ContentFile
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from .conversion import ConversionError
-from .models import PrintJob, ResumableUpload, Shop
+from .models import PrintJob, PrintSubmission, ResumableUpload, Shop, ShopPricingTier
 
 
 S3_SETTINGS = {
@@ -117,6 +120,18 @@ class ResumableUploadTests(TestCase):
             response = self.client.get(reverse("printing:shop_upload", args=[self.shop.slug]))
         self.assertNotContains(response, "data-resumable-init-url")
 
+    def test_expired_direct_submission_reservations_are_cleaned_up(self):
+        submission = PrintSubmission.objects.create(
+            shop=self.shop,
+            session_key_hash="a" * 64,
+            submission_token="expired-token",
+            expires_at=timezone.now() - timedelta(seconds=1),
+        )
+
+        call_command("cleanup_expired_print_jobs")
+
+        self.assertFalse(PrintSubmission.objects.filter(pk=submission.pk).exists())
+
     def test_start_validates_metadata_and_returns_signed_part_urls(self):
         size = 5 * 1024 * 1024 + 8
         response = self.start(self.payload(size=size))
@@ -166,7 +181,8 @@ class ResumableUploadTests(TestCase):
         payload["comment"] = "Print only pages 1–5."
         started = self.start(payload).json()
         upload_file = self.put_parts(content)
-        response = self.client.post(started["complete_url"], data="{}", content_type="application/json")
+        with patch("printing.services.default_storage.open", return_value=ContentFile(content)):
+            response = self.client.post(started["complete_url"], data="{}", content_type="application/json")
         self.assertEqual(response.status_code, 200)
         job = PrintJob.objects.get()
         self.assertEqual(response.json()["redirect_url"], reverse("printing:otp", args=[job.uuid]))
@@ -178,6 +194,23 @@ class ResumableUploadTests(TestCase):
         repeated = self.client.post(started["complete_url"], data="{}", content_type="application/json")
         self.assertEqual(repeated.status_code, 200)
         self.assertEqual(PrintJob.objects.count(), 1)
+
+    def test_resumable_upload_prices_selected_color_and_paper_size(self):
+        from .tests import png_file
+
+        ShopPricingTier.objects.create(shop=self.shop, min_pages=1, rate_per_page='2')
+        ShopPricingTier.objects.create(shop=self.shop, min_pages=1, rate_per_page='20', color_mode='COLOR', paper_size='A3')
+        content = png_file().read()
+        payload = self.payload(name='image.png', size=len(content), content_type='image/png')
+        payload.update(color_mode='COLOR', paper_size='A3')
+        started = self.start(payload).json()
+        self.put_parts(content)
+        with patch('printing.services.default_storage.open', return_value=ContentFile(content)):
+            response = self.client.post(started['complete_url'], data='{}', content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        job = PrintJob.objects.get()
+        self.assertEqual(job.rate_per_page, 20)
+        self.assertEqual(job.estimated_price, 40)
 
     def test_incomplete_upload_can_be_retried_without_creating_a_job(self):
         size = 5 * 1024 * 1024 + 8
@@ -205,13 +238,60 @@ class ResumableUploadTests(TestCase):
             content_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
         )).json()
         upload_file = self.put_parts(content)
-        with patch("printing.resumable.create_print_jobs_from_storage", side_effect=ConversionError("Office conversion failed. Try a PDF instead.")):
+        with patch("printing.resumable.prepare_print_jobs_from_storage", side_effect=ConversionError("Office conversion failed. Try a PDF instead.")):
             response = self.client.post(started["complete_url"], data="{}", content_type="application/json")
         self.assertEqual(response.status_code, 422)
         self.assertIn("Try a PDF", response.json()["error"])
         self.assertFalse(PrintJob.objects.exists())
         self.assertNotIn(upload_file.object_key, self.s3.objects)
         self.assertEqual(ResumableUpload.objects.get().status, ResumableUpload.Status.FAILED)
+
+    def test_shop_closing_during_resumable_conversion_discards_staged_pdf(self):
+        content = b"PK\x03\x04sample"
+        started = self.start(self.payload(
+            name="slides.pptx", size=len(content),
+            content_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        )).json()
+        upload_file = self.put_parts(content)
+        staged = {}
+
+        def open_storage(key, mode="rb"):
+            return ContentFile(staged.get(key, self.s3.objects.get(key, b"")), name="source")
+
+        def save_storage(key, content_file):
+            self.assertEqual(upload_lock.call_count, 1)
+            self.assertEqual(shop_lock.call_count, 0)
+            staged[key] = content_file.read()
+            return key
+
+        def convert_and_close(*args, **kwargs):
+            self.assertEqual(upload_lock.call_count, 1)
+            self.assertEqual(shop_lock.call_count, 0)
+            self.shop.accepting_jobs = False
+            self.shop.save(update_fields=["accepting_jobs"])
+            return ContentFile(b"%PDF-test", name="document.pdf")
+
+        def price_before_lock(**_kwargs):
+            self.assertEqual(upload_lock.call_count, 1)
+            self.assertEqual(shop_lock.call_count, 0)
+            return {}
+
+        with patch.object(ResumableUpload.objects, "select_for_update", wraps=ResumableUpload.objects.select_for_update) as upload_lock:
+            with patch.object(Shop.objects, "select_for_update", wraps=Shop.objects.select_for_update) as shop_lock:
+                with patch("printing.services.default_storage.open", side_effect=open_storage):
+                    with patch("printing.services.default_storage.save", side_effect=save_storage):
+                        with patch("printing.services.default_storage.delete", side_effect=staged.pop):
+                            with patch("printing.services.convert_office_file", side_effect=convert_and_close):
+                                with patch("printing.services.pricing_snapshot", side_effect=price_before_lock):
+                                    response = self.client.post(started["complete_url"], data="{}", content_type="application/json")
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(upload_lock.call_count, 2)
+        self.assertEqual(shop_lock.call_count, 1)
+        self.assertFalse(PrintJob.objects.exists())
+        self.assertEqual(staged, {})
+        self.assertIn(upload_file.object_key, self.s3.objects)
+        self.assertEqual(ResumableUpload.objects.get().status, ResumableUpload.Status.UPLOADING)
 
     def test_another_browser_session_cannot_resume_upload(self):
         started = self.start().json()

@@ -44,7 +44,12 @@ def env_list(name, default=""):
 
 def database_config(database_url=""):
     url = database_url.strip() or f"sqlite:///{BASE_DIR / 'db.sqlite3'}"
-    return dj_database_url.parse(url, conn_max_age=600, conn_health_checks=True)
+    config = dj_database_url.parse(url, conn_max_age=600, conn_health_checks=True)
+    if config["ENGINE"] == "django.db.backends.postgresql":
+        # Transaction poolers can switch PostgreSQL sessions between cursor
+        # creation and fetching, including during stale-job cleanup.
+        config["DISABLE_SERVER_SIDE_CURSORS"] = True
+    return config
 
 
 S3_STORAGE_BACKENDS = {"storages.backends.s3.S3Storage", "storages.backends.s3boto3.S3Boto3Storage"}
@@ -170,6 +175,7 @@ LOGOUT_REDIRECT_URL = "home"
 MAX_UPLOAD_SIZE_MB = env_int("MAX_UPLOAD_SIZE_MB", 20, minimum=1)
 MAX_UPLOAD_FILES = env_int("MAX_UPLOAD_FILES", 10, minimum=1)
 OFFICE_CONVERSION_TIMEOUT_SECONDS = env_int("OFFICE_CONVERSION_TIMEOUT_SECONDS", 60, minimum=1)
+PRINT_BATCH_PROCESSING_TIMEOUT_SECONDS = env_int("PRINT_BATCH_PROCESSING_TIMEOUT_SECONDS", 90, minimum=1)
 RESUMABLE_UPLOADS_ENABLED = env_bool("RESUMABLE_UPLOADS_ENABLED", False)
 PRINT_JOB_EXPIRY_MINUTES = env_int("PRINT_JOB_EXPIRY_MINUTES", 60, minimum=1)
 DIRECT_OBJECT_DELIVERY_ENABLED = env_bool("DIRECT_OBJECT_DELIVERY_ENABLED", True)

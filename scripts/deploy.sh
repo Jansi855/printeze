@@ -10,6 +10,8 @@ LOCK_FILE="${DEPLOY_LOCK_FILE:-/tmp/printezy-deploy.lock}"
 RELEASE_SHA="${RELEASE_SHA:-manual}"
 NGINX_CONFIG_SOURCE="$SOURCE_DIR/deploy/nginx/printezy.conf"
 NGINX_CONFIG_TARGET="${NGINX_CONFIG_TARGET:-/etc/nginx/conf.d/printezy.conf}"
+CLEANUP_SERVICE_SOURCE="$SOURCE_DIR/deploy/systemd/printezy-cleanup.service"
+CLEANUP_TIMER_SOURCE="$SOURCE_DIR/deploy/systemd/printezy-cleanup.timer"
 
 fail() {
     echo "Deployment failed: $*" >&2
@@ -22,6 +24,8 @@ fail() {
 [[ -f "$SOURCE_DIR/manage.py" ]] || fail "release does not contain manage.py: $SOURCE_DIR"
 [[ -f "$SOURCE_DIR/requirements.txt" ]] || fail "release does not contain requirements.txt: $SOURCE_DIR"
 [[ -f "$NGINX_CONFIG_SOURCE" ]] || fail "release does not contain the Nginx configuration: $NGINX_CONFIG_SOURCE"
+[[ -f "$CLEANUP_SERVICE_SOURCE" ]] || fail "release does not contain the cleanup systemd service: $CLEANUP_SERVICE_SOURCE"
+[[ -f "$CLEANUP_TIMER_SOURCE" ]] || fail "release does not contain the cleanup systemd timer: $CLEANUP_TIMER_SOURCE"
 
 exec 9>"$LOCK_FILE"
 flock -n 9 || fail "another deployment is already running"
@@ -77,11 +81,43 @@ cd "$APP_DIR"
 "$VENV_DIR/bin/python" manage.py collectstatic --noinput
 "$VENV_DIR/bin/python" manage.py bootstrap_superuser
 
+# Keep expired-job cleanup on the application host, using the same code,
+# environment, and virtualenv as the web service.
+CLEANUP_SERVICE_TEMP="$(mktemp)"
+CLEANUP_TIMER_TEMP="$(mktemp)"
+trap 'rm -f "$CLEANUP_SERVICE_TEMP" "$CLEANUP_TIMER_TEMP"' EXIT
+APP_USER="${SUDO_USER:-$(id -un)}"
+sed \
+    -e "s|@APP_USER@|$APP_USER|g" \
+    -e "s|@APP_DIR@|$APP_DIR|g" \
+    -e "s|@VENV_DIR@|$VENV_DIR|g" \
+    "$APP_DIR/deploy/systemd/printezy-cleanup.service" > "$CLEANUP_SERVICE_TEMP"
+cp "$APP_DIR/deploy/systemd/printezy-cleanup.timer" "$CLEANUP_TIMER_TEMP"
+
+SYSTEMD_UNITS_CHANGED=false
+for unit in printezy-cleanup.service printezy-cleanup.timer; do
+    if [[ "$unit" == "printezy-cleanup.service" ]]; then
+        candidate="$CLEANUP_SERVICE_TEMP"
+    else
+        candidate="$CLEANUP_TIMER_TEMP"
+    fi
+    if ! sudo cmp -s "$candidate" "/etc/systemd/system/$unit" 2>/dev/null; then
+        sudo install -m 0644 "$candidate" "/etc/systemd/system/$unit"
+        SYSTEMD_UNITS_CHANGED=true
+    fi
+done
+if [[ "$SYSTEMD_UNITS_CHANGED" == true ]]; then
+    sudo systemctl daemon-reload
+fi
+
 sudo systemctl restart "$SERVICE_NAME"
 sudo systemctl is-active --quiet "$SERVICE_NAME"
 
 for attempt in {1..20}; do
     if curl --fail --silent --show-error --max-time 5 "$HEALTH_URL" >/dev/null; then
+        sudo systemctl enable printezy-cleanup.timer
+        sudo systemctl restart printezy-cleanup.timer
+        sudo systemctl is-active --quiet printezy-cleanup.timer || fail "cleanup timer is not active"
         printf '%s\n' "$RELEASE_SHA" > "$APP_DIR/.deploy/current-release"
         echo "Deployment completed and health check passed."
         exit 0

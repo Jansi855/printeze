@@ -425,6 +425,47 @@ class ShopkeeperDashboardExperienceTests(TestCase):
             cancelled.request_code,
         )
 
+    def test_shop_dashboard_expires_stale_jobs_before_listing_active_requests(self):
+        stale = self.make_job(self.shop_a, "1005", "stale.pdf")
+        stale.expires_at = timezone.now() - timedelta(hours=3)
+        stale.save(update_fields=["expires_at"])
+        self.client.force_login(self.owner_a)
+
+        response = self.client.get(reverse("business:dashboard_jobs_fragment"))
+
+        self.assertNotContains(response, stale.request_code)
+        stale.refresh_from_db()
+        self.assertEqual(stale.status, PrintJob.Status.EXPIRED)
+
+    def test_staff_jobs_dashboard_moves_stale_pending_jobs_to_expired(self):
+        stale = self.make_job(self.shop_a, "1006", "stale.pdf")
+        stale.expires_at = timezone.now() - timedelta(hours=3)
+        stale.save(update_fields=["expires_at"])
+        self.client.force_login(self.owner_a)
+
+        pending = self.client.get(reverse("staff_dashboard:jobs"))
+
+        self.assertNotContains(pending, stale.request_code)
+        stale.refresh_from_db()
+        self.assertEqual(stale.status, PrintJob.Status.EXPIRED)
+        expired = self.client.get(
+            reverse("staff_dashboard:jobs"), {"status": PrintJob.Status.EXPIRED}
+        )
+        self.assertContains(expired, stale.request_code)
+
+    def test_jobs_updates_does_not_report_stale_jobs_as_pending(self):
+        stale = self.make_job(self.shop_a, "1007", "stale.pdf")
+        stale.expires_at = timezone.now() - timedelta(hours=3)
+        stale.save(update_fields=["expires_at"])
+        self.client.force_login(self.owner_a)
+
+        response = self.client.get(reverse("staff_dashboard:jobs_updates"))
+
+        self.assertEqual(response.json()["pending_count"], 0)
+        self.assertEqual(response.json()["pending_jobs"], [])
+        stale.refresh_from_db()
+        self.assertEqual(stale.status, PrintJob.Status.EXPIRED)
+
     def test_dashboard_orders_pending_before_printing(self):
         printing = self.make_job(
             self.shop_a,

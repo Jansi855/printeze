@@ -1,2 +1,2 @@
 {% extends "shopkeeper/base_dashboard.html" %}
-{% block shopkeeper_content %}{% if messages %}{% for message in messages %}<div class="alert alert-{{ message.tags }}">{{ message }}</div>{% endfor %}{% endif %}{% block business_content %}{% endblock %}{% endblock %}
+{% block shopkeeper_content %}{% block business_messages %}{% if messages %}{% for message in messages %}<div class="alert alert-{{ message.tags }}">{{ message }}</div>{% endfor %}{% endif %}{% endblock %}{% block business_content %}{% endblock %}{% endblock %}

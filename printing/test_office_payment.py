@@ -4,6 +4,7 @@ import uuid
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pymupdf
@@ -11,6 +12,7 @@ from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import transaction
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -18,7 +20,12 @@ from django.utils import timezone
 from business.models import BusinessProfile
 from .conversion import ConversionError, convert_office_file
 from .models import PrintJob, ResumableUpload, ResumableUploadFile, Shop
-from .services import create_print_jobs_from_storage
+from .services import (
+    delete_replaced_uploads,
+    persist_prepared_jobs,
+    prepare_print_files,
+    prepare_print_jobs_from_storage,
+)
 from .test_storage_portability import PATHLESS_STORAGES, PathlessMemoryStorage
 
 
@@ -84,6 +91,113 @@ class OfficePaymentTests(TestCase):
         self.assertEqual(response.status_code, 422)
         self.assertIn("Try a PDF", response.json()["error"])
         self.assertFalse(PrintJob.objects.exists())
+
+    def test_direct_upload_stages_before_shop_lock_and_rechecks_shop_after_conversion(self):
+        name, header, mime = OFFICE_FILES[1]
+        original_save = default_storage.save
+        events = []
+
+        def save_before_lock(path, content, *args, **kwargs):
+            self.assertEqual(lock.call_count, 0)
+            events.append("storage")
+            return original_save(path, content, *args, **kwargs)
+
+        def convert_and_close_shop(*args, **kwargs):
+            self.assertEqual(lock.call_count, 0)
+            events.append("conversion")
+            self.shop.accepting_jobs = False
+            self.shop.save(update_fields=["accepting_jobs"])
+            return ContentFile(pdf_bytes(), name="document.pdf")
+
+        def price_before_lock(**_kwargs):
+            self.assertEqual(lock.call_count, 0)
+            events.append("pricing")
+            return {}
+
+        with patch.object(Shop.objects, "select_for_update", wraps=Shop.objects.select_for_update) as lock:
+            with patch("printing.services.default_storage.save", side_effect=save_before_lock):
+                with patch("printing.services.convert_office_file", side_effect=convert_and_close_shop):
+                    with patch("printing.services.pricing_snapshot", side_effect=price_before_lock):
+                        response = self.client.post(
+                            reverse("printing:shop_upload", args=[self.shop.slug]),
+                            self.upload_payload(SimpleUploadedFile(name, header + b"sample", content_type=mime)),
+                        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(events, ["conversion", "storage", "pricing"])
+        self.assertEqual(lock.call_count, 1)
+        self.assertFalse(PrintJob.objects.exists())
+        self.assertEqual(PathlessMemoryStorage.files, {})
+
+    def test_concurrent_direct_submission_token_is_reserved_before_conversion(self):
+        name, header, mime = OFFICE_FILES[1]
+        token_payload = self.upload_payload(SimpleUploadedFile(name, header + b"sample", content_type=mime))
+        second_client = self.client.__class__()
+        for key, morsel in self.client.cookies.items():
+            second_client.cookies[key] = morsel.value
+        responses = []
+
+        def convert_and_retry(*args, **kwargs):
+            duplicate_payload = dict(token_payload)
+            duplicate_payload["document"] = SimpleUploadedFile(name, header + b"again", content_type=mime)
+            responses.append(second_client.post(
+                reverse("printing:shop_upload", args=[self.shop.slug]), duplicate_payload,
+            ))
+            return ContentFile(pdf_bytes(), name="document.pdf")
+
+        with patch("printing.services.convert_office_file", side_effect=convert_and_retry):
+            response = self.client.post(
+                reverse("printing:shop_upload", args=[self.shop.slug]), token_payload,
+            )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(len(responses), 1)
+        self.assertEqual(responses[0].status_code, 409)
+        self.assertEqual(PrintJob.objects.count(), 1)
+
+    def test_direct_office_files_share_one_batch_conversion_deadline(self):
+        name, header, mime = OFFICE_FILES[1]
+        form = SimpleNamespace(
+            cleaned_data={
+                "customer_name": "Ravi", "color_mode": "BW", "copies": 1,
+                "paper_size": "A4", "print_side": "SINGLE", "page_range": "",
+                "orientation": "AUTO", "comment": "",
+            },
+            documents=[
+                SimpleUploadedFile(name, header + b"first", content_type=mime),
+                SimpleUploadedFile(name, header + b"second", content_type=mime),
+            ],
+        )
+        times = iter([0, 0, 1, 2, 3, 55, 56, 57, 58, 59])
+        conversion_timeouts = []
+
+        def convert(_source, _filename, *, timeout):
+            conversion_timeouts.append(timeout)
+            return ContentFile(pdf_bytes(), name="document.pdf")
+
+        with patch("printing.services.time.monotonic", side_effect=lambda: next(times)):
+            with patch("printing.services.convert_office_file", side_effect=convert):
+                with patch("printing.services.pricing_snapshot", return_value={}):
+                    prepared = prepare_print_files(form=form, shop=self.shop, deadline=100)
+
+        self.assertEqual(conversion_timeouts, [60, 44])
+        self.assertEqual(len(prepared.files), 2)
+        for key in prepared.staged_keys:
+            default_storage.delete(key)
+
+    def test_database_failure_after_direct_staging_removes_the_staged_file(self):
+        payload = self.upload_payload(SimpleUploadedFile(
+            "assignment.pdf", pdf_bytes(), content_type="application/pdf",
+        ))
+
+        with patch.object(PrintJob, "save", side_effect=RuntimeError("database unavailable")):
+            response = self.client.post(
+                reverse("printing:shop_upload", args=[self.shop.slug]), payload,
+            )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(PrintJob.objects.exists())
+        self.assertEqual(PathlessMemoryStorage.files, {})
 
     def test_receipt_links_back_to_upload_and_encodes_upi_payment(self):
         job = PrintJob.objects.create(
@@ -153,7 +267,18 @@ class OfficePaymentTests(TestCase):
         )
         with patch("printing.services.convert_office_file", return_value=ContentFile(pdf_bytes(), name="document.pdf")):
             with self.captureOnCommitCallbacks(execute=True):
-                job = create_print_jobs_from_storage(upload=upload)[0]
+                prepared = prepare_print_jobs_from_storage(upload=upload)
+                with transaction.atomic():
+                    job = persist_prepared_jobs(
+                        prepared=prepared,
+                        shop=self.shop,
+                        upload_batch=upload.upload_batch,
+                        preferences=upload.preferences,
+                        expires_at=timezone.now() + timedelta(hours=1),
+                    )[0]
+                    transaction.on_commit(
+                        lambda: delete_replaced_uploads(prepared.originals_to_delete)
+                    )
         self.assertEqual(job.file_type, "pdf")
         self.assertEqual(job.original_filename, "slides.pptx")
         self.assertTrue(default_storage.exists(job.document.name))
@@ -176,3 +301,15 @@ class ConversionRunnerTests(TestCase):
         with patch("printing.conversion.shutil.which", return_value=None):
             with self.assertRaisesRegex(ConversionError, "temporarily unavailable"):
                 convert_office_file(io.BytesIO(b"sample"), "slides.ppt")
+
+    def test_converter_accepts_a_shorter_batch_timeout(self):
+        def produce_pdf(command, **_kwargs):
+            outdir = Path(command[command.index("--outdir") + 1])
+            (outdir / "source.pdf").write_bytes(pdf_bytes())
+            return subprocess.CompletedProcess(command, 0)
+
+        with patch("printing.conversion.shutil.which", return_value="/usr/bin/soffice"), patch(
+            "printing.conversion.subprocess.run", side_effect=produce_pdf,
+        ) as run:
+            convert_office_file(io.BytesIO(b"PK\x03\x04sample"), "slides.pptx", timeout=3)
+        self.assertEqual(run.call_args.kwargs["timeout"], 3)

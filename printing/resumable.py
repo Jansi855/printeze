@@ -1,5 +1,6 @@
 import hashlib
 import math
+import time
 import uuid
 from datetime import timedelta
 from pathlib import Path
@@ -16,7 +17,14 @@ from django.utils import timezone
 from .forms import PrintJobForm, validate_document_signature, validate_upload_metadata
 from .conversion import ConversionError
 from .models import ResumableUpload, ResumableUploadFile, Shop
-from .services import create_print_jobs_from_storage
+from .services import (
+    ShopUnavailable,
+    _delete_staged_files,
+    delete_replaced_uploads,
+    new_batch_deadline,
+    persist_prepared_jobs,
+    prepare_print_jobs_from_storage,
+)
 
 PART_SIZE = 5 * 1024 * 1024
 PRESIGNED_URL_TTL_SECONDS = 15 * 60
@@ -33,6 +41,14 @@ class IncompleteUpload(ResumableUploadError):
 
 class DocumentConversionFailed(ResumableUploadError):
     pass
+
+
+class ShopNoLongerAccepting(ResumableUploadError):
+    pass
+
+
+def completion_stale_after():
+    return timedelta(seconds=max(120, settings.PRINT_BATCH_PROCESSING_TIMEOUT_SECONDS + 60))
 
 
 def resumable_uploads_enabled():
@@ -335,7 +351,7 @@ def resume_upload(upload):
     if upload.status not in {ResumableUpload.Status.UPLOADING, ResumableUpload.Status.COMPLETING}:
         raise ResumableUploadError("This upload session can no longer be resumed.")
     if upload.status == ResumableUpload.Status.COMPLETING:
-        if upload.updated_at > timezone.now() - timedelta(minutes=2):
+        if upload.updated_at > timezone.now() - completion_stale_after():
             raise IncompleteUpload("The upload is still being finalized. Please retry shortly.")
         upload.status = ResumableUpload.Status.UPLOADING
         upload.save(update_fields=["status", "updated_at"])
@@ -372,9 +388,13 @@ def complete_upload(upload):
         locked.error_message = ""
         locked.save(update_fields=["status", "error_message", "updated_at"])
 
-    client = get_s3_client()
+    deadline = new_batch_deadline()
+    prepared = None
     try:
+        client = get_s3_client()
         for upload_file in upload.files.all():
+            if deadline - time.monotonic() <= 0:
+                raise ConversionError("The documents took too long to process. Try uploading PDFs instead.")
             if upload_file.status != ResumableUploadFile.Status.COMPLETED:
                 parts = _list_parts(client, upload_file)
                 if not _parts_are_complete(upload_file, parts):
@@ -391,22 +411,48 @@ def complete_upload(upload):
                 upload_file.save(update_fields=["status", "updated_at"])
             _verify_completed_object(client, upload_file)
 
+        prepared = prepare_print_jobs_from_storage(upload=upload, deadline=deadline)
+        completed_job = None
+        discard_prepared = False
         with transaction.atomic():
             locked = ResumableUpload.objects.select_for_update().get(pk=upload.pk)
             if locked.status == ResumableUpload.Status.COMPLETED:
-                return locked.first_job
-            active_shop = Shop.objects.select_for_update().get(pk=locked.shop_id)
-            if (active_shop.status != Shop.Status.ACTIVE or not active_shop.is_active
-                    or not active_shop.accepting_jobs):
-                raise ResumableUploadError("This shop is no longer accepting print requests.")
-            first_job = locked.shop.print_jobs.filter(upload_batch=locked.upload_batch).order_by("created_at", "pk").first()
-            if not first_job:
-                first_job = create_print_jobs_from_storage(upload=locked)[0]
-            locked.status = ResumableUpload.Status.COMPLETED
-            locked.first_job = first_job
-            locked.error_message = ""
-            locked.save(update_fields=["status", "first_job", "error_message", "updated_at"])
-            return first_job
+                completed_job = locked.first_job
+                discard_prepared = True
+            elif (locked.status != ResumableUpload.Status.COMPLETING
+                    or locked.expires_at <= timezone.now()):
+                raise ResumableUploadError("This upload session can no longer be completed.")
+            else:
+                active_shop = Shop.objects.select_for_update().get(pk=locked.shop_id)
+                if (active_shop.status != Shop.Status.ACTIVE or not active_shop.is_active
+                        or not active_shop.accepting_jobs):
+                    raise ShopUnavailable("This shop is no longer accepting print requests.")
+                completed_job = locked.shop.print_jobs.filter(
+                    upload_batch=locked.upload_batch,
+                ).order_by("created_at", "pk").first()
+                if completed_job:
+                    discard_prepared = True
+                else:
+                    jobs = persist_prepared_jobs(
+                        prepared=prepared,
+                        shop=active_shop,
+                        upload_batch=locked.upload_batch,
+                        preferences=locked.preferences,
+                        expires_at=timezone.now() + timedelta(minutes=settings.PRINT_JOB_EXPIRY_MINUTES),
+                    )
+                    completed_job = jobs[0]
+                locked.status = ResumableUpload.Status.COMPLETED
+                locked.first_job = completed_job
+                locked.error_message = ""
+                locked.save(update_fields=["status", "first_job", "error_message", "updated_at"])
+                if prepared.originals_to_delete:
+                    transaction.on_commit(
+                        lambda keys=tuple(prepared.originals_to_delete): delete_replaced_uploads(keys)
+                    )
+
+        if discard_prepared:
+            _delete_staged_files(prepared.staged_keys)
+        return completed_job
     except ConversionError as exc:
         upload.status = ResumableUpload.Status.FAILED
         try:
@@ -419,12 +465,22 @@ def complete_upload(upload):
             )
         raise DocumentConversionFailed(str(exc)) from exc
     except IncompleteUpload:
+        _delete_staged_files(prepared.staged_keys if prepared else [])
         ResumableUpload.objects.filter(pk=upload.pk).update(
             status=ResumableUpload.Status.UPLOADING,
             updated_at=timezone.now(),
         )
         raise
+    except ShopUnavailable as exc:
+        _delete_staged_files(prepared.staged_keys if prepared else [])
+        ResumableUpload.objects.filter(pk=upload.pk).update(
+            status=ResumableUpload.Status.UPLOADING,
+            error_message=str(exc),
+            updated_at=timezone.now(),
+        )
+        raise ShopNoLongerAccepting(str(exc)) from exc
     except forms.ValidationError as exc:
+        _delete_staged_files(prepared.staged_keys if prepared else [])
         abort_upload(upload)
         ResumableUpload.objects.filter(pk=upload.pk).update(
             status=ResumableUpload.Status.FAILED,
@@ -433,6 +489,7 @@ def complete_upload(upload):
         )
         raise ResumableUploadError("An uploaded file did not match its declared format.") from exc
     except Exception as exc:
+        _delete_staged_files(prepared.staged_keys if prepared else [])
         ResumableUpload.objects.filter(pk=upload.pk).update(
             status=ResumableUpload.Status.UPLOADING,
             error_message="The upload could not be finalized. Please retry.",
@@ -446,7 +503,7 @@ def abort_upload(upload):
         return
     if (
         upload.status == ResumableUpload.Status.COMPLETING
-        and upload.updated_at > timezone.now() - timedelta(minutes=2)
+        and upload.updated_at > timezone.now() - completion_stale_after()
     ):
         raise IncompleteUpload("The upload is being finalized and cannot be cancelled yet.")
     client = get_s3_client()

@@ -20,6 +20,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from printing.models import PrintJob, Shop
+from printing.services import expire_stale_print_jobs
 from core.throttling import request_allowed
 from .forms import (
     AccountForm,
@@ -237,6 +238,7 @@ def dashboard(request):
         return render(request, "business/store_status.html", {"shop": shop})
     today = timezone.localdate()
     jobs = shop.print_jobs.all()
+    expire_stale_print_jobs(jobs, retry_deletion=False)
     stats = jobs.aggregate(
         today=Count("pk", filter=Q(created_at__date=today)),
         pending=Count("pk", filter=Q(status=PrintJob.Status.PENDING)),
@@ -270,6 +272,7 @@ def dashboard_jobs_fragment(request):
     shop = _owner_shop(request)
     if shop.status != Shop.Status.ACTIVE:
         raise PermissionDenied("An active shop is required.")
+    expire_stale_print_jobs(shop.print_jobs.all(), retry_deletion=False)
     jobs = _dashboard_active_jobs(shop)[:8]
     response = render(
         request,
@@ -348,12 +351,13 @@ def settings_view(request):
         and pricing_formset.is_valid()
         and request_fields_valid
     ):
-        form.save()
-        formset.save()
-        pricing_formset.save()
-        if request_field_formset is not None:
-            request_field_formset.save()
-        audit("STORE_SETTINGS_UPDATED", actor=request.user, shop=shop, obj=shop)
+        with transaction.atomic():
+            form.save()
+            formset.save()
+            pricing_formset.save()
+            if request_field_formset is not None:
+                request_field_formset.save()
+            audit("STORE_SETTINGS_UPDATED", actor=request.user, shop=shop, obj=shop)
         messages.success(request, "Store settings updated.")
         return redirect("business:settings")
     return render(

@@ -1,0 +1,10 @@
+[Unit]
+Description=Clean up expired Printeze print jobs and stale upload sessions
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=@APP_USER@
+WorkingDirectory=@APP_DIR@
+ExecStart=@VENV_DIR@/bin/python @APP_DIR@/manage.py cleanup_expired_print_jobs

@@ -25,8 +25,13 @@ from printing.preview import (
     get_print_page,
     prepare_preview,
 )
-from printing.pricing import actual_print_snapshot, default_pages_per_copy, rate_for_pages
-from printing.services import adjust_print_details, complete_print_job, terminate_print_job
+from printing.pricing import actual_print_snapshot, default_pages_per_copy, rate_for_pages, tiers_for_print
+from printing.services import (
+    adjust_print_details,
+    complete_print_job,
+    expire_stale_print_jobs,
+    terminate_print_job,
+)
 
 from .forms import ActualCopiesForm, JobPriceForm
 from .services import document_unavailable_reason, jobs_for_user, shops_for_user
@@ -51,7 +56,19 @@ def _secure_response(response, *, object_origin=None):
 
 
 def _authorized_job(request, job_uuid):
-    return get_object_or_404(_jobs_for_request(request), uuid=job_uuid)
+    jobs = _jobs_for_request(request)
+    expire_stale_print_jobs(jobs.filter(uuid=job_uuid), retry_deletion=False)
+    return get_object_or_404(jobs, uuid=job_uuid)
+
+
+def _locked_job(request, job_uuid):
+    jobs = _jobs_for_request(request)
+    job = get_object_or_404(
+        jobs.select_related(None).select_for_update(), uuid=job_uuid
+    )
+    expire_stale_print_jobs(jobs.filter(pk=job.pk), retry_deletion=False)
+    job.refresh_from_db()
+    return job
 
 
 def _shop_for_navigation(request, job=None):
@@ -147,6 +164,7 @@ def _filtered_jobs(request):
 def dashboard(request):
     shop = _shop_for_navigation(request)
     base = _jobs_for_request(request)
+    expire_stale_print_jobs(base, retry_deletion=False)
     stats = base.aggregate(
         pending=Count("pk", filter=Q(status=PrintJob.Status.PENDING)),
         printing=Count("pk", filter=Q(status=PrintJob.Status.PRINTING)),
@@ -172,6 +190,7 @@ def dashboard(request):
 @login_required
 @require_GET
 def jobs_fragment(request):
+    expire_stale_print_jobs(_jobs_for_request(request), retry_deletion=False)
     jobs = _filtered_jobs(request)[:100]
     latest = jobs.first()
     response = render(
@@ -191,6 +210,7 @@ def jobs_updates(request):
     # are picked up by the next poll instead of falling between two cursors.
     cursor = timezone.now()
     jobs = _jobs_for_request(request)
+    expire_stale_print_jobs(jobs, retry_deletion=False)
     pending_jobs = jobs.filter(status=PrintJob.Status.PENDING)
     pending_count = pending_jobs.count()
     latest = jobs.order_by("-created_at").values_list("created_at", flat=True).first()
@@ -253,7 +273,7 @@ def _render_job_detail(request, job, *, copies_form=None, quote=None, adjusting=
     per_copy = default_pages_per_copy(job)
     pricing_tiers = [
         {"min_pages": tier.min_pages, "rate_per_page": str(tier.rate_per_page)}
-        for tier in job.shop.pricing_tiers.all()
+        for tier in tiers_for_print(job.shop.pricing_tiers.all(), job.color_mode, job.paper_size)
     ]
     return render(
         request,
@@ -280,7 +300,7 @@ def _render_job_detail(request, job, *, copies_form=None, quote=None, adjusting=
 @require_POST
 @transaction.atomic
 def update_job_price(request, job_uuid):
-    job = get_object_or_404(_jobs_for_request(request).select_related(None).select_for_update(), uuid=job_uuid)
+    job = _locked_job(request, job_uuid)
     if job.status in {
         PrintJob.Status.CANCELLED,
         PrintJob.Status.EXPIRED,
@@ -297,7 +317,7 @@ def update_job_price(request, job_uuid):
     if billable_pages % job.effective_copies:
         messages.error(request, "Chargeable pages must be a multiple of the copies printed.")
         return _job_redirect(request, "staff_dashboard:job_detail", job)
-    rate = rate_for_pages(list(job.shop.pricing_tiers.all()), billable_pages)
+    rate = rate_for_pages(job.shop.pricing_tiers.all(), billable_pages, job.color_mode, job.paper_size)
     if rate is None:
         messages.error(request, "Configure per-page pricing in Store settings first.")
         return _job_redirect(request, "staff_dashboard:job_detail", job)
@@ -329,7 +349,7 @@ def update_job_price(request, job_uuid):
 @require_POST
 @transaction.atomic
 def mark_printing(request, job_uuid):
-    job = get_object_or_404(_jobs_for_request(request).select_related(None).select_for_update(), uuid=job_uuid)
+    job = _locked_job(request, job_uuid)
     if job.status == PrintJob.Status.PENDING:
         job.status = PrintJob.Status.PRINTING
         job.save(update_fields=["status", "updated_at"])
@@ -385,7 +405,7 @@ def _review_print_details(request, job, *, adjusting=False):
 @login_required
 @transaction.atomic
 def edit_job(request, job_uuid):
-    job = get_object_or_404(_jobs_for_request(request).select_related(None).select_for_update(), uuid=job_uuid)
+    job = _locked_job(request, job_uuid)
     if job.status not in {PrintJob.Status.PENDING, PrintJob.Status.PRINTING}:
         messages.error(request, "Print details can only be edited for active requests.")
         return _job_redirect(request, "staff_dashboard:job_detail", job)
@@ -432,7 +452,7 @@ def edit_job(request, job_uuid):
 @require_POST
 @transaction.atomic
 def complete_job(request, job_uuid):
-    job = get_object_or_404(_jobs_for_request(request).select_related(None).select_for_update(), uuid=job_uuid)
+    job = _locked_job(request, job_uuid)
     if job.status not in {PrintJob.Status.PENDING, PrintJob.Status.PRINTING}:
         messages.error(request, "Only active requests can be completed.")
         return _job_action_redirect(request, job)
@@ -461,7 +481,7 @@ def complete_job(request, job_uuid):
 @require_POST
 @transaction.atomic
 def adjust_job(request, job_uuid):
-    job = get_object_or_404(_jobs_for_request(request).select_related(None).select_for_update(), uuid=job_uuid)
+    job = _locked_job(request, job_uuid)
     if not job.can_adjust_print_details:
         messages.error(request, "Print details can only be adjusted within 24 hours of completion.")
         return _job_redirect(request, "staff_dashboard:job_detail", job)

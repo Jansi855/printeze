@@ -109,6 +109,7 @@ Copy `.env.example` to `.env`. Important settings include:
 - `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_STORAGE_BUCKET_NAME`, `AWS_S3_ENDPOINT_URL`, `AWS_S3_REGION_NAME`, and `AWS_S3_ADDRESSING_STYLE`: supplied by the chosen private S3-compatible storage provider.
 - `MAX_UPLOAD_SIZE_MB`: defaults to 20.
 - `MAX_UPLOAD_FILES`: defaults to 10 files in one request.
+- `PRINT_BATCH_PROCESSING_TIMEOUT_SECONDS`: maximum preparation budget for one upload batch; defaults to 90 seconds.
 - `RESUMABLE_UPLOADS_ENABLED`: defaults to `False`; enable it only after bucket CORS is configured.
 - `PRINT_JOB_EXPIRY_MINUTES`: defaults to 60.
 - `DEFAULT_FROM_EMAIL`: sender used by approval, invitation, and password-reset messages.
@@ -138,7 +139,7 @@ The database stores metadata, not file blobs. Uploads use random UUID paths such
 
 The default local filesystem backend is for development. Production can switch to a private S3-compatible object storage backend through Django's storage API without changing print-job business logic. Configure that backend in `FILE_STORAGE_BACKEND` and provide its documented credentials as environment variables. Run `python manage.py configure_upload_cors` once after setting `SITE_URL` and `CSRF_TRUSTED_ORIGINS`; the storage credential needs permission to update bucket CORS. Then set `RESUMABLE_UPLOADS_ENABLED=True` to use resumable 5 MiB multipart transfers directly from the browser. Until both steps are complete, the original server upload remains active.
 
-Completing, cancelling, or expiring a request first removes generated preview artifacts and then the original. The job reaches its terminal status only after deletion succeeds. Printeze removes intentional download paths and minimizes persistent document exposure during the printing workflow.
+Completing and cancelling a request remove generated preview artifacts and the original before changing the status. Expiration revokes a job as soon as its deadline passes, then cleanup removes the artifacts and retries failed deletions. Expired jobs remain unavailable while storage cleanup is retrying.
 
 Browser security has real limits: screenshots, developer tools, browser internals, operating-system caches, print spool files, screen recording, virtual printers, and determined reproduction of visible information cannot be prevented by a normal web application. Printeze does not claim otherwise and does not rely on disabling right-click or keyboard shortcuts as a security boundary.
 
@@ -148,11 +149,11 @@ Browser security has real limits: screenshots, developer tools, browser internal
 - JPG, JPEG, PNG: protected preview and aspect-ratio-preserving print output
 - DOC, DOCX, PPT, and PPTX: converted to PDF on upload, then use the protected PDF preview and print routes. The original filename remains visible on the request; the uploaded Office source is removed after conversion.
 
-Office conversion requires LibreOffice Writer and Impress (`soffice` or `libreoffice`) on every application worker. Set `SOFFICE_BINARY` to an executable path if it is not on `PATH`. Conversion has a 60-second timeout by default (`OFFICE_CONVERSION_TIMEOUT_SECONDS`), uses a temporary profile per request, and rejects empty or oversized PDF output. The deployment script checks that the binary is present before updating the service.
+Office conversion requires LibreOffice Writer and Impress (`soffice` or `libreoffice`) on every application worker. Set `SOFFICE_BINARY` to an executable path if it is not on `PATH`. Each conversion has a 60-second timeout by default (`OFFICE_CONVERSION_TIMEOUT_SECONDS`), and the full file preparation batch has a shared 90-second budget by default (`PRINT_BATCH_PROCESSING_TIMEOUT_SECONDS`). Conversion uses a temporary profile per request and rejects empty or oversized PDF output. The deployment script checks that the binary is present before updating the service.
 
 ## Expiry cleanup
 
-Run this command regularly (for example, every five minutes using the host scheduler):
+Print jobs expire after 60 minutes by default (`PRINT_JOB_EXPIRY_MINUTES`). The EC2 deployment installs a systemd timer that runs cleanup every five minutes, deleting expired files and marking their jobs expired. Expired jobs become unavailable at the 60-minute mark; their files are removed on the next cleanup run. Local development and other hosts must schedule this command themselves:
 
 ```bash
 python manage.py cleanup_expired_print_jobs
@@ -241,6 +242,7 @@ AWS_S3_REGION_NAME=auto
 AWS_S3_ADDRESSING_STYLE=path
 MAX_UPLOAD_SIZE_MB=20
 MAX_UPLOAD_FILES=10
+PRINT_BATCH_PROCESSING_TIMEOUT_SECONDS=90
 RESUMABLE_UPLOADS_ENABLED=False
 PRINT_JOB_EXPIRY_MINUTES=60
 SECURE_SSL_REDIRECT=False
@@ -282,6 +284,7 @@ AWS_S3_REGION_NAME=auto
 AWS_S3_ADDRESSING_STYLE=path
 MAX_UPLOAD_SIZE_MB=20
 MAX_UPLOAD_FILES=10
+PRINT_BATCH_PROCESSING_TIMEOUT_SECONDS=90
 RESUMABLE_UPLOADS_ENABLED=True
 PRINT_JOB_EXPIRY_MINUTES=60
 DIRECT_OBJECT_DELIVERY_ENABLED=True
@@ -319,13 +322,13 @@ DJANGO_SUPERUSER_PASSWORD=<strong-production-password>
 
 After the first successful deployment, remove `DJANGO_SUPERUSER_PASSWORD` and set `CREATE_SUPERUSER=False` (or remove it). Later builds remain safe: when disabled the command does nothing, and when the requested superuser already exists it exits successfully without changing the password. No web bootstrap route exists.
 
-Run the expiry command periodically with any scheduler or cron service:
+The EC2 deploy script installs and starts `printezy-cleanup.timer`. To run cleanup on local development or another host, schedule:
 
 ```bash
 python manage.py cleanup_expired_print_jobs
 ```
 
-It is the authoritative cleanup process for expired documents and preview artifacts; no provider-specific scheduler is embedded in the application.
+The command is safe to run repeatedly and is the authoritative cleanup process for expired documents and preview artifacts. On EC2, inspect the schedule with `systemctl list-timers printezy-cleanup.timer` and command output with `journalctl -u printezy-cleanup.service`.
 
 ### External services still to create
 
@@ -374,8 +377,9 @@ The EC2 host fingerprint is pinned in the workflow through Appleboy's
 `fingerprint` input, so a separate `EC2_KNOWN_HOSTS` secret is not required.
 
 The deployment preserves `.env`, `.venv`, `media/`, `staticfiles/`, and the
-geocoding cache on EC2. The deploy user needs passwordless `sudo` access only
-for `nginx -t` and restarting/checking the `printezy` systemd service. The
+geocoding cache on EC2. The deploy user needs passwordless `sudo` access to
+install the cleanup systemd units, reload systemd, enable/check the cleanup
+timer, run `nginx -t`, and restart/check the `printezy` systemd service. The
 workflow serializes production deployments so two releases cannot overlap;
 the server script also takes a host-side lock. Deployment stops if the server
 checkout is dirty or the requested release is not a fast-forward.
@@ -393,6 +397,37 @@ Do not overwrite the production `.env`. Production still needs owner-supplied SM
 ## Intentionally retained legacy technical identifiers
 
 The internal Django package remains `printezy` (`printezy.settings`, `printezy.wsgi`, and `printezy.asgi`) to avoid breaking imports and service configuration. Historical migration state and the `printezy_actions` related name are also retained. Internal cache keys, local test prefixes, sample database names, the existing `printezy` systemd unit, and the legacy QR download filename remain compatible technical identifiers; customer-facing branding is **Printeze**.
+
+## Shop settings improvements (issue #21)
+
+Operating hours include a **Copy to all** button on each day. It copies that
+day's closed/open state and opening/closing times to the other days; changes
+take effect when **Save changes** is pressed. Desktop settings navigation and
+navigation stays visible while scrolling the page. All settings sections appear
+in one continuous page without internal scroll panes. The header's save button
+applies every section, and successful saves show a dismissible toast.
+
+New primary, alternate, registration, and account contact entries require
+exactly ten ASCII digits, without spaces or a country code. Alternate contact
+is optional and must differ from the primary shop contact. Existing Indian
+contacts are shown as ten local digits when editing. Registered mobile login
+identifiers retain their existing canonical storage and accepted login formats.
+Legacy contacts that cannot be displayed as ten local digits must be corrected
+when editing the settings; existing records are not silently rewritten.
+
+Pricing tiers can be default rates for all prints or rates for a specific
+BW/Colour and A4/A3 combination. Select both dimensions for a specific schedule.
+Every schedule starts at one chargeable page and can contain up to twenty
+quantity tiers. A specific schedule replaces the entire default schedule for
+that combination; its tiers are never mixed with default volume discounts.
+Without a matching specific schedule, default rates apply. Without either,
+the price remains unknown. Saved job quotes are preserved, while explicit
+quantity/page corrections use the job's print mode and paper size.
+
+Migration `printing/0017` adds the pricing dimensions with empty defaults, so
+all existing tiers continue to apply to all print combinations. Deploy with
+`python manage.py migrate` and `python manage.py collectstatic --noinput` before
+restarting the application.
 
 ## Actual print quantities and completed accounting
 

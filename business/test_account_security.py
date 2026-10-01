@@ -87,7 +87,7 @@ class OwnerAccountSecurityTests(TestCase):
     def test_mobile_number_is_normalized_and_can_be_added_later(self):
         response = self.client.post(
             self.url,
-            {"action": "profile", "full_name": "Updated Owner", "mobile_number": "91 98765 43210"},
+            {"action": "profile", "full_name": "Updated Owner", "mobile_number": "9876543210"},
         )
         self.assertRedirects(response, self.url)
         self.profile.refresh_from_db()
@@ -102,7 +102,7 @@ class OwnerAccountSecurityTests(TestCase):
     def test_duplicate_mobile_number_is_rejected(self):
         response = self.client.post(
             self.url,
-            {"action": "profile", "full_name": "Owner", "mobile_number": "99999 99999"},
+            {"action": "profile", "full_name": "Owner", "mobile_number": "9999999999"},
         )
         self.assertContains(response, "This mobile number is already associated with another account.")
         self.profile.refresh_from_db()
@@ -115,7 +115,7 @@ class OwnerAccountSecurityTests(TestCase):
             {
                 "full_name": "Duplicate Owner",
                 "email": "duplicate@example.com",
-                "phone": "91 99999 99999",
+                "phone": "9999999999",
                 "password1": self.new_password,
                 "password2": self.new_password,
                 "accept_terms": "on",

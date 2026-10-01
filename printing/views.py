@@ -16,14 +16,16 @@ from .resumable import (
     IncompleteUpload,
     DocumentConversionFailed,
     ResumableUploadError,
+    ShopNoLongerAccepting,
     abort_upload,
     complete_upload,
     create_upload,
     owned_upload,
     resumable_uploads_enabled,
     resume_upload,
+    session_key_hash,
 )
-from .services import ShopUnavailable, UploadFailed, create_print_jobs
+from .services import ShopUnavailable, SubmissionInProgress, UploadFailed, create_print_jobs
 from core.throttling import request_allowed
 
 logger = logging.getLogger("printing")
@@ -117,9 +119,14 @@ def shop_upload(request, shop_slug):
             form.add_error(None, "This form was already submitted or expired. Refresh the page and try again.")
             return render(request, "customer/upload.html", {"shop": shop, "form": form, "resumable_uploads": resumable_uploads_enabled()})
         try:
-            jobs = create_print_jobs(form=form, shop=shop)
+            jobs = create_print_jobs(
+                form=form, shop=shop, session_key_hash=session_key_hash(request),
+            )
         except ShopUnavailable:
             return render(request, "customer/shop_unavailable.html", {"shop": shop, "message": "This shop is no longer accepting print requests."})
+        except SubmissionInProgress as exc:
+            form.add_error(None, str(exc))
+            return render(request, "customer/upload.html", {"shop": shop, "form": form, "resumable_uploads": resumable_uploads_enabled()}, status=409)
         except UploadFailed as exc:
             form.add_error(None, str(exc) or "We couldn't save your files. Please select them again and retry.")
             return render(request, "customer/upload.html", {"shop": shop, "form": form, "resumable_uploads": resumable_uploads_enabled()}, status=503)
@@ -143,9 +150,13 @@ def submit_request(request, shop_slug):
     if token not in tokens:
         return JsonResponse({"error": "This request was already submitted or expired. Refresh the page and try again."}, status=409)
     try:
-        jobs = create_print_jobs(form=form, shop=shop)
+        jobs = create_print_jobs(
+            form=form, shop=shop, session_key_hash=session_key_hash(request),
+        )
     except ShopUnavailable:
         return JsonResponse({"error": "This shop is no longer accepting print requests."}, status=409)
+    except SubmissionInProgress as exc:
+        return JsonResponse({"error": str(exc)}, status=409)
     except UploadFailed as exc:
         return JsonResponse({"error": str(exc) or "We couldn't save your files. Please select them again and retry."}, status=422 if str(exc) else 503)
     request.session["upload_tokens"] = [item for item in tokens if item != token]
@@ -201,6 +212,8 @@ def resumable_complete(request, shop_slug, upload_uuid):
         job = complete_upload(upload)
     except IncompleteUpload as exc:
         return JsonResponse({"error": str(exc), "incomplete": True}, status=409)
+    except ShopNoLongerAccepting as exc:
+        return JsonResponse({"error": str(exc)}, status=409)
     except DocumentConversionFailed as exc:
         return JsonResponse({"error": str(exc)}, status=422)
     except (ClientError, ResumableUploadError, forms.ValidationError):
