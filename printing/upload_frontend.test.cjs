@@ -5,7 +5,7 @@ const { join } = require('node:path');
 const vm = require('node:vm');
 const source = readFileSync(join(__dirname, '../static/js/app.js'), 'utf8');
 
-function setup() {
+function setup(pdfValidator) {
   class Element {
     constructor(properties = {}) {
       Object.assign(this, { listeners: {}, children: [], files: [], textContent: '', hidden: false }, properties);
@@ -13,8 +13,8 @@ function setup() {
     addEventListener(type, callback) { this.listeners[type] = callback; }
     fire(type) {
       const event = { prevented: false, preventDefault() { this.prevented = true; } };
-      this.listeners[type]?.(event);
-      return event;
+      const result = this.listeners[type]?.(event);
+      return result?.then ? result : event;
     }
     setAttribute(name, value) { this[name] = value; }
     setCustomValidity(value) { this.validationMessage = value; }
@@ -73,8 +73,13 @@ function setup() {
     document,
     DataTransfer: class { constructor() { this.files = []; this.items = { add: file => this.files.push(file) }; } },
   };
+  const errors = [];
+  if (pdfValidator) {
+    elements['upload-request'].dataset = { maxUploadSizeMb: '200', pdfMaxPages: '500', pdfMaxPixels: '40000000', pdfDpi: '300' };
+    context.window = { PrintezePdfLimits: { validate: pdfValidator, showError: message => errors.push(message) } };
+  }
   vm.runInNewContext(source, context);
-  return { input, elements, select(files) { input.files = files; input.fire('change'); } };
+  return { input, elements, errors, select(files) { input.files = files; return input.fire('change'); } };
 }
 
 const file = name => ({ name, size: 1024, type: 'application/pdf', lastModified: 1 });
@@ -121,4 +126,101 @@ test('filenames containing markup are rendered as text', () => {
   ui.select([file('<img src=x onerror=alert(1)>.pdf')]);
   assert.match(ui.elements['selected-files'].children[0].children[0].textContent, /^<img/);
   assert.equal(ui.elements['selected-files'].children[0].children[0].children.length, 0);
+});
+
+test('PDF checks block Review until complete and reject only the failing file', async () => {
+  let finish;
+  const ui = setup(() => new Promise(resolve => { finish = resolve; }));
+  const checking = ui.select([file('too-many-pages.pdf')]);
+  assert.equal(ui.elements['review-button'].disabled, true);
+  assert.equal(ui.elements['submit-button'].disabled, true);
+  ui.elements['review-button'].fire('click');
+  assert.equal(ui.elements['upload-request'].hidden, false);
+  await Promise.resolve();
+  finish('This PDF has too many pages. Choose a PDF with 500 pages or fewer.');
+  await checking;
+  assert.equal(ui.input.files.length, 0);
+  assert.equal(ui.errors.length, 1);
+  assert.equal(ui.elements['review-button'].disabled, false);
+});
+
+test('overlapping PDF selections retain valid files and show generic rejection messages', async () => {
+  const ui = setup(async (selected, limits) => {
+    assert.equal(limits.dpi, 300);
+    return selected.name === 'large-page.pdf' ? 'This PDF contains a page that is too large.' : null;
+  });
+  const first = ui.select([file('valid.pdf'), file('large-page.pdf')]);
+  const second = ui.select([file('second.pdf')]);
+  await Promise.all([first, second]);
+  assert.deepEqual(Array.from(ui.input.files, selected => selected.name), ['valid.pdf', 'second.pdf']);
+  assert.equal(ui.errors.length, 1);
+  assert.equal(ui.elements['submit-button'].disabled, false);
+  ui.elements['review-button'].fire('click');
+  assert.equal(ui.elements['review-document'].textContent, 'valid.pdf\nsecond.pdf');
+});
+
+test('200 MB is inclusive and oversized PDFs are rejected before PDF inspection', async () => {
+  const inspected = [];
+  const ui = setup(async selected => { inspected.push(selected.name); return null; });
+  const limit = 200 * 1024 * 1024;
+  await ui.select([
+    { ...file('at-limit.pdf'), size: limit },
+    { ...file('over-limit.pdf'), size: limit + 1 },
+  ]);
+  assert.deepEqual(inspected, ['at-limit.pdf']);
+  assert.deepEqual(Array.from(ui.input.files, selected => selected.name), ['at-limit.pdf']);
+  assert.deepEqual(ui.errors, ['File is too large. Choose a file that is 200 MB or smaller.']);
+});
+
+test('local size rejection applies to every supported format and retains existing files', async () => {
+  const ui = setup(() => { throw new Error('Oversized PDFs must not be read'); });
+  ui.select([{ ...file('existing.png'), type: 'image/png' }]);
+  for (const extension of ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx', 'ppt', 'pptx']) {
+    await ui.select([{ ...file(`oversized.${extension}`), size: 200 * 1024 * 1024 + 1 }]);
+    assert.deepEqual(Array.from(ui.input.files, selected => selected.name), ['existing.png']);
+  }
+  assert.equal(ui.errors.length, 8);
+  assert.equal(ui.elements['review-button'].disabled, undefined);
+});
+
+test('file size limit applies per file, not to the combined selection', () => {
+  const ui = setup(async () => null);
+  const limit = 200 * 1024 * 1024;
+  ui.select([
+    { ...file('first.png'), size: limit, type: 'image/png' },
+    { ...file('second.png'), size: limit, type: 'image/png' },
+  ]);
+  assert.equal(ui.input.files.length, 2);
+  assert.equal(ui.errors.length, 0);
+});
+
+const pdfLimitWindow = {};
+vm.runInNewContext(readFileSync(join(__dirname, '../static/js/pdf-limits.js'), 'utf8'), {
+  window: pdfLimitWindow, document: { addEventListener() {} },
+});
+const pdfLimitConfig = { maxPages: 500, maxPixels: 40000000, dpi: 300 };
+const pdfFixture = (numPages, width = 595, height = 842) => ({
+  numPages,
+  async getPage() {
+    return { getViewport: ({ scale }) => ({ width: width * scale, height: height * scale }), cleanup() {} };
+  },
+});
+
+test('500 pages are accepted and 501 pages are rejected before loading any page', async () => {
+  assert.equal(await pdfLimitWindow.PrintezePdfLimits.checkDocument(pdfFixture(500), pdfLimitConfig), null);
+  const tooMany = pdfFixture(501);
+  tooMany.getPage = () => { throw new Error('Page inspection must not run'); };
+  assert.match(await pdfLimitWindow.PrintezePdfLimits.checkDocument(tooMany, pdfLimitConfig), /500 pages or fewer/);
+});
+
+test('per-page pixel budget is inclusive and calculated at 300 DPI', async () => {
+  assert.equal(await pdfLimitWindow.PrintezePdfLimits.checkDocument(pdfFixture(1, 2400, 960), pdfLimitConfig), null);
+  assert.match(await pdfLimitWindow.PrintezePdfLimits.checkDocument(pdfFixture(1, 2401, 960), pdfLimitConfig), /page that is too large/);
+});
+
+test('every PDF page is checked and rotated page dimensions use the same budget', async () => {
+  const mixed = pdfFixture(2);
+  mixed.getPage = number => pdfFixture(1, number === 2 ? 2401 : 595, 960).getPage();
+  assert.match(await pdfLimitWindow.PrintezePdfLimits.checkDocument(mixed, pdfLimitConfig), /page that is too large/);
+  assert.equal(await pdfLimitWindow.PrintezePdfLimits.checkDocument(pdfFixture(1, 960, 2400), pdfLimitConfig), null);
 });

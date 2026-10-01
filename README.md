@@ -107,7 +107,7 @@ Copy `.env.example` to `.env`. Important settings include:
 - `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`: comma-separated deployment hosts/origins.
 - `FILE_STORAGE_BACKEND`: Django storage backend import path. Local filesystem is the default.
 - `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_STORAGE_BUCKET_NAME`, `AWS_S3_ENDPOINT_URL`, `AWS_S3_REGION_NAME`, and `AWS_S3_ADDRESSING_STYLE`: supplied by the chosen private S3-compatible storage provider.
-- `MAX_UPLOAD_SIZE_MB`: defaults to 20.
+- `MAX_UPLOAD_SIZE_MB`: defaults to 200; the browser checks each selected file before PDF inspection or upload. File sizes use 1024 × 1024 bytes per MB.
 - `MAX_UPLOAD_FILES`: defaults to 10 files in one request.
 - `PRINT_BATCH_PROCESSING_TIMEOUT_SECONDS`: maximum preparation budget for one upload batch; defaults to 90 seconds.
 - `RESUMABLE_UPLOADS_ENABLED`: defaults to `False`; enable it only after bucket CORS is configured.
@@ -240,7 +240,7 @@ AWS_STORAGE_BUCKET_NAME=
 AWS_S3_ENDPOINT_URL=
 AWS_S3_REGION_NAME=auto
 AWS_S3_ADDRESSING_STYLE=path
-MAX_UPLOAD_SIZE_MB=20
+MAX_UPLOAD_SIZE_MB=200
 MAX_UPLOAD_FILES=10
 PRINT_BATCH_PROCESSING_TIMEOUT_SECONDS=90
 RESUMABLE_UPLOADS_ENABLED=False
@@ -282,7 +282,7 @@ AWS_STORAGE_BUCKET_NAME=<private-bucket>
 AWS_S3_ENDPOINT_URL=<s3-endpoint>
 AWS_S3_REGION_NAME=auto
 AWS_S3_ADDRESSING_STYLE=path
-MAX_UPLOAD_SIZE_MB=20
+MAX_UPLOAD_SIZE_MB=200
 MAX_UPLOAD_FILES=10
 PRINT_BATCH_PROCESSING_TIMEOUT_SECONDS=90
 RESUMABLE_UPLOADS_ENABLED=True

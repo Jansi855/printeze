@@ -14623,3 +14623,7 @@ textarea:focus-visible {
 .print-accounting label { display: block; margin-bottom: .35rem; }
 .print-accounting dl > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 .print-accounting dt, .print-accounting dd { min-width: 0; overflow-wrap: anywhere; }
+
+.pdf-limit-error { position: fixed; bottom: max(20px, env(safe-area-inset-bottom)); right: 20px; z-index: 1000; width: min(400px, calc(100vw - 40px)); display: flex; align-items: center; gap: 16px; padding: 16px 18px; background: #a52a2a; color: #fff; border-radius: 12px; box-shadow: 0 8px 28px #0003; font-size: 14px; }
+.pdf-limit-error[hidden] { display: none; }
+.pdf-limit-error button { flex-shrink: 0; margin-left: auto; border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 24px; padding: 0 4px; }

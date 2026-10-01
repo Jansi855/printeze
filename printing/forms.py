@@ -5,6 +5,7 @@ from django import forms
 from django.conf import settings
 
 from .models import PrintJob
+from .pdf_limits import MAX_PDF_PAGES, MAX_PDF_PAGE_PIXELS, PDF_VALIDATION_DPI
 from .pricing import selected_page_count
 
 ALLOWED_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png", ".doc", ".docx", ".ppt", ".pptx"}
@@ -81,6 +82,9 @@ class MultipleFileField(forms.FileField):
 
 
 class PrintJobForm(forms.ModelForm):
+    max_pdf_pages = MAX_PDF_PAGES
+    max_pdf_page_pixels = MAX_PDF_PAGE_PIXELS
+    pdf_validation_dpi = PDF_VALIDATION_DPI
     document = MultipleFileField(max_length=500, widget=MultipleFileInput(attrs={"accept": ".pdf,.jpg,.jpeg,.png,.doc,.docx,.ppt,.pptx"}))
     submission_token = forms.CharField(widget=forms.HiddenInput)
     page_choice = forms.ChoiceField(choices=(("all", "All pages"), ("custom", "Custom range")), initial="all", widget=forms.RadioSelect)

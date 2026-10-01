@@ -2,6 +2,7 @@ from decimal import Decimal
 
 import pymupdf
 
+from .pdf_limits import PDFLimitError, validate_pdf_limits
 
 MAX_COUNTED_PAGES = 10000
 
@@ -42,7 +43,10 @@ def document_page_count(file_type, source):
     try:
         content = source.read()
         with pymupdf.open(stream=content, filetype="pdf") as document:
+            validate_pdf_limits(document)
             return len(document) or None
+    except PDFLimitError:
+        raise
     except Exception:
         return None
     finally:

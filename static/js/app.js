@@ -4,6 +4,16 @@ document.addEventListener("DOMContentLoaded", () => {
   const fileName = document.querySelector("#file-name");
   const fileList = document.querySelector("#selected-files");
   let selectedFiles = [];
+  let pendingPdfChecks = 0;
+  let pdfChecks = Promise.resolve();
+
+  const addSelectedFile = file => {
+    const alreadySelected = selectedFiles.some(existing => (
+      existing.name === file.name && existing.size === file.size
+      && existing.lastModified === file.lastModified && existing.type === file.type
+    ));
+    if (!alreadySelected) selectedFiles.push(file);
+  };
 
   const syncFiles = () => {
     const transfer = new DataTransfer();
@@ -34,17 +44,45 @@ document.addEventListener("DOMContentLoaded", () => {
   if (fileInput && fileName && fileList) {
     selectedFiles = Array.from(fileInput.files);
     fileInput.addEventListener("change", () => {
-      Array.from(fileInput.files).forEach(file => {
-        const alreadySelected = selectedFiles.some(existing => (
-          existing.name === file.name
-          && existing.size === file.size
-          && existing.lastModified === file.lastModified
-          && existing.type === file.type
-        ));
-        if (!alreadySelected) selectedFiles.push(file);
+      const maxFileMb = Number(uploadRequest.dataset?.maxUploadSizeMb);
+      const incoming = Array.from(fileInput.files).filter(file => {
+        if (maxFileMb > 0 && file.size > maxFileMb * 1024 * 1024) {
+          window.PrintezePdfLimits.showError(`File is too large. Choose a file that is ${maxFileMb} MB or smaller.`);
+          return false;
+        }
+        return true;
       });
       fileInput.setCustomValidity("");
+      if (!uploadRequest.dataset?.pdfMaxPages) {
+        incoming.forEach(addSelectedFile);
+        syncFiles();
+        return;
+      }
+      const pdfs = incoming.filter(file => /\.pdf$/i.test(file.name));
+      incoming.filter(file => !/\.pdf$/i.test(file.name)).forEach(addSelectedFile);
       syncFiles();
+      if (!pdfs.length) return;
+      pendingPdfChecks += 1;
+      const buttons = [document.querySelector("#review-button"), document.querySelector("#submit-button")];
+      buttons.forEach(button => { button.disabled = true; });
+      fileName.textContent = "Checking PDF…";
+      const limits = {
+        maxPages: Number(uploadRequest.dataset.pdfMaxPages),
+        maxPixels: Number(uploadRequest.dataset.pdfMaxPixels),
+        dpi: Number(uploadRequest.dataset.pdfDpi),
+      };
+      pdfChecks = pdfChecks.then(async () => {
+        for (const file of pdfs) {
+          const message = await window.PrintezePdfLimits.validate(file, limits);
+          if (message) window.PrintezePdfLimits.showError(message);
+          else addSelectedFile(file);
+        }
+        syncFiles();
+      }).finally(() => {
+        pendingPdfChecks -= 1;
+        buttons.forEach(button => { button.disabled = pendingPdfChecks > 0; });
+      });
+      return pdfChecks;
     });
     syncFiles();
   }
@@ -87,6 +125,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   if (uploadRequest && review && reviewButton && editButton) {
     reviewButton.addEventListener("click", () => {
+      if (pendingPdfChecks) return;
       if (!requestIsValid()) return;
       const files = Array.from(fileInput?.files || []);
       if (!files.length) {

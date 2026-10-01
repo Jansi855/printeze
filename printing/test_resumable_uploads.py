@@ -246,6 +246,20 @@ class ResumableUploadTests(TestCase):
         self.assertNotIn(upload_file.object_key, self.s3.objects)
         self.assertEqual(ResumableUpload.objects.get().status, ResumableUpload.Status.FAILED)
 
+    def test_pdf_page_limit_rejects_and_deletes_completed_resumable_object(self):
+        from .test_pdf_limits import pdf_bytes
+
+        content = pdf_bytes(501)
+        started = self.start(self.payload(size=len(content))).json()
+        upload_file = self.put_parts(content)
+        with patch("printing.services.default_storage.open", return_value=ContentFile(content)):
+            response = self.client.post(started["complete_url"], data="{}", content_type="application/json")
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("500 pages or fewer", response.json()["error"])
+        self.assertFalse(PrintJob.objects.exists())
+        self.assertNotIn(upload_file.object_key, self.s3.objects)
+        self.assertEqual(ResumableUpload.objects.get().status, ResumableUpload.Status.FAILED)
+
     def test_shop_closing_during_resumable_conversion_discards_staged_pdf(self):
         content = b"PK\x03\x04sample"
         started = self.start(self.payload(

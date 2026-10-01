@@ -3,7 +3,7 @@
 {% block content %}
 <div class="upload-shell">
   <div class="upload-intro"><span class="eyebrow">Printing at {{ shop.name }}</span><h1>Print your documents</h1><p>{% if shop.city %}{{ shop.city }} · {% endif %}Choose your files and print settings. The same settings apply to every file. We’ll give you a four-digit OTP for each file.</p></div>
-  <section class="upload-card" id="upload-request" data-submit-url="{% url 'printing:submit_request' shop.slug %}"{% if resumable_uploads %} data-resumable-init-url="{% url 'printing:resumable_start' shop.slug %}" data-upload-storage-key="printeze-upload-{{ shop.uuid }}"{% endif %}>{% csrf_token %}{{ form.submission_token }}
+  <section class="upload-card" id="upload-request" data-max-upload-size-mb="{{ form.max_upload_size_mb }}" data-pdf-max-pages="{{ form.max_pdf_pages }}" data-pdf-max-pixels="{{ form.max_pdf_page_pixels }}" data-pdf-dpi="{{ form.pdf_validation_dpi }}" data-submit-url="{% url 'printing:submit_request' shop.slug %}"{% if resumable_uploads %} data-resumable-init-url="{% url 'printing:resumable_start' shop.slug %}" data-upload-storage-key="printeze-upload-{{ shop.uuid }}"{% endif %}>{% csrf_token %}{{ form.submission_token }}
     {% if request.GET.upload_error == "too_large" %}<div class="alert alert-error">That request was too large. Choose no more than {{ form.max_upload_files }} files, with each file no larger than {{ form.max_upload_size_mb }} MB.</div>{% elif request.GET.upload_error == "expired" %}<div class="alert alert-error">The previous upload could not be safely resubmitted. Please select your files again.</div>{% endif %}
     {% if form.non_field_errors %}<div class="alert alert-error">{{ form.non_field_errors }}</div>{% endif %}
     <div class="form-group"><label for="{{ form.customer_name.id_for_label }}">Your name <span>*</span></label>{{ form.customer_name }}{% for error in form.customer_name.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
@@ -56,5 +56,6 @@
     <p class="privacy-note">⌁ Your files are temporarily stored for printing and removed after completion or expiry.</p>
   </section>
 </div>
+<div id="pdf-limit-error" class="pdf-limit-error" role="alert" hidden><span data-pdf-error-message></span><button type="button" aria-label="Dismiss error">×</button></div>
 {% endblock %}{% block footer %}<footer class="mini-footer">Powered by <strong>Printeze</strong> · <a href="{% url 'privacy' %}">Privacy</a></footer>{% endblock %}
-{% block scripts %}<script src="{% static 'js/resumable-upload.js' %}" defer></script>{% endblock %}
+{% block scripts %}<script src="{% static 'js/pdf-limits.js' %}" defer></script><script src="{% static 'js/resumable-upload.js' %}" defer></script>{% endblock %}
