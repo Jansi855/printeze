@@ -12,6 +12,7 @@ NGINX_CONFIG_SOURCE="$SOURCE_DIR/deploy/nginx/printezy.conf"
 NGINX_CONFIG_TARGET="${NGINX_CONFIG_TARGET:-/etc/nginx/conf.d/printezy.conf}"
 CLEANUP_SERVICE_SOURCE="$SOURCE_DIR/deploy/systemd/printezy-cleanup.service"
 CLEANUP_TIMER_SOURCE="$SOURCE_DIR/deploy/systemd/printezy-cleanup.timer"
+PROCESSING_CONFIG_SOURCE="$SOURCE_DIR/deploy/systemd/printezy-processing.conf"
 
 fail() {
     echo "Deployment failed: $*" >&2
@@ -26,6 +27,7 @@ fail() {
 [[ -f "$NGINX_CONFIG_SOURCE" ]] || fail "release does not contain the Nginx configuration: $NGINX_CONFIG_SOURCE"
 [[ -f "$CLEANUP_SERVICE_SOURCE" ]] || fail "release does not contain the cleanup systemd service: $CLEANUP_SERVICE_SOURCE"
 [[ -f "$CLEANUP_TIMER_SOURCE" ]] || fail "release does not contain the cleanup systemd timer: $CLEANUP_TIMER_SOURCE"
+[[ -f "$PROCESSING_CONFIG_SOURCE" ]] || fail "release does not contain the processing configuration: $PROCESSING_CONFIG_SOURCE"
 
 exec 9>"$LOCK_FILE"
 flock -n 9 || fail "another deployment is already running"
@@ -73,6 +75,7 @@ if [[ "$SOURCE_DIR" != "$APP_DIR" ]]; then
         --exclude='.geocoding-cache/' \
         --exclude='media/' \
         --exclude='staticfiles/' \
+        --exclude='tmp/' \
         "$SOURCE_DIR/" "$APP_DIR/"
 fi
 
@@ -85,7 +88,8 @@ cd "$APP_DIR"
 # environment, and virtualenv as the web service.
 CLEANUP_SERVICE_TEMP="$(mktemp)"
 CLEANUP_TIMER_TEMP="$(mktemp)"
-trap 'rm -f "$CLEANUP_SERVICE_TEMP" "$CLEANUP_TIMER_TEMP"' EXIT
+PROCESSING_CONFIG_TEMP="$(mktemp)"
+trap 'rm -f "$CLEANUP_SERVICE_TEMP" "$CLEANUP_TIMER_TEMP" "$PROCESSING_CONFIG_TEMP"' EXIT
 APP_USER="${SUDO_USER:-$(id -un)}"
 sed \
     -e "s|@APP_USER@|$APP_USER|g" \
@@ -93,6 +97,12 @@ sed \
     -e "s|@VENV_DIR@|$VENV_DIR|g" \
     "$APP_DIR/deploy/systemd/printezy-cleanup.service" > "$CLEANUP_SERVICE_TEMP"
 cp "$APP_DIR/deploy/systemd/printezy-cleanup.timer" "$CLEANUP_TIMER_TEMP"
+sed \
+    -e "s|@APP_DIR@|$APP_DIR|g" \
+    -e "s|@VENV_DIR@|$VENV_DIR|g" \
+    "$APP_DIR/deploy/systemd/printezy-processing.conf" > "$PROCESSING_CONFIG_TEMP"
+install -d -m 0700 "$APP_DIR/tmp/processing"
+sudo install -d -m 0755 "/etc/systemd/system/$SERVICE_NAME.d"
 
 SYSTEMD_UNITS_CHANGED=false
 for unit in printezy-cleanup.service printezy-cleanup.timer; do
@@ -106,6 +116,10 @@ for unit in printezy-cleanup.service printezy-cleanup.timer; do
         SYSTEMD_UNITS_CHANGED=true
     fi
 done
+if ! sudo cmp -s "$PROCESSING_CONFIG_TEMP" "/etc/systemd/system/$SERVICE_NAME.d/zz-processing.conf" 2>/dev/null; then
+    sudo install -m 0644 "$PROCESSING_CONFIG_TEMP" "/etc/systemd/system/$SERVICE_NAME.d/zz-processing.conf"
+    SYSTEMD_UNITS_CHANGED=true
+fi
 if [[ "$SYSTEMD_UNITS_CHANGED" == true ]]; then
     sudo systemctl daemon-reload
 fi

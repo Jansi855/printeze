@@ -472,3 +472,61 @@ as part of the normal deployment. The migration adds one nullable quantity field
 its positive-value constraint, a completion lookup index, and a copy backfill.
 The existing document deletion lifecycle, database backend, and technology stack
 are preserved.
+
+### Concurrent uploads and document cleanup
+
+Browser-to-object-storage multipart transfers remain independent of document
+processing. Only DOC/DOCX/PPT/PPTX files enter LibreOffice. PDF inspection and
+rendering share a nonblocking host-wide processing limit; the conservative
+one-slot default suits the current 1 GB instance. Busy requests return HTTP 503
+with `Retry-After: 5`, leaving resumable objects available for retry.
+
+`PRINT_PROCESSING_ROOT` defaults to `tmp/processing` inside the application
+checkout and must live on a private, writable **disk** filesystem. Django upload
+bodies and bounded object-storage download buffers spill there. Inspection uses
+local paths; converted outputs use anonymous disk files and are closed after
+storage saves. No persistent local document cache is retained. An active job can
+fetch its source from object storage again when needed; cached page previews and
+known page counts avoid redundant source reads. Terminal or expired jobs are
+checked under a database row lock before any preview retrieval, so stale model
+instances cannot recreate deleted previews.
+
+Configure `MAX_DOCUMENT_PROCESSING_CONCURRENCY`,
+`MAX_OFFICE_CONVERSION_CONCURRENCY`, `MIN_PROCESSING_FREE_MEMORY_MB`, and
+`MIN_PROCESSING_FREE_DISK_MB` for a larger host. Limits are shared only across
+processes on the same host and processing directory. Converters run in their
+own process groups, killed on timeout. PDF page/raster and image pixel budgets
+reject oversized work before allocating raster buffers. MuPDF's native cache is
+released at the end of processing.
+
+The cleanup timer runs every minute. `cleanup_expired_print_jobs` deletes expired
+job documents/previews, retries cancelled or failed cleanup, aborts expired
+multipart sessions, retries removal of converted Office originals, and removes
+abandoned local workspaces/upload files after
+`PROCESSING_WORKSPACE_TTL_SECONDS`. File leases protect live work even if it is
+old. Completion records print accounting only after deletion succeeds;
+cancellation revokes access even if deletion must be retried. Storage outages
+can delay physical deletion, but revoked jobs are never fetched by the app.
+
+For a local test run, explicitly select local storage and a disposable database
+so `.env` production credentials are never used:
+
+```sh
+FILE_STORAGE_BACKEND=django.core.files.storage.FileSystemStorage \
+RESUMABLE_UPLOADS_ENABLED=False DIRECT_OBJECT_DELIVERY_ENABLED=False \
+DATABASE_URL=sqlite:///:memory: .venv/bin/python manage.py test --noinput
+```
+
+A separate deadline supervisor retains conversion and workspace leases even if
+a web worker is killed abruptly. Its deadline terminates the entire Office
+process group before the slots become available again. Allocation checks also
+reserve headroom for the actual pixel-buffer size, and upload handlers enforce
+disk admission before writing chunks.
+
+Storage writes are journaled before uploading under the private processing
+root's `deletions` directory. Failed deletion attempts become eligible for the
+next cleaner run; abandoned write intents become eligible after the workspace
+TTL. The cleaner checks current database ownership before deleting a key, so a
+crash after commit cannot cause removal of an active job. Journal metadata is
+retained until deletion is confirmed; it contains storage keys, never document
+contents. Deployments preserve the processing directory.

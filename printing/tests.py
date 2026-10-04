@@ -9,6 +9,7 @@ from unittest.mock import patch
 import pymupdf
 from PIL import Image
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import Client, TestCase, override_settings
@@ -46,6 +47,7 @@ class PrintJobFlowTests(TestCase):
         shutil.rmtree(TEST_MEDIA_ROOT, ignore_errors=True)
 
     def setUp(self):
+        cache.clear()
         self.shop = Shop.objects.create(name="Main Library", slug="main-library")
         self.other_shop = Shop.objects.create(name="Other Shop", slug="other-shop")
         self.user = User.objects.create_user(
@@ -644,9 +646,10 @@ class PrintJobFlowTests(TestCase):
     def test_expiry_cleanup_deletes_document_and_preview_artifacts_and_is_idempotent(
         self,
     ):
-        job = self.create_job(expires_at=timezone.now() - timedelta(minutes=1))
+        job = self.create_job()
         original_path = job.document.path
         get_preview_page(job, 1)
+        PrintJob.objects.filter(pk=job.pk).update(expires_at=timezone.now() - timedelta(minutes=1))
         artifact = preview_artifact_name(job, 1)
         call_command("cleanup_expired_print_jobs")
         job.refresh_from_db()

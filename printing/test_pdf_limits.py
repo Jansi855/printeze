@@ -62,8 +62,8 @@ class PDFLimitUploadTests(TestCase):
         ):
             with self.subTest(message=message):
                 response = self.submit(content)
-                self.assertEqual(response.status_code, 422)
-                self.assertIn(message, response.json()["error"])
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(message, str(response.json()["fields"]["document"]))
                 self.assertFalse(PrintJob.objects.exists())
                 self.assertFalse(PathlessMemoryStorage.files)
 

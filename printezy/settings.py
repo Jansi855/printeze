@@ -78,6 +78,7 @@ def default_storage_config(backend):
         "default_acl": None,
         "querystring_auth": True,
         "file_overwrite": False,
+        "max_memory_size": 1024 * 1024,
     }
     return config
 
@@ -177,6 +178,21 @@ MAX_UPLOAD_FILES = env_int("MAX_UPLOAD_FILES", 10, minimum=1)
 OFFICE_CONVERSION_TIMEOUT_SECONDS = env_int("OFFICE_CONVERSION_TIMEOUT_SECONDS", 60, minimum=1)
 PRINT_BATCH_PROCESSING_TIMEOUT_SECONDS = env_int("PRINT_BATCH_PROCESSING_TIMEOUT_SECONDS", 90, minimum=1)
 RESUMABLE_UPLOADS_ENABLED = env_bool("RESUMABLE_UPLOADS_ENABLED", False)
+PRINT_PROCESSING_ROOT = Path(os.getenv("PRINT_PROCESSING_ROOT", str(BASE_DIR / "tmp" / "processing")))
+PRINT_PROCESSING_ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
+MAX_DOCUMENT_PROCESSING_CONCURRENCY = env_int("MAX_DOCUMENT_PROCESSING_CONCURRENCY", 1, minimum=1)
+MAX_OFFICE_CONVERSION_CONCURRENCY = env_int("MAX_OFFICE_CONVERSION_CONCURRENCY", 1, minimum=1)
+MIN_PROCESSING_FREE_MEMORY_MB = env_int("MIN_PROCESSING_FREE_MEMORY_MB", 192, minimum=0)
+MIN_PROCESSING_FREE_DISK_MB = env_int("MIN_PROCESSING_FREE_DISK_MB", 256, minimum=0)
+PROCESSING_WORKSPACE_TTL_SECONDS = env_int("PROCESSING_WORKSPACE_TTL_SECONDS", 3600, minimum=120)
+MAX_PDF_RASTER_PIXELS = env_int("MAX_PDF_RASTER_PIXELS", 8_000_000, minimum=1)
+MAX_IMAGE_PIXELS = env_int("MAX_IMAGE_PIXELS", 20_000_000, minimum=1)
+MAX_PDF_PAGES = env_int("MAX_PDF_PAGES", 500, minimum=1)
+# Keep request bodies off RAM-backed /tmp, including uploads below Django's
+# usual in-memory threshold. This directory must live on a disk filesystem.
+FILE_UPLOAD_TEMP_DIR = str(PRINT_PROCESSING_ROOT)
+FILE_UPLOAD_MAX_MEMORY_SIZE = 0
+FILE_UPLOAD_HANDLERS = ["printing.upload_handlers.LeasedTemporaryFileUploadHandler"]
 PRINT_JOB_EXPIRY_MINUTES = env_int("PRINT_JOB_EXPIRY_MINUTES", 60, minimum=1)
 DIRECT_OBJECT_DELIVERY_ENABLED = env_bool("DIRECT_OBJECT_DELIVERY_ENABLED", True)
 DOCUMENT_URL_TTL_SECONDS = env_int("DOCUMENT_URL_TTL_SECONDS", 300, minimum=30)

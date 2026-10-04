@@ -1,9 +1,11 @@
 import hashlib
+import io
 import math
 import time
 import uuid
 from datetime import timedelta
 from pathlib import Path
+from PIL import Image
 
 import boto3
 from botocore.config import Config
@@ -17,6 +19,7 @@ from django.utils import timezone
 from .forms import PrintJobForm, validate_document_signature, validate_upload_metadata
 from .conversion import ConversionError
 from .models import ResumableUpload, ResumableUploadFile, Shop
+from .processing import ProcessingBusy
 from .services import (
     ShopUnavailable,
     _delete_staged_files,
@@ -135,8 +138,20 @@ def _parts_are_complete(upload_file, parts):
     return True
 
 
+def _valid_part_numbers(upload_file, parts):
+    numbers = set()
+    for part in parts:
+        number = part["PartNumber"]
+        if not 1 <= number <= _expected_part_count(upload_file):
+            continue
+        start, end = _part_bounds(upload_file, number)
+        if part["Size"] == end - start:
+            numbers.add(number)
+    return numbers
+
+
 def _presign_missing_parts(client, upload_file, uploaded_parts):
-    uploaded_numbers = {part["PartNumber"] for part in uploaded_parts}
+    uploaded_numbers = _valid_part_numbers(upload_file, uploaded_parts)
     signed = []
     for part_number in range(1, _expected_part_count(upload_file) + 1):
         if part_number in uploaded_numbers:
@@ -162,7 +177,8 @@ def _presign_missing_parts(client, upload_file, uploaded_parts):
 
 
 def _file_payload(client, upload_file):
-    if upload_file.status == ResumableUploadFile.Status.COMPLETED:
+    if (upload_file.status == ResumableUploadFile.Status.COMPLETED
+            or upload_file.upload.status == ResumableUpload.Status.COMPLETED):
         uploaded_numbers = list(range(1, _expected_part_count(upload_file) + 1))
         return {
             "id": str(upload_file.uuid),
@@ -188,7 +204,7 @@ def _file_payload(client, upload_file):
         "name": upload_file.original_filename,
         "size": upload_file.file_size,
         "part_size": upload_file.part_size,
-        "uploaded_parts": [part["PartNumber"] for part in uploaded_parts],
+        "uploaded_parts": sorted(_valid_part_numbers(upload_file, uploaded_parts)),
         "parts": _presign_missing_parts(client, upload_file, uploaded_parts),
     }
 
@@ -362,17 +378,26 @@ def _verify_completed_object(client, upload_file):
     metadata = _head_object(client, upload_file.object_key)
     if not metadata or metadata.get("ContentLength") != upload_file.file_size:
         raise ResumableUploadError(f"{upload_file.original_filename} did not upload completely.")
+    image = Path(upload_file.original_filename).suffix.lower() in {".png", ".jpg", ".jpeg"}
+    header_size = 65536 if image else 8
     response = client.get_object(
         Bucket=settings.AWS_STORAGE_BUCKET_NAME,
         Key=upload_file.object_key,
-        Range="bytes=0-7",
+        Range=f"bytes=0-{header_size - 1}",
     )
     body = response["Body"]
     try:
-        header = body.read(8)
+        header = body.read(header_size)
     finally:
         body.close()
     validate_document_signature(upload_file.original_filename, header)
+    if image:
+        try:
+            with Image.open(io.BytesIO(header)) as document:
+                if document.width * document.height > settings.MAX_IMAGE_PIXELS:
+                    raise forms.ValidationError("This image has too many pixels. Choose a smaller image.")
+        except (OSError, Image.DecompressionBombError) as exc:
+            raise forms.ValidationError("This image header cannot be read safely.") from exc
 
 
 def complete_upload(upload):
@@ -396,17 +421,23 @@ def complete_upload(upload):
             if deadline - time.monotonic() <= 0:
                 raise ConversionError("The documents took too long to process. Try uploading PDFs instead.")
             if upload_file.status != ResumableUploadFile.Status.COMPLETED:
-                parts = _list_parts(client, upload_file)
-                if not _parts_are_complete(upload_file, parts):
-                    raise IncompleteUpload(f"{upload_file.original_filename} still has missing parts.")
-                client.complete_multipart_upload(
-                    Bucket=settings.AWS_STORAGE_BUCKET_NAME,
-                    Key=upload_file.object_key,
-                    UploadId=upload_file.multipart_upload_id,
-                    MultipartUpload={
-                        "Parts": [{"ETag": part["ETag"], "PartNumber": part["PartNumber"]} for part in parts]
-                    },
-                )
+                try:
+                    parts = _list_parts(client, upload_file)
+                    if not _parts_are_complete(upload_file, parts):
+                        raise IncompleteUpload(f"{upload_file.original_filename} still has missing parts.")
+                    client.complete_multipart_upload(
+                        Bucket=settings.AWS_STORAGE_BUCKET_NAME,
+                        Key=upload_file.object_key,
+                        UploadId=upload_file.multipart_upload_id,
+                        MultipartUpload={
+                            "Parts": [{"ETag": part["ETag"], "PartNumber": part["PartNumber"]} for part in parts]
+                        },
+                    )
+                except ClientError as exc:
+                    if _error_code(exc) not in {"404", "NoSuchUpload", "NotFound"}:
+                        raise
+                    # Adopt an object only after confirming storage finished it.
+                    _verify_completed_object(client, upload_file)
                 upload_file.status = ResumableUploadFile.Status.COMPLETED
                 upload_file.save(update_fields=["status", "updated_at"])
             _verify_completed_object(client, upload_file)
@@ -456,7 +487,7 @@ def complete_upload(upload):
     except ConversionError as exc:
         upload.status = ResumableUpload.Status.FAILED
         try:
-            abort_upload(upload)
+            abort_upload(upload, force=True)
         finally:
             ResumableUpload.objects.filter(pk=upload.pk).update(
                 status=ResumableUpload.Status.FAILED,
@@ -464,7 +495,7 @@ def complete_upload(upload):
                 updated_at=timezone.now(),
             )
         raise DocumentConversionFailed(str(exc)) from exc
-    except IncompleteUpload:
+    except (IncompleteUpload, ProcessingBusy):
         _delete_staged_files(prepared.staged_keys if prepared else [])
         ResumableUpload.objects.filter(pk=upload.pk).update(
             status=ResumableUpload.Status.UPLOADING,
@@ -481,7 +512,7 @@ def complete_upload(upload):
         raise ShopNoLongerAccepting(str(exc)) from exc
     except forms.ValidationError as exc:
         _delete_staged_files(prepared.staged_keys if prepared else [])
-        abort_upload(upload)
+        abort_upload(upload, force=True)
         ResumableUpload.objects.filter(pk=upload.pk).update(
             status=ResumableUpload.Status.FAILED,
             error_message="An uploaded file did not match its declared format.",
@@ -498,16 +529,25 @@ def complete_upload(upload):
         raise ResumableUploadError("The upload could not be finalized. Please retry.") from exc
 
 
-def abort_upload(upload):
+def abort_upload(upload, *, force=False):
+    with transaction.atomic():
+        locked = ResumableUpload.objects.select_for_update().get(pk=upload.pk)
+        return _abort_locked_upload(locked, force=force)
+
+
+def _abort_locked_upload(upload, *, force):
     if upload.status in {ResumableUpload.Status.ABORTED, ResumableUpload.Status.COMPLETED}:
         return
     if (
-        upload.status == ResumableUpload.Status.COMPLETING
+        not force and upload.status == ResumableUpload.Status.COMPLETING
         and upload.updated_at > timezone.now() - completion_stale_after()
     ):
         raise IncompleteUpload("The upload is being finalized and cannot be cancelled yet.")
     client = get_s3_client()
+    errors = []
     for upload_file in upload.files.all():
+        if upload_file.status == ResumableUploadFile.Status.ABORTED:
+            continue
         try:
             if upload_file.status == ResumableUploadFile.Status.COMPLETED:
                 client.delete_object(Bucket=settings.AWS_STORAGE_BUCKET_NAME, Key=upload_file.object_key)
@@ -519,8 +559,18 @@ def abort_upload(upload):
                 )
             upload_file.status = ResumableUploadFile.Status.ABORTED
             upload_file.save(update_fields=["status", "updated_at"])
-        except ClientError:
-            continue
+        except ClientError as exc:
+            if _error_code(exc) in {"404", "NoSuchUpload", "NoSuchKey", "NotFound"}:
+                try:
+                    client.delete_object(Bucket=settings.AWS_STORAGE_BUCKET_NAME, Key=upload_file.object_key)
+                    upload_file.status = ResumableUploadFile.Status.ABORTED
+                    upload_file.save(update_fields=["status", "updated_at"])
+                except ClientError as deletion_error:
+                    errors.append(deletion_error)
+            else:
+                errors.append(exc)
+    if errors:
+        raise errors[0]
     upload.status = ResumableUpload.Status.ABORTED
     upload.save(update_fields=["status", "updated_at"])
 

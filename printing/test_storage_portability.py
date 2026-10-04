@@ -112,9 +112,10 @@ class StoragePortabilityTests(TestCase):
         self.assertFalse(cancelled.document.storage.exists(cancelled_preview))
 
     def test_expiry_cleanup_deletes_remote_objects(self):
-        job = self.create_job(expires_at=timezone.now() - timedelta(minutes=1))
+        job = self.create_job()
         original_name = job.document.name
         get_preview_page(job, 1)
+        PrintJob.objects.filter(pk=job.pk).update(expires_at=timezone.now() - timedelta(minutes=1))
         artifact_name = preview_artifact_name(job, 1)
         call_command("cleanup_expired_print_jobs")
         job.refresh_from_db()

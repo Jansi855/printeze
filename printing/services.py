@@ -16,6 +16,8 @@ from .conversion import OFFICE_EXTENSIONS, ConversionError, convert_office_file
 from .models import PrintJob, PrintSubmission, Shop
 from .preview import delete_preview_artifacts
 from .pricing import actual_print_snapshot, pricing_snapshot
+from .processing import ProcessingBusy
+from .cleanup_journal import forget_storage_write, save_tracked_file, track_storage_write
 
 logger = logging.getLogger("printing")
 
@@ -77,7 +79,9 @@ def _delete_staged_files(keys):
     for key in keys:
         try:
             default_storage.delete(key)
+            forget_storage_write(key)
         except Exception:
+            _record_deletion_retry(key)
             logger.exception("Could not remove uncommitted print file", extra={"object_key": key})
 
 
@@ -85,23 +89,40 @@ def delete_replaced_uploads(keys):
     for key in keys:
         try:
             default_storage.delete(key)
+            forget_storage_write(key)
         except Exception:
+            _record_deletion_retry(key)
             logger.exception("Could not remove replaced upload source", extra={"object_key": key})
 
 
+def _record_deletion_retry(key):
+    try:
+        track_storage_write(key, ready=True)
+    except Exception:
+        # A pre-save intent (or the original upload row) remains available for
+        # cleanup. In particular, after-commit callbacks must never propagate
+        # into a handler that discards documents for already-committed jobs.
+        logger.exception("Could not mark storage deletion ready for retry", extra={"object_key": key})
+
+
 def _prepare_saved_file(*, job_uuid, filename, file_type, file_size, object_key,
-                        preferences, tiers, deadline):
+                        preferences, tiers, deadline, source=None):
     _check_batch_deadline(deadline)
-    with default_storage.open(object_key, "rb") as source:
-        price = pricing_snapshot(
+    def inspect(document_source):
+        return pricing_snapshot(
             file_type=file_type,
-            source=source,
+            source=document_source,
             page_range=preferences["page_range"],
             copies=preferences["copies"],
             tiers=tiers,
             color_mode=preferences["color_mode"],
             paper_size=preferences["paper_size"],
         )
+    if file_type != "pdf" or source is not None:
+        price = inspect(source)
+    else:
+        with default_storage.open(object_key, "rb") as stored_source:
+            price = inspect(stored_source)
     _check_batch_deadline(deadline)
     return PreparedPrintFile(
         job_uuid=job_uuid,
@@ -138,22 +159,28 @@ def prepare_print_files(*, form, shop, deadline=None):
                 )
                 if is_office else uploaded
             )
-            _check_batch_deadline(deadline)
-            file_type = "pdf" if is_office else Path(filename).suffix.lower().lstrip(".")
-            object_key = default_storage.save(
-                f"printjobs/{job_uuid}/document.{file_type}", stored_file,
-            )
-            batch.staged_keys.append(object_key)
-            batch.files.append(_prepare_saved_file(
-                job_uuid=job_uuid,
-                filename=filename,
-                file_type=file_type,
-                file_size=stored_file.size,
-                object_key=object_key,
-                preferences=preferences,
-                tiers=tiers,
-                deadline=deadline,
-            ))
+            try:
+                _check_batch_deadline(deadline)
+                file_type = "pdf" if is_office else Path(filename).suffix.lower().lstrip(".")
+                file_size = stored_file.size
+                object_key = save_tracked_file(
+                    f"printjobs/{job_uuid}/document.{file_type}", stored_file,
+                )
+                batch.staged_keys.append(object_key)
+                batch.files.append(_prepare_saved_file(
+                    job_uuid=job_uuid,
+                    filename=filename,
+                    file_type=file_type,
+                    file_size=file_size,
+                    object_key=object_key,
+                    preferences=preferences,
+                    tiers=tiers,
+                    deadline=deadline,
+                    source=stored_file,
+                ))
+            finally:
+                if is_office:
+                    stored_file.close()
         return batch
     except Exception:
         _delete_staged_files(batch.staged_keys)
@@ -180,14 +207,29 @@ def prepare_print_jobs_from_storage(*, upload, deadline=None):
                         filename,
                         timeout=_remaining_conversion_timeout(deadline),
                     )
-                _check_batch_deadline(deadline)
-                converted_key = default_storage.save(
-                    f"printjobs/{uploaded_file.job_uuid}/prepared/{uuid.uuid4().hex}/document.pdf",
-                    converted,
-                )
-                batch.staged_keys.append(converted_key)
-                batch.originals_to_delete.append(object_key)
-                object_key, file_type, file_size = converted_key, "pdf", converted.size
+                try:
+                    _check_batch_deadline(deadline)
+                    converted_size = converted.size
+                    converted_key = save_tracked_file(
+                        f"printjobs/{uploaded_file.job_uuid}/prepared/{uuid.uuid4().hex}/document.pdf",
+                        converted,
+                    )
+                    batch.staged_keys.append(converted_key)
+                    batch.originals_to_delete.append(object_key)
+                    batch.files.append(_prepare_saved_file(
+                        job_uuid=uploaded_file.job_uuid,
+                        filename=filename,
+                        file_type="pdf",
+                        file_size=converted_size,
+                        object_key=converted_key,
+                        preferences=upload.preferences,
+                        tiers=tiers,
+                        deadline=deadline,
+                        source=converted,
+                    ))
+                finally:
+                    converted.close()
+                continue
             batch.files.append(_prepare_saved_file(
                 job_uuid=uploaded_file.job_uuid,
                 filename=filename,
@@ -223,6 +265,7 @@ def persist_prepared_jobs(*, prepared, shop, upload_batch, preferences, expires_
             **item.price,
         )
         job.save()
+        transaction.on_commit(lambda key=item.object_key: forget_storage_write(key))
         jobs.append(job)
     return jobs
 
@@ -322,6 +365,10 @@ def create_print_jobs(*, form, shop, session_key_hash=None):
         raise
     except SubmissionInProgress:
         _delete_staged_files(prepared.staged_keys if prepared else [])
+        raise
+    except ProcessingBusy:
+        _delete_staged_files(prepared.staged_keys if prepared else [])
+        _mark_submission_failed(submission, batch)
         raise
     except Exception as exc:
         _delete_staged_files(prepared.staged_keys if prepared else [])
@@ -467,11 +514,28 @@ def terminate_print_job(job, status):
     job = PrintJob.objects.select_for_update().get(pk=job.pk)
     if job.status == PrintJob.Status.COMPLETED:
         return False
+    job.status = status
+    job.save(update_fields=["status", "updated_at"])
     if not delete_preview_artifacts(job):
         return False
     if not delete_print_file(job):
         return False
-    job.status = status
-    job.save(update_fields=["status", "updated_at"])
     logger.info("Print job terminated", extra={"job_uuid": str(job.uuid), "status": status})
     return True
+
+
+def cleanup_terminal_print_files():
+    """Retry failed storage cleanup without making terminal jobs readable again."""
+    cleaned = failed = 0
+    terminal = [PrintJob.Status.COMPLETED, PrintJob.Status.CANCELLED, PrintJob.Status.FAILED]
+    ids = PrintJob.objects.filter(status__in=terminal, document__gt="").values_list("pk", flat=True)
+    for job_id in ids.iterator():
+        with transaction.atomic():
+            job = PrintJob.objects.select_for_update().get(pk=job_id)
+            if job.status not in terminal or not job.document:
+                continue
+            if delete_preview_artifacts(job) and delete_print_file(job):
+                cleaned += 1
+            else:
+                failed += 1
+    return cleaned, failed

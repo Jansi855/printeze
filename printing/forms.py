@@ -3,10 +3,11 @@ from pathlib import Path
 
 from django import forms
 from django.conf import settings
+from PIL import Image
 
 from .models import PrintJob
-from .pdf_limits import MAX_PDF_PAGES, MAX_PDF_PAGE_PIXELS, PDF_VALIDATION_DPI
-from .pricing import selected_page_count
+from .pdf_limits import MAX_PDF_PAGES, MAX_PDF_PAGE_PIXELS, PDF_VALIDATION_DPI, PDFLimitError
+from .pricing import document_page_count, selected_page_count
 
 ALLOWED_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png", ".doc", ".docx", ".ppt", ".pptx"}
 ALLOWED_MIME_TYPES = {
@@ -110,6 +111,7 @@ class PrintJobForm(forms.ModelForm):
         self.documents = []
         self.max_upload_size_mb = settings.MAX_UPLOAD_SIZE_MB
         self.max_upload_files = settings.MAX_UPLOAD_FILES
+        self.max_pdf_pages = settings.MAX_PDF_PAGES
         self.request_field_names = []
         self.fields["document"].required = files_required
         if not shop:
@@ -178,6 +180,21 @@ class PrintJobForm(forms.ModelForm):
         header = uploaded.read(8)
         uploaded.seek(0)
         validate_document_signature(uploaded.name, header)
+        extension = Path(uploaded.name).suffix.lower()
+        if extension == ".pdf":
+            try:
+                uploaded._validated_document_pages = document_page_count("pdf", uploaded, validate_raster=True)
+            except PDFLimitError as exc:
+                raise forms.ValidationError(str(exc)) from exc
+        elif extension in {".jpg", ".jpeg", ".png"}:
+            try:
+                with Image.open(uploaded) as image:
+                    if image.width * image.height > settings.MAX_IMAGE_PIXELS:
+                        raise forms.ValidationError("This image has too many pixels. Choose a smaller image.")
+            except (OSError, Image.DecompressionBombError) as exc:
+                raise forms.ValidationError("This image cannot be read safely.") from exc
+            finally:
+                uploaded.seek(0)
         return uploaded
 
     def clean_copies(self):

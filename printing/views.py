@@ -12,6 +12,7 @@ from django.views.decorators.http import require_http_methods
 
 from .forms import PrintJobForm
 from .models import PrintJob, ResumableUpload, Shop
+from .processing import ProcessingBusy
 from .resumable import (
     IncompleteUpload,
     DocumentConversionFailed,
@@ -112,7 +113,22 @@ def shop_upload(request, shop_slug):
         )
     else:
         form = PrintJobForm(request.POST, request.FILES, shop=shop)
-    if request.method == "POST" and form.is_valid():
+        if hasattr(request, "_upload_processing_error"):
+            form.add_error(None, str(request._upload_processing_error))
+            response = render(request, "customer/upload.html", {"shop": shop, "form": form, "resumable_uploads": resumable_uploads_enabled()}, status=503)
+            response["Retry-After"] = "5"
+            return response
+        if hasattr(request, "_upload_validation_error"):
+            form.add_error("document", request._upload_validation_error)
+            return render(request, "customer/upload.html", {"shop": shop, "form": form, "resumable_uploads": resumable_uploads_enabled()})
+    try:
+        valid = request.method == "POST" and form.is_valid()
+    except ProcessingBusy as exc:
+        form.add_error(None, str(exc))
+        response = render(request, "customer/upload.html", {"shop": shop, "form": form, "resumable_uploads": resumable_uploads_enabled()}, status=503)
+        response["Retry-After"] = "5"
+        return response
+    if valid:
         token = form.cleaned_data["submission_token"]
         tokens = request.session.get("upload_tokens", [])
         if token not in tokens:
@@ -127,6 +143,11 @@ def shop_upload(request, shop_slug):
         except SubmissionInProgress as exc:
             form.add_error(None, str(exc))
             return render(request, "customer/upload.html", {"shop": shop, "form": form, "resumable_uploads": resumable_uploads_enabled()}, status=409)
+        except ProcessingBusy as exc:
+            form.add_error(None, str(exc))
+            response = render(request, "customer/upload.html", {"shop": shop, "form": form, "resumable_uploads": resumable_uploads_enabled()}, status=503)
+            response["Retry-After"] = "5"
+            return response
         except UploadFailed as exc:
             form.add_error(None, str(exc) or "We couldn't save your files. Please select them again and retry.")
             return render(request, "customer/upload.html", {"shop": shop, "form": form, "resumable_uploads": resumable_uploads_enabled()}, status=503)
@@ -143,8 +164,15 @@ def submit_request(request, shop_slug):
     if not request_allowed(request, f"customer-upload:{shop.pk}", limit=60, window_seconds=600):
         return JsonResponse({"error": "Too many upload attempts. Please wait a few minutes and try again."}, status=429)
     form = PrintJobForm(request.POST, request.FILES, shop=shop)
-    if not form.is_valid():
-        return _form_validation_response(form)
+    if hasattr(request, "_upload_processing_error"):
+        return _processing_busy_response(request._upload_processing_error)
+    if hasattr(request, "_upload_validation_error"):
+        return JsonResponse({"fields": {"document": [request._upload_validation_error]}}, status=400)
+    try:
+        if not form.is_valid():
+            return _form_validation_response(form)
+    except ProcessingBusy as exc:
+        return _processing_busy_response(exc)
     token = form.cleaned_data["submission_token"]
     tokens = request.session.get("upload_tokens", [])
     if token not in tokens:
@@ -157,6 +185,8 @@ def submit_request(request, shop_slug):
         return JsonResponse({"error": "This shop is no longer accepting print requests."}, status=409)
     except SubmissionInProgress as exc:
         return JsonResponse({"error": str(exc)}, status=409)
+    except ProcessingBusy as exc:
+        return _processing_busy_response(exc)
     except UploadFailed as exc:
         return JsonResponse({"error": str(exc) or "We couldn't save your files. Please select them again and retry."}, status=422 if str(exc) else 503)
     request.session["upload_tokens"] = [item for item in tokens if item != token]
@@ -210,6 +240,8 @@ def resumable_complete(request, shop_slug, upload_uuid):
     upload = _owned_upload_or_404(request, shop, upload_uuid)
     try:
         job = complete_upload(upload)
+    except ProcessingBusy as exc:
+        return _processing_busy_response(exc)
     except IncompleteUpload as exc:
         return JsonResponse({"error": str(exc), "incomplete": True}, status=409)
     except ShopNoLongerAccepting as exc:
@@ -222,6 +254,12 @@ def resumable_complete(request, shop_slug, upload_uuid):
     tokens = request.session.get("upload_tokens", [])
     request.session["upload_tokens"] = [item for item in tokens if item != upload.submission_token]
     return JsonResponse({"redirect_url": reverse("printing:otp", args=[job.uuid])})
+
+
+def _processing_busy_response(exc):
+    response = JsonResponse({"error": str(exc), "retryable": True}, status=503)
+    response["Retry-After"] = "5"
+    return response
 
 
 @require_http_methods(["POST"])

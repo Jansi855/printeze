@@ -292,7 +292,7 @@ class ConversionRunnerTests(TestCase):
             (outdir / "source.pdf").write_bytes(pdf_bytes())
             return subprocess.CompletedProcess(command, 0)
 
-        with patch("printing.conversion.shutil.which", return_value="/usr/bin/soffice"), patch("printing.conversion.subprocess.run", side_effect=produce_pdf):
+        with patch("printing.conversion.shutil.which", return_value="/usr/bin/soffice"), patch("printing.conversion._run_office", side_effect=produce_pdf):
             result = convert_office_file(io.BytesIO(b"PK\x03\x04sample"), "slides.pptx")
         self.assertEqual(result.name, "document.pdf")
         self.assertTrue(result.read().startswith(b"%PDF-"))
@@ -309,7 +309,7 @@ class ConversionRunnerTests(TestCase):
             return subprocess.CompletedProcess(command, 0)
 
         with patch("printing.conversion.shutil.which", return_value="/usr/bin/soffice"), patch(
-            "printing.conversion.subprocess.run", side_effect=produce_pdf,
+            "printing.conversion._run_office", side_effect=produce_pdf,
         ) as run:
             convert_office_file(io.BytesIO(b"PK\x03\x04sample"), "slides.pptx", timeout=3)
         self.assertEqual(run.call_args.kwargs["timeout"], 3)

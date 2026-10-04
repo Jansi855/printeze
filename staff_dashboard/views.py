@@ -17,6 +17,7 @@ from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_GET, require_POST
 
 from printing.models import PrintJob, Shop
+from printing.processing import ProcessingBusy
 from printing.delivery import accelerated_object_response, object_delivery_origin
 from printing.preview import (
     PreviewError,
@@ -115,6 +116,12 @@ def _unavailable_response(request, job, reason):
         {"job": job, "reason": reason, "shop": _shop_for_navigation(request, job)},
         status=410,
     )
+    return _secure_response(response)
+
+
+def _processing_busy_response(exc):
+    response = HttpResponse(str(exc), status=503, content_type="text/plain")
+    response["Retry-After"] = "5"
     return _secure_response(response)
 
 
@@ -544,6 +551,8 @@ def preview_file(request, job_uuid):
         )
     try:
         page_count = prepare_preview(job)
+    except ProcessingBusy as exc:
+        return _processing_busy_response(exc)
     except PreviewError as exc:
         return _unavailable_response(request, job, str(exc))
     page_urls = [
@@ -582,13 +591,16 @@ def preview_file(request, job_uuid):
 
 @login_required
 @require_GET
+@transaction.atomic
 def preview_page(request, job_uuid, page_number):
-    job = _authorized_job(request, job_uuid)
+    job = _locked_job(request, job_uuid)
     reason = document_unavailable_reason(job)
     if reason:
         raise Http404("Preview expired or unavailable")
     try:
         artifact = ensure_preview_page(job, page_number)
+    except ProcessingBusy as exc:
+        return _processing_busy_response(exc)
     except PreviewError:
         raise Http404("Preview page unavailable")
     accelerated = accelerated_object_response(
@@ -599,13 +611,19 @@ def preview_page(request, job_uuid, page_number):
     )
     if accelerated:
         return _secure_response(accelerated)
-    data = get_preview_page(job, page_number)
+    try:
+        data = get_preview_page(job, page_number)
+    except ProcessingBusy as exc:
+        return _processing_busy_response(exc)
+    except PreviewError:
+        raise Http404("Preview page unavailable")
     return _secure_response(HttpResponse(data, content_type="image/png"))
 
 
 @login_required
+@transaction.atomic
 def print_page(request, job_uuid):
-    job = _authorized_job(request, job_uuid)
+    job = _locked_job(request, job_uuid)
     reason = document_unavailable_reason(job)
     if reason:
         return _unavailable_response(request, job, reason)
@@ -682,6 +700,8 @@ def print_page_asset(request, job_uuid, page_number):
         raise Http404("PDFs are served only by the authorized print response")
     try:
         data = get_print_page(job, page_number)
+    except ProcessingBusy as exc:
+        return _processing_busy_response(exc)
     except PreviewError:
         raise Http404("Print page unavailable")
     return _secure_response(HttpResponse(data, content_type="image/png"))

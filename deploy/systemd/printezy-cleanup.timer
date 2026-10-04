@@ -1,9 +1,9 @@
 [Unit]
-Description=Run Printeze job cleanup every five minutes
+Description=Run Printeze file cleanup every minute
 
 [Timer]
-OnBootSec=5min
-OnUnitActiveSec=5min
+OnBootSec=1min
+OnUnitActiveSec=1min
 AccuracySec=1s
 Unit=printezy-cleanup.service
 

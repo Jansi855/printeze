@@ -3,6 +3,7 @@ from decimal import Decimal
 import pymupdf
 
 from .pdf_limits import PDFLimitError, validate_pdf_limits
+from .processing import ProcessingBusy, local_document, processing_slot
 
 MAX_COUNTED_PAGES = 10000
 
@@ -29,23 +30,26 @@ def selected_page_count(page_range):
     return len(pages)
 
 
-def document_page_count(file_type, source):
+def document_page_count(file_type, source, *, validate_raster=False):
     """Count pages where the uploaded format has a reliable page model."""
     normalized_type = (file_type or "").lower()
     if normalized_type in {"jpg", "jpeg", "png"}:
         return 1
     if normalized_type != "pdf":
         return None
+    cached = getattr(source, "_validated_document_pages", None)
+    if cached is not None:
+        return cached
     try:
         position = source.tell()
     except (AttributeError, OSError):
         position = None
     try:
-        content = source.read()
-        with pymupdf.open(stream=content, filetype="pdf") as document:
-            validate_pdf_limits(document)
-            return len(document) or None
-    except PDFLimitError:
+        with processing_slot(), local_document(source) as path:
+            with pymupdf.open(filename=str(path), filetype="pdf") as document:
+                validate_pdf_limits(document, validate_raster=validate_raster)
+                return len(document) or None
+    except (PDFLimitError, ProcessingBusy):
         raise
     except Exception:
         return None
@@ -77,7 +81,7 @@ def rate_for_pages(tiers, page_count, color_mode="BW", paper_size="A4"):
 
 
 def pricing_snapshot(*, file_type, source, page_range, copies, tiers, color_mode="BW", paper_size="A4"):
-    source_pages = document_page_count(file_type, source)
+    source_pages = document_page_count(file_type, source, validate_raster=True)
     try:
         selected_pages = selected_page_count(page_range) if page_range else source_pages
     except (TypeError, ValueError):

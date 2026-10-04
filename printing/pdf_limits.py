@@ -1,6 +1,7 @@
 """PDF limits shared by upload preparation and the selection UI."""
 
 import math
+from django.conf import settings
 
 from .conversion import ConversionError
 
@@ -15,9 +16,9 @@ class PDFLimitError(ConversionError):
     pass
 
 
-def validate_pdf_limits(document):
-    if len(document) > MAX_PDF_PAGES:
-        raise PDFLimitError(PDF_PAGE_LIMIT_MESSAGE)
+def validate_pdf_limits(document, *, validate_raster=False):
+    if len(document) > settings.MAX_PDF_PAGES:
+        raise PDFLimitError(f"This PDF has too many pages. Choose a PDF with {settings.MAX_PDF_PAGES} pages or fewer.")
     scale = PDF_VALIDATION_DPI / 72
     for page in document:
         width, height = page.rect.width * scale, page.rect.height * scale
@@ -26,3 +27,8 @@ def validate_pdf_limits(document):
                 # Ignore floating point noise at integer pixel boundaries.
                 or math.ceil(width - 1e-7) * math.ceil(height - 1e-7) > MAX_PDF_PAGE_PIXELS):
             raise PDFLimitError(PDF_PIXEL_LIMIT_MESSAGE)
+        if validate_raster:
+            rect = page.rect
+            pixels = math.ceil(rect.width * 2.4 - 1e-7) * math.ceil(rect.height * 2.4 - 1e-7)
+            if pixels > settings.MAX_PDF_RASTER_PIXELS:
+                raise PDFLimitError("This PDF contains a page with too many pixels to print safely.")

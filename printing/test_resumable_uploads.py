@@ -3,6 +3,7 @@ import json
 from datetime import timedelta
 from unittest.mock import patch
 
+from botocore.exceptions import ClientError
 from django.core.files.base import ContentFile
 from django.core.management import call_command
 from django.test import TestCase, override_settings
@@ -10,7 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .conversion import ConversionError
-from .models import PrintJob, PrintSubmission, ResumableUpload, Shop, ShopPricingTier
+from .models import PrintJob, PrintSubmission, ResumableUpload, ResumableUploadFile, Shop, ShopPricingTier
 
 
 S3_SETTINGS = {
@@ -60,7 +61,8 @@ class FakeS3Client:
         return {"ContentLength": len(self.objects[Key])}
 
     def get_object(self, *, Bucket, Key, Range):
-        return {"Body": io.BytesIO(self.objects[Key][:8])}
+        start, end = (int(value) for value in Range.removeprefix("bytes=").split("-"))
+        return {"Body": io.BytesIO(self.objects[Key][start:end + 1])}
 
     def abort_multipart_upload(self, *, Bucket, Key, UploadId):
         self.uploads.pop(UploadId, None)
@@ -175,6 +177,15 @@ class ResumableUploadTests(TestCase):
         self.assertEqual(file_data["uploaded_parts"], [1])
         self.assertEqual([part["number"] for part in file_data["parts"]], [2])
 
+    def test_resume_resigns_parts_uploaded_with_wrong_size(self):
+        started = self.start(self.payload(size=5 * 1024 * 1024 + 8)).json()
+        upload_file = ResumableUpload.objects.get().files.get()
+        self.s3.uploads[upload_file.multipart_upload_id]["parts"][1] = b"short"
+        response = self.client.post(started["parts_url"], data="{}", content_type="application/json")
+        data = response.json()["files"][0]
+        self.assertEqual(data["uploaded_parts"], [])
+        self.assertEqual([part["number"] for part in data["parts"]], [1, 2])
+
     def test_complete_verifies_object_creates_job_and_is_idempotent(self):
         content = b"%PDF-1.7 test"
         payload = self.payload(size=len(content))
@@ -212,6 +223,17 @@ class ResumableUploadTests(TestCase):
         self.assertEqual(job.rate_per_page, 20)
         self.assertEqual(job.estimated_price, 40)
 
+    @override_settings(MAX_IMAGE_PIXELS=100)
+    def test_resumable_image_pixel_limit_rejects_and_deletes_object(self):
+        from .tests import png_file
+        content = png_file().read()
+        started = self.start(self.payload(name="image.png", size=len(content), content_type="image/png")).json()
+        upload_file = self.put_parts(content)
+        response = self.client.post(started["complete_url"], data="{}", content_type="application/json")
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(PrintJob.objects.exists())
+        self.assertNotIn(upload_file.object_key, self.s3.objects)
+
     def test_incomplete_upload_can_be_retried_without_creating_a_job(self):
         size = 5 * 1024 * 1024 + 8
         started = self.start(self.payload(size=size)).json()
@@ -220,6 +242,29 @@ class ResumableUploadTests(TestCase):
         self.assertTrue(response.json()["incomplete"])
         self.assertFalse(PrintJob.objects.exists())
         self.assertEqual(ResumableUpload.objects.get().status, ResumableUpload.Status.UPLOADING)
+
+    def test_completion_recovers_object_finished_before_database_update(self):
+        content = b"%PDF-1.7 test"
+        started = self.start(self.payload(size=len(content))).json()
+        upload_file = self.put_parts(content)
+        self.s3.uploads.pop(upload_file.multipart_upload_id)
+        self.s3.objects[upload_file.object_key] = content
+        missing = ClientError({"Error": {"Code": "NoSuchUpload"}}, "ListParts")
+        with patch.object(self.s3, "list_parts", side_effect=missing):
+            with patch("printing.services.default_storage.open", return_value=ContentFile(content)):
+                response = self.client.post(started["complete_url"], data="{}", content_type="application/json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(PrintJob.objects.get().document.name, upload_file.object_key)
+
+    def test_failed_abort_remains_retryable_and_does_not_claim_cleanup(self):
+        started = self.start().json()
+        unavailable = ClientError({"Error": {"Code": "ServiceUnavailable"}}, "AbortMultipartUpload")
+        with patch.object(self.s3, "abort_multipart_upload", side_effect=unavailable):
+            response = self.client.post(started["abort_url"], data="{}", content_type="application/json")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(ResumableUpload.objects.get().status, ResumableUpload.Status.UPLOADING)
+        self.assertEqual(self.client.post(started["abort_url"], data="{}", content_type="application/json").status_code, 204)
+        self.assertEqual(ResumableUpload.objects.get().files.get().status, ResumableUploadFile.Status.ABORTED)
 
     def test_invalid_final_signature_is_deleted_and_rejected(self):
         content = b"not-a-real-pdf"
