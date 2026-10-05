@@ -26,9 +26,13 @@
     <article><span>Pages Printed</span><strong>{{ report.totals.pages }}</strong></article>
     <article class="report-earnings"><span>Completed earnings</span><strong>₹{{ report.totals.earnings|floatformat:2 }}</strong></article>
   </div>
-  <p>Documents Printed: {{ report.totals.documents }} · Document Pages: {{ report.totals.document_pages }}</p>
+  <div class="report-details-grid">
+    <section class="report-detail-card"><h3>Document volume</h3><dl><div><dt>Documents printed</dt><dd>{{ report.totals.documents }}</dd></div><div><dt>Document pages</dt><dd>{{ report.totals.document_pages }}</dd></div></dl></section>
+    <section class="report-detail-card"><h3>Print modes</h3><dl><div><dt><span class="mode-icon mode-bw" aria-hidden="true"></span> B/W</dt><dd>{{ report.totals.bw }}</dd></div><div><dt><span class="mode-icon mode-color" aria-hidden="true"></span> Colour</dt><dd>{{ report.totals.color }}</dd></div></dl></section>
+    <section class="report-detail-card"><h3>Other outcomes</h3><dl><div><dt>Expired</dt><dd>{{ report.totals.expired }}</dd></div><div><dt>Cancelled</dt><dd>{{ report.totals.cancelled }}</dd></div><div><dt>Failed</dt><dd>{{ report.totals.failed }}</dd></div></dl></section>
+  </div>
   {% if report.totals.unknown_pages or report.totals.unpriced %}<p class="staff-privacy-note">Totals exclude unknown values: {{ report.totals.unknown_pages }} completed jobs with unknown printed pages; {{ report.totals.unpriced }} without pricing.</p>{% endif %}
-  <p>Expired: {{ report.totals.expired }} · Cancelled: {{ report.totals.cancelled }} · Failed: {{ report.totals.failed }} · B&amp;W: {{ report.totals.bw }} · Colour: {{ report.totals.color }}</p>
+
   {% if not report.totals.requests %}<div class="empty-state"><strong>No printing activity was found for this period.</strong></div>{% endif %}
   {% if report.daily %}
   <h3>Daily breakdown</h3>

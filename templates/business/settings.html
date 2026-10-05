@@ -5,7 +5,7 @@
 {% if messages %}<div class="settings-toasts" aria-label="Settings notifications">{% for message in messages %}<div class="settings-toast settings-toast-{{ message.tags }}" role="status" data-settings-toast><span>{{ message }}</span><button type="button" aria-label="Dismiss notification" data-dismiss-toast>×</button></div>{% endfor %}</div>{% endif %}
 {% endblock %}
 {% block business_content %}
-<div class="dashboard-title settings-heading"><div><span class="kicker">STORE SETTINGS</span><h1>Shop settings</h1><p>{{ shop.name }} · Manage your shop details, printing and operating hours.</p></div><button class="button" type="submit" form="shop-settings">Save changes</button></div>
+<div class="dashboard-title settings-heading"><div><span class="kicker">STORE SETTINGS</span><h1>Shop settings</h1><p>{{ shop.name }} · Manage your shop details, printing and operating hours.</p></div></div>
 <form method="post" class="shop-settings" id="shop-settings" novalidate>
   {% csrf_token %}
   {% if form.errors or formset.total_error_count or pricing_formset.total_error_count or request_field_formset.total_error_count %}
@@ -50,24 +50,24 @@
       </section>
       {% endif %}
       <section class="panel settings-section" id="settings-pricing" aria-labelledby="pricing-title">
-        <h2 id="pricing-title" tabindex="-1">Per-page pricing</h2><p>Set default rates for all prints, or choose both a print mode and paper size for separate rates. Specific rates override defaults. Each schedule must start at 1 page; copies count as pages.</p>
-        <div data-records="pricing">
+        <h2 id="pricing-title" tabindex="-1">Per-page pricing</h2><p>Select print modes and paper sizes, then set a minimum page count and rate. Start each combination at 1 page; add tiers for volume discounts.</p>
+        <div data-pricing-editor>
           {{ pricing_formset.management_form }}{{ pricing_formset.non_form_errors }}
-          <div data-record-list>{% for record in pricing_formset %}
-            {% if forloop.counter0 == pricing_formset.initial_form_count %}<details class="settings-additional-rows" {% if pricing_formset.is_bound and pricing_formset.total_error_count %}open{% endif %}><summary>+ Add pricing tiers</summary>{% endif %}
-            {% include "business/_settings_record.html" with kind="pricing" %}
-            {% if forloop.last and forloop.counter0 >= pricing_formset.initial_form_count %}</details>{% endif %}
-          {% endfor %}</div>
-          <p class="settings-empty" data-record-empty{% if pricing_formset.initial_form_count %} hidden{% endif %}>No pricing rules configured. Add a rule to calculate estimated prices.</p>
+          <div data-pricing-list>{% for record in pricing_formset %}{% include "business/_pricing_tier.html" %}{% endfor %}</div>
+          <template data-pricing-template>{% include "business/_pricing_tier.html" with record=pricing_formset.empty_form %}</template>
+          <p class="settings-empty" data-pricing-empty{% if pricing_formset.initial_form_count %} hidden{% endif %}>No rates yet. Add your first tier starting at 1 page.</p>
+          <button type="button" class="button button-secondary" data-add-tier>+ Add price tier</button>
+          <p class="pricing-help">Selecting all four options sets a default rate. Specific rates override the default. Multiple selections are saved as individual combinations.</p>
         </div>
       </section>
       <section class="panel settings-section" id="settings-hours" aria-labelledby="hours-title">
-        <h2 id="hours-title" tabindex="-1">Operating hours</h2><p>Set your opening and closing times for each day.</p>
+        <h2 id="hours-title" tabindex="-1">Operating hours</h2><p>New schedules start at 9:00 am–5:00 pm every day. Adjust a day below, or apply the same hours to the whole week.</p>
+        <div class="hours-toolbar"><button type="button" class="button button-secondary" data-default-hours>Use 9–5 every day</button></div>
         {{ formset.management_form }}{{ formset.non_form_errors }}
         <div class="settings-hours">{% for hour_form in formset %}
           <div class="settings-hour-row">
-            {{ hour_form.id }}<div class="form-group"><label for="{{ hour_form.day_of_week.id_for_label }}">Day</label>{{ hour_form.day_of_week }}{{ hour_form.day_of_week.errors }}</div>
-            <div class="settings-toggle"><label for="{{ hour_form.is_closed.id_for_label }}">Closed</label>{{ hour_form.is_closed }}</div>
+            {{ hour_form.id }}{{ hour_form.day_of_week.as_hidden }}<strong class="hour-day">{{ hour_form.instance.get_day_of_week_display }}</strong>{{ hour_form.day_of_week.errors }}
+            <input type="hidden" name="{{ hour_form.is_closed.html_name }}" value="False">
             <div class="form-group"><label for="{{ hour_form.opening_time.id_for_label }}">Opens</label>{{ hour_form.opening_time }}{{ hour_form.opening_time.errors }}</div>
             <div class="form-group"><label for="{{ hour_form.closing_time.id_for_label }}">Closes</label>{{ hour_form.closing_time }}{{ hour_form.closing_time.errors }}</div>
             <button type="button" class="button button-secondary copy-hours" data-copy-hours aria-label="Copy {{ hour_form.instance.get_day_of_week_display }} hours to all days">Copy to all</button>
@@ -77,7 +77,7 @@
       </section>
     </div>
   </div>
-  <span class="settings-live-status" data-settings-status role="status">Changes apply to all sections.</span>
+  <div class="settings-savebar"><span data-settings-status role="status">Changes apply to all sections.</span><button class="button" type="submit">Save changes</button></div>
 </form>
 {% endblock %}
-{% block dashboard_scripts %}<script src="{% static 'js/location.js' %}" defer></script><script src="{% static 'js/settings-hours.js' %}" defer></script>{% endblock %}
+{% block dashboard_scripts %}<script src="{% static 'js/location.js' %}" defer></script><script src="{% static 'js/settings-hours.js' %}" defer></script><script src="{% static 'js/settings-pricing.js' %}" defer></script>{% endblock %}

@@ -225,6 +225,28 @@ class OpeningHourForm(forms.ModelForm):
         return data
 
 
+class OpenTimingForm(OpeningHourForm):
+    """Owner-facing schedule contains opening times only."""
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.is_bound:
+            self.initial["opening_time"] = self.instance.opening_time or "09:00"
+            self.initial["closing_time"] = self.instance.closing_time or "17:00"
+            self.initial["is_closed"] = False
+
+    def clean_is_closed(self):
+        return False
+
+    def clean(self):
+        data = forms.ModelForm.clean(self)
+        if not data.get("opening_time") or not data.get("closing_time"):
+            raise ValidationError("Enter opening and closing times for this day.")
+        return data
+
+
+OpenTimingFormSet = inlineformset_factory(Shop, ShopOpeningHour, form=OpenTimingForm, extra=0, can_delete=False)
+
+
 OpeningHourFormSet = inlineformset_factory(Shop, ShopOpeningHour, form=OpeningHourForm, extra=0, can_delete=False)
 
 
@@ -315,8 +337,9 @@ class BasePricingTierFormSet(BaseInlineFormSet):
         for form in self.forms:
             data = form.cleaned_data
             if data and not data.get("DELETE") and data.get("min_pages"):
-                key = (data.get("color_mode", ""), data.get("paper_size", ""))
-                schedules.setdefault(key, []).append(data["min_pages"])
+                keys = getattr(form, "pricing_combinations", [(data.get("color_mode", ""), data.get("paper_size", ""))])
+                for key in keys:
+                    schedules.setdefault(key, []).append(data["min_pages"])
         for thresholds in schedules.values():
             if min(thresholds) != 1:
                 raise ValidationError("The first pricing threshold for each print mode and paper size must start at 1 page.")
@@ -338,6 +361,75 @@ PricingTierFormSet = inlineformset_factory(
 )
 
 
+class SelectablePricingTierForm(forms.ModelForm):
+    color_modes = forms.MultipleChoiceField(label="Print mode", choices=[("BW", "B/W"), ("COLOR", "Colour")], widget=forms.CheckboxSelectMultiple)
+    paper_sizes = forms.MultipleChoiceField(label="Paper size", choices=[("A4", "A4"), ("A3", "A3")], widget=forms.CheckboxSelectMultiple)
+
+    class Meta(PricingTierForm.Meta):
+        fields = ["color_modes", "paper_sizes", "min_pages", "rate_per_page"]
+        labels = {"min_pages": "Minimum pages", "rate_per_page": "Rate per page (₹)"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            self.initial["color_modes"] = [self.instance.color_mode] if self.instance.color_mode else ["BW", "COLOR"]
+            self.initial["paper_sizes"] = [self.instance.paper_size] if self.instance.paper_size else ["A4", "A3"]
+
+    def clean(self):
+        data = super().clean()
+        modes, sizes = data.get("color_modes", []), data.get("paper_sizes", [])
+        self.pricing_combinations = [(mode, size) for mode in modes for size in sizes]
+        if len(modes) == 2 and len(sizes) == 2:
+            self.pricing_combinations = [("", "")]
+        if self.pricing_combinations:
+            self.instance.color_mode, self.instance.paper_size = self.pricing_combinations[0]
+        return data
+
+
+class BaseSelectablePricingTierFormSet(BasePricingTierFormSet):
+    def clean(self):
+        super().clean()
+        if any(self.errors):
+            return
+        count = sum(len(getattr(form, "pricing_combinations", [])) for form in self.forms
+                    if form.cleaned_data and not form.cleaned_data.get("DELETE"))
+        if count > self.max_num:
+            raise ValidationError("Configure no more than 100 individual pricing combinations.")
+
+    def save(self, commit=True):
+        if not commit:
+            raise ValueError("Selectable pricing must be saved atomically with commit=True.")
+        from django.db import transaction
+        with transaction.atomic():
+            # Django updates/deletes existing rows one at a time, so reusing a
+            # (mode, size, min_pages) key freed by another row in the same
+            # submit can transiently violate the unique constraint. Vacate the
+            # stale rows first; edited rows are re-inserted with the same pk.
+            stale = [
+                form.instance.pk for form in self.initial_forms
+                if form.instance.pk and (form in self.deleted_forms or form.has_changed())
+            ]
+            if stale:
+                ShopPricingTier.objects.filter(shop=self.instance, pk__in=stale).delete()
+            saved = super().save(commit=True)
+            for form in self.forms:
+                if not form.cleaned_data or form.cleaned_data.get("DELETE") or not form.has_changed():
+                    continue
+                for mode, size in form.pricing_combinations[1:]:
+                    saved.append(ShopPricingTier.objects.create(
+                        shop=self.instance, color_mode=mode, paper_size=size,
+                        min_pages=form.cleaned_data["min_pages"], rate_per_page=form.cleaned_data["rate_per_page"],
+                    ))
+            return saved
+
+
+SelectablePricingTierFormSet = inlineformset_factory(
+    Shop, ShopPricingTier, form=SelectablePricingTierForm,
+    formset=BaseSelectablePricingTierFormSet, extra=0, can_delete=True,
+    max_num=100, validate_max=True,
+)
+
+
 class AccountForm(forms.Form):
     full_name = forms.CharField(max_length=150)
     mobile_number = forms.CharField(label="Registered mobile number", max_length=10, required=False, widget=forms.TextInput(attrs=CONTACT_WIDGET))
@@ -345,6 +437,13 @@ class AccountForm(forms.Form):
         label="Shop UPI ID", max_length=255, required=False,
         help_text="Customers can open their UPI app from the print OTP page.",
         widget=forms.TextInput(attrs={"placeholder": "shop@bank", "autocomplete": "off"}),
+    )
+    upi_merchant_code = forms.RegexField(
+        regex=r"\A[0-9]{4}\Z", label="UPI merchant category code (MCC)",
+        max_length=4, required=False, strip=True,
+        help_text="Use the four-digit code issued by your bank or UPI provider for this UPI ID. Leave blank if unknown.",
+        error_messages={"invalid": "Enter the four-digit merchant code issued by your UPI provider."},
+        widget=forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "off"}),
     )
 
     def __init__(self, *args, profile=None, **kwargs):

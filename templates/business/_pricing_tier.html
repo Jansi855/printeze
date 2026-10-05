@@ -1,0 +1,16 @@
+<article class="pricing-tier" data-pricing-row>
+  {{ record.id }}<span hidden>{{ record.DELETE }}</span>
+  <div class="pricing-tier-heading"><h3>Price tier</h3><button type="button" class="text-link" data-remove-tier>Remove</button></div>
+  {{ record.non_field_errors }}
+  <div class="pricing-tier-fields">
+    <fieldset class="pricing-choices"><legend>Print mode <small>Select one or both</small></legend>
+      <div class="choice-buttons">{% for option in record.color_modes %}<label class="choice-button">{{ option.tag }}<span class="mode-icon {% if option.data.value == 'BW' %}mode-bw{% else %}mode-color{% endif %}" aria-hidden="true"></span><span>{{ option.choice_label }}</span></label>{% endfor %}</div>{{ record.color_modes.errors }}
+    </fieldset>
+    <fieldset class="pricing-choices"><legend>Paper size <small>Select one or both</small></legend>
+      <div class="choice-buttons">{% for option in record.paper_sizes %}<label class="choice-button">{{ option.tag }}<span class="paper-icon paper-{{ option.data.value|lower }}" aria-hidden="true"></span><span>{{ option.choice_label }}</span></label>{% endfor %}</div>{{ record.paper_sizes.errors }}
+    </fieldset>
+    <div class="form-group">{{ record.min_pages.label_tag }}{{ record.min_pages }}{{ record.min_pages.errors }}</div>
+    <div class="form-group">{{ record.rate_per_page.label_tag }}{{ record.rate_per_page }}{{ record.rate_per_page.errors }}</div>
+  </div>
+  <p class="pricing-selection-note" data-pricing-note>Select the print modes and paper sizes this rate applies to.</p>
+</article>

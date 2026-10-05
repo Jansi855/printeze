@@ -103,3 +103,99 @@ class PrintCombinationPricingTests(SimpleTestCase):
 
     def test_missing_schedule_does_not_borrow_an_unrelated_rate(self):
         self.assertIsNone(rate_for_pages(self.tiers()[2:], 12))
+
+
+class SelectablePricingTests(TestCase):
+    def formset(self, rows, shop=None, initial=0):
+        from .forms import SelectablePricingTierFormSet
+        from django.http import QueryDict
+        data = QueryDict('', mutable=True)
+        data.update({'pricing-TOTAL_FORMS': str(len(rows)), 'pricing-INITIAL_FORMS': str(initial)})
+        for index, row in enumerate(rows):
+            for key, value in row.items():
+                data.setlist(f'pricing-{index}-{key}', value if isinstance(value, list) else [value])
+        return SelectablePricingTierFormSet(data, instance=shop or Shop(name='Shop'), prefix='pricing')
+
+    def test_multiple_sizes_save_individual_rates(self):
+        shop = Shop.objects.create(name='Selection shop', slug='selection-shop')
+        formset = self.formset([{'color_modes': ['BW'], 'paper_sizes': ['A4', 'A3'], 'min_pages': '1', 'rate_per_page': '2'}], shop)
+        self.assertTrue(formset.is_valid(), (formset.errors, formset.non_form_errors()))
+        formset.save()
+        self.assertEqual(set(shop.pricing_tiers.values_list('color_mode', 'paper_size')), {('BW', 'A4'), ('BW', 'A3')})
+
+    def test_all_options_preserve_default_pricing(self):
+        shop = Shop.objects.create(name='Default shop', slug='default-shop')
+        formset = self.formset([{'color_modes': ['BW', 'COLOR'], 'paper_sizes': ['A4', 'A3'], 'min_pages': '1', 'rate_per_page': '2'}], shop)
+        self.assertTrue(formset.is_valid(), formset.errors)
+        formset.save()
+        self.assertEqual(list(shop.pricing_tiers.values_list('color_mode', 'paper_size')), [('', '')])
+
+    def test_overlapping_selections_rejected_before_save(self):
+        rows = [{'color_modes': ['BW'], 'paper_sizes': sizes, 'min_pages': '1', 'rate_per_page': '2'} for sizes in [['A4', 'A3'], ['A4']]]
+        formset = self.formset(rows)
+        self.assertFalse(formset.is_valid())
+        self.assertIn('unique', str(formset.non_form_errors()))
+
+    def test_missing_selection_rejected(self):
+        formset = self.formset([{'min_pages': '1', 'rate_per_page': '2'}])
+        self.assertFalse(formset.is_valid())
+        self.assertIn('color_modes', formset.forms[0].errors)
+
+    def test_editing_and_removing_existing_tiers(self):
+        shop = Shop.objects.create(name='Edit shop', slug='edit-shop')
+        tier = shop.pricing_tiers.create(color_mode='BW', paper_size='A4', min_pages=1, rate_per_page='2')
+        row = {'id': str(tier.pk), 'color_modes': ['BW'], 'paper_sizes': ['A4', 'A3'], 'min_pages': '1', 'rate_per_page': '3'}
+        formset = self.formset([row], shop, initial=1)
+        self.assertTrue(formset.is_valid(), formset.errors)
+        formset.save()
+        self.assertEqual(shop.pricing_tiers.count(), 2)
+        tier.refresh_from_db()
+        self.assertEqual(tier.rate_per_page, Decimal('3'))
+        remaining = shop.pricing_tiers.exclude(pk=tier.pk).get()
+        row['paper_sizes'] = [tier.paper_size]
+        row['DELETE'] = 'on'
+        other = {'id': str(remaining.pk), 'color_modes': ['BW'], 'paper_sizes': [remaining.paper_size], 'min_pages': '1', 'rate_per_page': '3'}
+        formset = self.formset([row, other], shop, initial=2)
+        self.assertTrue(formset.is_valid(), formset.errors)
+        formset.save()
+        self.assertEqual(shop.pricing_tiers.count(), 1)
+        self.assertFalse(shop.pricing_tiers.filter(pk=tier.pk).exists())
+
+    def test_reusing_a_removed_tiers_key_in_same_submit(self):
+        shop = Shop.objects.create(name='Swap shop', slug='swap-shop')
+        specific = shop.pricing_tiers.create(color_mode='BW', paper_size='A4', min_pages=1, rate_per_page='2')
+        default = shop.pricing_tiers.create(min_pages=1, rate_per_page='5')
+        rows = [
+            {'id': str(specific.pk), 'color_modes': ['BW', 'COLOR'], 'paper_sizes': ['A4', 'A3'], 'min_pages': '1', 'rate_per_page': '3'},
+            {'id': str(default.pk), 'color_modes': ['BW', 'COLOR'], 'paper_sizes': ['A4', 'A3'], 'min_pages': '1', 'rate_per_page': '5', 'DELETE': 'on'},
+        ]
+        formset = self.formset(rows, shop, initial=2)
+        self.assertTrue(formset.is_valid(), (formset.errors, formset.non_form_errors()))
+        formset.save()
+        self.assertEqual(
+            list(shop.pricing_tiers.values_list('pk', 'color_mode', 'paper_size', 'rate_per_page')),
+            [(specific.pk, '', '', Decimal('3'))],
+        )
+
+
+
+class OpenTimingTests(SimpleTestCase):
+    def test_unconfigured_day_displays_nine_to_five(self):
+        from .forms import OpenTimingForm
+        from .models import ShopOpeningHour
+        form = OpenTimingForm(instance=ShopOpeningHour(day_of_week=0, is_closed=True))
+        self.assertEqual(form['opening_time'].value(), '09:00')
+        self.assertEqual(form['closing_time'].value(), '17:00')
+
+    def test_times_are_required_and_closed_flag_cannot_bypass_them(self):
+        from .forms import OpenTimingForm
+        form = OpenTimingForm({'day_of_week': '0', 'is_closed': 'True'})
+        self.assertFalse(form.is_valid())
+
+    def test_existing_times_are_preserved(self):
+        from datetime import time
+        from .forms import OpenTimingForm
+        from .models import ShopOpeningHour
+        form = OpenTimingForm(instance=ShopOpeningHour(day_of_week=0, opening_time=time(10), closing_time=time(20)))
+        self.assertEqual(form['opening_time'].value(), time(10))
+        self.assertEqual(form['closing_time'].value(), time(20))

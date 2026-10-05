@@ -728,7 +728,11 @@ class BusinessPlatformTests(TestCase):
         for index, opening_hour in enumerate(shop.opening_hours.all()):
             data[f"hours-{index}-id"] = str(opening_hour.pk)
             data[f"hours-{index}-day_of_week"] = str(opening_hour.day_of_week)
-            data[f"hours-{index}-is_closed"] = "on"
+            data[f"hours-{index}-opening_time"] = "09:00"
+            data[f"hours-{index}-closing_time"] = "17:00"
+        for index in range(3):
+            data[f"pricing-{index}-color_modes"] = ["BW", "COLOR"]
+            data[f"pricing-{index}-paper_sizes"] = ["A4", "A3"]
         saved = self.client.post(reverse("business:settings"), data)
         self.assertRedirects(saved, reverse("business:settings"), fetch_redirect_response=False)
         confirmation = self.client.get(reverse("business:settings"))

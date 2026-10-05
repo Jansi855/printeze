@@ -145,12 +145,6 @@ document.addEventListener("DOMContentLoaded", () => {
   if (!form) return;
   const sections = [...form.querySelectorAll(".settings-section")];
   const links = [...form.querySelectorAll(".settings-nav a")];
-  const navigation = form.querySelector(".settings-nav");
-  const sizeNavigation = () => {
-    navigation.style.setProperty("--settings-nav-height", `${navigation.getBoundingClientRect().height}px`);
-  };
-  sizeNavigation();
-  new ResizeObserver(sizeNavigation).observe(navigation);
   const markSection = id => {
     const selected = sections.find(section => section.id === id) || sections[0];
     links.forEach(link => {
@@ -183,7 +177,7 @@ document.addEventListener("DOMContentLoaded", () => {
       scrollPending = false;
     });
   }, {passive: true});
-  const dirty = () => { form.querySelector("[data-settings-status]").textContent = "Unsaved changes · Save applies to all sections."; };
+  const dirty = () => { form.classList.add("has-unsaved-changes"); form.querySelector("[data-settings-status]").textContent = "Unsaved changes · Save applies to all sections."; };
   form.addEventListener("input", dirty);
   form.addEventListener("change", dirty);
 
