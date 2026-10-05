@@ -186,6 +186,43 @@ class ResumableUploadTests(TestCase):
         self.assertEqual(data["uploaded_parts"], [])
         self.assertEqual([part["number"] for part in data["parts"]], [1, 2])
 
+    def test_resource_busy_completion_is_retryable_and_keeps_completed_source(self):
+        from .processing import ProcessingBusy
+        content = b"%PDF-1.7 test"
+        started = self.start(self.payload(size=len(content))).json()
+        upload_file = self.put_parts(content)
+        with patch("printing.resumable.prepare_print_jobs_from_storage", side_effect=ProcessingBusy("Busy")):
+            response = self.client.post(started["complete_url"], data="{}", content_type="application/json")
+        self.assertEqual(response.status_code, 503)
+        self.assertTrue(response.json().get("retryable"))
+        self.assertEqual(response["Retry-After"], "5")
+        self.assertEqual(self.s3.objects.get(upload_file.object_key), content)
+        self.assertEqual(ResumableUpload.objects.get().status, ResumableUpload.Status.UPLOADING)
+
+    def test_stale_cancellation_cannot_delete_a_completed_job_source(self):
+        from .resumable import abort_upload
+        content = b"%PDF-1.7 test"
+        started = self.start(self.payload(size=len(content))).json()
+        upload_file = self.put_parts(content)
+        stale = ResumableUpload.objects.get()
+        with patch("printing.services.default_storage.open", return_value=ContentFile(content)):
+            response = self.client.post(started["complete_url"], data="{}", content_type="application/json")
+        self.assertEqual(response.status_code, 200)
+        abort_upload(stale)
+        self.assertEqual(self.s3.objects.get(upload_file.object_key), content)
+        self.assertEqual(ResumableUpload.objects.get().status, ResumableUpload.Status.COMPLETED)
+
+    def test_stale_cancellation_cannot_interrupt_active_completion(self):
+        from .resumable import abort_upload, IncompleteUpload
+        self.start()
+        stale = ResumableUpload.objects.get()
+        upload_file = stale.files.get()
+        ResumableUpload.objects.filter(pk=stale.pk).update(status=ResumableUpload.Status.COMPLETING)
+        with self.assertRaises(IncompleteUpload):
+            abort_upload(stale)
+        self.assertIn(upload_file.multipart_upload_id, self.s3.uploads)
+        self.assertEqual(ResumableUpload.objects.get().status, ResumableUpload.Status.COMPLETING)
+
     def test_complete_verifies_object_creates_job_and_is_idempotent(self):
         content = b"%PDF-1.7 test"
         payload = self.payload(size=len(content))

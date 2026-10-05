@@ -6,7 +6,7 @@ import uuid
 from contextlib import contextmanager
 from types import SimpleNamespace
 
-from django.http import HttpResponse, StreamingHttpResponse
+from django.http import Http404, HttpResponse, StreamingHttpResponse
 from django.test import RequestFactory, TestCase, override_settings
 from django.contrib.auth.signals import user_login_failed
 
@@ -117,6 +117,17 @@ class StructuredLoggingTests(TestCase):
         self.assertEqual(entry["event"], "auth.login.failed")
         self.assertNotIn("private@email", stream.getvalue())
         self.assertNotIn("secret", stream.getvalue())
+
+    def test_expected_http_exceptions_do_not_inflate_server_error_alerts(self):
+        request = RequestFactory().get("/missing/")
+        request.request_id = str(uuid.uuid4())
+        middleware = RequestLoggingMiddleware(lambda req: HttpResponse())
+        with captured_logs() as stream:
+            middleware.process_exception(request, Http404("private job"))
+            middleware.process_exception(request, RuntimeError("internal failure"))
+        entries = [json.loads(line) for line in stream.getvalue().splitlines()]
+        self.assertEqual([entry["level"] for entry in entries], ["WARNING", "ERROR"])
+        self.assertNotIn("private job", stream.getvalue())
 
     @override_settings(ROOT_URLCONF="printezy.urls")
     def test_logging_covers_middleware_rejections_and_returns_request_id(self):

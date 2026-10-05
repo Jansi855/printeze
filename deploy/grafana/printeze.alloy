@@ -15,7 +15,7 @@ loki.source.journal "printeze_cleanup" {
 }
 
 loki.source.journal "printeze_proxy" {
-  matches    = "SYSLOG_IDENTIFIER=printeze-nginx"
+  matches    = "SYSLOG_IDENTIFIER=printeze_nginx"
   max_age    = "1h"
   labels     = {job = "printeze", service = "printeze", environment = "production", instance = constants.hostname, unit = "nginx.service"}
   forward_to = [loki.process.printeze.receiver]

@@ -20,6 +20,7 @@ from PIL import Image
 from .forms import PrintJobForm, validate_document_signature, validate_upload_metadata
 from .conversion import ConversionError
 from .models import ResumableUpload, ResumableUploadFile, Shop
+from .processing import ProcessingBusy
 from .services import (
     ShopUnavailable,
     _delete_staged_files,
@@ -141,6 +142,8 @@ def _parts_are_complete(upload_file, parts):
 def _valid_part_numbers(upload_file, uploaded_parts):
     valid = set()
     for part in uploaded_parts:
+        if not 1 <= part["PartNumber"] <= _expected_part_count(upload_file):
+            continue
         start, end = _part_bounds(upload_file, part["PartNumber"])
         if part["Size"] == end - start:
             valid.add(part["PartNumber"])
@@ -485,7 +488,7 @@ def complete_upload(upload):
     except ConversionError as exc:
         upload.status = ResumableUpload.Status.FAILED
         try:
-            abort_upload(upload)
+            abort_upload(upload, force=True)
         finally:
             ResumableUpload.objects.filter(pk=upload.pk).update(
                 status=ResumableUpload.Status.FAILED,
@@ -493,7 +496,7 @@ def complete_upload(upload):
                 updated_at=timezone.now(),
             )
         raise DocumentConversionFailed(str(exc)) from exc
-    except IncompleteUpload:
+    except (IncompleteUpload, ProcessingBusy):
         _delete_staged_files(prepared.staged_keys if prepared else [])
         ResumableUpload.objects.filter(pk=upload.pk).update(
             status=ResumableUpload.Status.UPLOADING,
@@ -510,7 +513,7 @@ def complete_upload(upload):
         raise ShopNoLongerAccepting(str(exc)) from exc
     except forms.ValidationError as exc:
         _delete_staged_files(prepared.staged_keys if prepared else [])
-        abort_upload(upload)
+        abort_upload(upload, force=True)
         ResumableUpload.objects.filter(pk=upload.pk).update(
             status=ResumableUpload.Status.FAILED,
             error_message="An uploaded file did not match its declared format.",
@@ -528,11 +531,17 @@ def complete_upload(upload):
 
 
 @observed("upload.resumable.abort")
-def abort_upload(upload):
+def abort_upload(upload, *, force=False):
+    with transaction.atomic():
+        locked = ResumableUpload.objects.select_for_update().get(pk=upload.pk)
+        return _abort_locked_upload(locked, force=force)
+
+
+def _abort_locked_upload(upload, *, force):
     if upload.status in {ResumableUpload.Status.ABORTED, ResumableUpload.Status.COMPLETED}:
         return
     if (
-        upload.status == ResumableUpload.Status.COMPLETING
+        not force and upload.status == ResumableUpload.Status.COMPLETING
         and upload.updated_at > timezone.now() - completion_stale_after()
     ):
         raise IncompleteUpload("The upload is being finalized and cannot be cancelled yet.")

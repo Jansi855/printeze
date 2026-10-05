@@ -530,3 +530,65 @@ TTL. The cleaner checks current database ownership before deleting a key, so a
 crash after commit cannot cause removal of an active job. Journal metadata is
 retained until deletion is confirmed; it contains storage keys, never document
 contents. Deployments preserve the processing directory.
+
+### Production logging and Grafana
+
+Printeze emits JSON to stdout/stderr, retained by systemd-journald and forwarded
+by Grafana Alloy. Each request returns `X-Request-ID`; app logs use the same UUID
+for upload, conversion, preview, printing, authentication and error events.
+Routes use view names rather than URLs. Query strings, bodies, cookies, IPs,
+customer names, OTPs, payment addresses, storage keys and document filenames are
+not logging fields. Exceptions include their type and stack locations without
+exception values, SQL parameters, source lines or local variables.
+
+`LOG_ENVIRONMENT` defaults to `production` when Django debug is disabled. Keep
+DEBUG disabled in production. Successful `/health/` checks are quiet. Request
+timing measures the response headers; Nginx logs include the transfer duration.
+Streaming failures retain the request ID. Expected 4xx exceptions are warnings;
+unexpected exceptions and failed cleanup summaries are errors.
+
+The EC2 deployment runs `scripts/setup_logging.sh` before restarting the web
+service. It reuses the existing `loki.write "grafana_cloud_loki"` credentials in
+`/etc/alloy/config.alloy` and preserves host metrics. It creates dedicated
+`job="printeze"` streams for the application, cleanup timer and privacy-safe
+Nginx access logs. Request/job IDs stay in JSON and are not stream labels.
+The generic system journal stream excludes these services to prevent duplicate
+ingestion. The setup is repeatable and validates Alloy before replacing its
+configuration; credential-bearing backups and validation diagnostics remain
+private on the server. Ingestion tokens must have only the needed permissions
+and must never be committed to this repository.
+
+Local journal retention is bounded to 128 MB on disk, 32 MB in RAM and seven
+days. Alloy has a 288 MB memory ceiling, a 224 MB soft limit, a 128 MiB Go memory
+limit and a 25% CPU quota. Limits protect the app but sustained overload can
+still cause delayed or dropped logs; monitor the collector's retry/drop metrics.
+Grafana Cloud retention and ingestion limits are configured separately.
+
+To inspect without dumping authentication configuration:
+
+```bash
+sudo systemctl is-active printezy nginx alloy printezy-cleanup.timer
+sudo journalctl -u printezy.service -n 20 --no-pager
+sudo journalctl -u printezy-cleanup.service -n 20 --no-pager
+sudo journalctl -t printeze_nginx -n 20 --no-pager
+curl -fsS http://127.0.0.1:12345/-/ready
+```
+
+Import `deploy/grafana/printeze-dashboard.json` into Grafana and choose the stack's
+Loki datasource. The dashboard shows request rates/5xx/p95, conversion failures,
+resource-pressure rejections, cleanup summaries, authentication failures and
+correlated request/job logs. Paste a UUID into its investigation textbox; `.*`
+shows all records. Useful Explore queries:
+
+```logql
+{job="printeze", environment="production"} | json | level="ERROR"
+{job="printeze"} | json | event="cleanup.summary"
+{job="printeze"} | json | request_id="PASTE-REQUEST-UUID"
+{job="printeze"} | json | event="processing.rejected"
+```
+
+Configure alerts in the Grafana stack for sustained 5xx responses, cleanup
+failures (`deletion_failed`, `upload_failed`, `orphan_failed`), missing cleanup
+summaries for more than five minutes, low available RAM/disk and collector log
+drops. Contact points and dashboard publication require access to the Grafana
+stack; local configuration alone does not create cloud alerts or notifications.

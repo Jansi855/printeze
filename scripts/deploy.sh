@@ -124,12 +124,13 @@ if [[ "$SYSTEMD_UNITS_CHANGED" == true ]]; then
     sudo systemctl daemon-reload
 fi
 
+bash "$APP_DIR/scripts/setup_logging.sh" "$APP_DIR"
 sudo systemctl restart "$SERVICE_NAME"
 sudo systemctl is-active --quiet "$SERVICE_NAME"
 
 for attempt in {1..20}; do
-    if curl --fail --silent --show-error --max-time 5 "$HEALTH_URL" >/dev/null; then
-        bash "$APP_DIR/scripts/setup_logging.sh" "$APP_DIR"
+    if curl --fail --silent --show-error --max-time 5 --header 'X-Forwarded-Proto: https' "$HEALTH_URL" \
+        | "$VENV_DIR/bin/python" -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("status") == "ok" else 1)'; then
         sudo systemctl enable printezy-cleanup.timer
         sudo systemctl restart printezy-cleanup.timer
         sudo systemctl is-active --quiet printezy-cleanup.timer || fail "cleanup timer is not active"

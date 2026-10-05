@@ -12,6 +12,9 @@ from contextvars import ContextVar
 from datetime import datetime, timezone
 from pathlib import Path
 
+from django.core.exceptions import BadRequest, PermissionDenied, SuspiciousOperation
+from django.http import Http404
+
 
 request_context = ContextVar("printeze_log_context", default={})
 logger = logging.getLogger("printeze")
@@ -125,8 +128,10 @@ class RequestLoggingMiddleware:
         request_context.set(_request_fields(request))
 
     def process_exception(self, request, exception):
-        logger.error("Unhandled request exception", exc_info=(type(exception), exception, exception.__traceback__),
-                     extra={**_request_fields(request), "event": "http.request.exception"})
+        expected = isinstance(exception, (Http404, PermissionDenied, BadRequest, SuspiciousOperation))
+        logger.log(logging.WARNING if expected else logging.ERROR, "Request exception",
+                   exc_info=(type(exception), exception, exception.__traceback__),
+                   extra={**_request_fields(request), "event": "http.request.exception"})
 
     @staticmethod
     def _stream(original, context):
@@ -174,6 +179,9 @@ def observed(event):
                 obj = arguments.get(name)
                 if obj is not None:
                     fields[field] = getattr(obj, "uuid", None)
+            size = getattr(arguments.get("source"), "size", None)
+            if isinstance(size, int):
+                fields["bytes"] = size
             fields = _safe_fields(fields)
             started = time.monotonic()
             logger.info("Operation started", extra={**fields, "event": event + ".started"})
@@ -190,6 +198,11 @@ def observed(event):
                 raise
             if isinstance(result, list):
                 fields["file_count"] = len(result)
+                if result:
+                    fields["job_uuid"] = getattr(result[0], "uuid", None)
+            elif isinstance(result, dict) and "id" in result:
+                fields["upload_uuid"] = result["id"]
+            fields = _safe_fields(fields)
             logger.info("Operation completed", extra={**fields, "event": event + ".completed",
                          "duration_ms": (time.monotonic() - started) * 1000})
             return result
