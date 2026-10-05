@@ -1,6 +1,6 @@
 import io
 import secrets
-from datetime import timedelta
+from datetime import time, timedelta
 from urllib.parse import urlencode
 
 import qrcode
@@ -25,9 +25,9 @@ from core.throttling import request_allowed
 from .forms import (
     AccountForm,
     ChangePasswordForm,
-    OpeningHourFormSet,
+    OpenTimingFormSet,
+    SelectablePricingTierFormSet,
     OwnerRegistrationForm,
-    PricingTierFormSet,
     ReportPeriodForm,
     RequestFieldFormSet,
     ShopSettingsForm,
@@ -209,7 +209,7 @@ def setup(request):
             shop.save()
             for day, _label in ShopOpeningHour.Day.choices:
                 ShopOpeningHour.objects.create(
-                    shop=shop, day_of_week=day, is_closed=True
+                    shop=shop, day_of_week=day, opening_time=time(9), closing_time=time(17)
                 )
             audit("SHOP_CREATED", actor=request.user, shop=shop, obj=shop)
             audit("SHOP_SUBMITTED", actor=request.user, shop=shop, obj=shop)
@@ -325,11 +325,11 @@ def settings_view(request):
         return redirect("business:dashboard")
     for day, _label in ShopOpeningHour.Day.choices:
         ShopOpeningHour.objects.get_or_create(
-            shop=shop, day_of_week=day, defaults={"is_closed": True}
+            shop=shop, day_of_week=day, defaults={"is_closed": False, "opening_time": time(9), "closing_time": time(17)}
         )
     form = ShopSettingsForm(request.POST or None, instance=shop)
-    formset = OpeningHourFormSet(request.POST or None, instance=shop, prefix="hours")
-    pricing_formset = PricingTierFormSet(
+    formset = OpenTimingFormSet(request.POST or None, instance=shop, prefix="hours")
+    pricing_formset = SelectablePricingTierFormSet(
         request.POST or None,
         instance=shop,
         prefix="pricing",
@@ -643,6 +643,7 @@ def account(request):
             "full_name": request.user.get_full_name(),
             "mobile_number": profile.mobile_number or "",
             "upi_id": shop.upi_id,
+            "upi_merchant_code": shop.upi_merchant_code,
         },
     )
     password_form = ChangePasswordForm(
@@ -661,7 +662,8 @@ def account(request):
                 locked_profile.mobile_number = mobile
                 locked_profile.save(update_fields=["phone", "mobile_number"])
                 shop.upi_id = form.cleaned_data["upi_id"]
-                shop.save(update_fields=["upi_id"])
+                shop.upi_merchant_code = form.cleaned_data["upi_merchant_code"]
+                shop.save(update_fields=["upi_id", "upi_merchant_code"])
         except IntegrityError:
             form.add_error("mobile_number", "This mobile number is already associated with another account.")
         else:

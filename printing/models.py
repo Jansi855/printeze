@@ -4,7 +4,7 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import models
-from django.core.validators import MinValueValidator, MaxValueValidator
+from django.core.validators import MinValueValidator, MaxValueValidator, RegexValidator
 from django.utils import timezone
 from django.core.exceptions import ValidationError
 
@@ -48,6 +48,10 @@ class Shop(models.Model):
     pin_code = models.CharField(max_length=10, blank=True)
     phone = models.CharField(max_length=20, blank=True, validators=[validate_contact_number])
     upi_id = models.CharField(max_length=255, blank=True)
+    upi_merchant_code = models.CharField(
+        max_length=4, blank=True,
+        validators=[RegexValidator(r"\A[0-9]{4}\Z", "Enter the four-digit merchant code issued by your UPI provider.")],
+    )
     alternate_contact = models.CharField(max_length=20, blank=True, validators=[validate_contact_number])
     shop_type = models.CharField(max_length=24, choices=ShopType.choices, default=ShopType.OTHER)
     description = models.TextField(blank=True, max_length=1000)

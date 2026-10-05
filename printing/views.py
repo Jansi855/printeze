@@ -287,7 +287,12 @@ def request_otp(request, job_uuid):
         item.status in {PrintJob.Status.PENDING, PrintJob.Status.PRINTING}
         and not item.is_expired for item in jobs
     ):
-        params = {"pa": job.shop.upi_id, "pn": job.shop.name, "cu": "INR", "tn": "Printeze print request"}
+        params = {
+            "pa": job.shop.upi_id, "pn": job.shop.name, "cu": "INR",
+            "tn": "Printeze print request", "tr": secrets.token_hex(16),
+        }
+        if job.shop.upi_merchant_code:
+            params["mc"] = job.shop.upi_merchant_code
         if all(item.estimated_price is not None for item in jobs):
             upi_amount = sum(item.estimated_price for item in jobs)
             params["am"] = str(upi_amount)

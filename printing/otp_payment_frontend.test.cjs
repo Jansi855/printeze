@@ -6,8 +6,8 @@ const vm = require('node:vm');
 
 const source = readFileSync(join(__dirname, '../static/js/otp-payment.js'), 'utf8');
 
-function setup(clipboard, device = {}) {
-  const payLink = { href: 'upi://pay?pa=print.shop%40bank' };
+function setup(clipboard, device = {}, paymentHref = 'upi://pay?pa=print.shop%40bank') {
+  const payLink = { href: paymentHref };
   const copyButton = { addEventListener(_event, handler) { this.click = handler; } };
   const upiId = {
     value: 'print.shop@bank',
@@ -28,6 +28,12 @@ function setup(clipboard, device = {}) {
   vm.runInNewContext(source, { document, navigator: { clipboard, ...device } });
   return { payLink, copyButton, upiId, status };
 }
+
+test('iPhone Google Pay link preserves merchant code, reference and amount', () => {
+  const query = 'pa=print.shop%40bank&mc=1234&tr=abc123&am=5.00&cu=INR';
+  const ui = setup(undefined, { userAgent: 'iPhone' }, `upi://pay?${query}`);
+  assert.equal(ui.payLink.href, `gpay://upi/pay?${query}`);
+});
 
 test('payment link keeps the generic UPI URL on Android', () => {
   const ui = setup(undefined, { userAgent: 'Mozilla/5.0 (Linux; Android 14)' });

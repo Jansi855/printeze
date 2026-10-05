@@ -6,6 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 import pymupdf
 from django.contrib.auth import get_user_model
@@ -231,7 +232,12 @@ class OfficePaymentTests(TestCase):
         self.assertContains(receipt, "Copy ID")
         self.assertNotContains(receipt, "Open payment link")
         self.assertNotContains(receipt, "on iPhone")
-        self.assertEqual(receipt.context["upi_url"], "upi://pay?pa=print.shop%40bank&pn=Test+%26+Print&cu=INR&tn=Printeze+print+request&am=12.50")
+        params = parse_qs(urlsplit(receipt.context["upi_url"]).query)
+        self.assertRegex(params.pop("tr")[0], r"^[a-f0-9]{32}$")
+        self.assertEqual(params, {
+            "pa": ["print.shop@bank"], "pn": ["Test & Print"], "cu": ["INR"],
+            "tn": ["Printeze print request"], "am": ["12.50"],
+        })
         self.assertEqual(receipt.context["upi_amount"], Decimal("12.50"))
         self.assertEqual(receipt["Cache-Control"], "private, no-store")
         job.status = PrintJob.Status.COMPLETED
