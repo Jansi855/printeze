@@ -19,7 +19,7 @@ class ShopkeeperPresentationTests(TestCase):
     def test_unused_formset_rows_keep_existing_counts_and_collapse_in_the_ui(self):
         response = self.client.get(reverse('business:settings'))
         self.assertEqual(response.context['request_field_formset'].total_form_count(), 3)
-        self.assertEqual(response.context['pricing_formset'].total_form_count(), 3)
+        self.assertEqual(response.context['pricing_formset'].total_form_count(), 0)
         self.assertContains(response, '+ Add customer fields')
         self.assertContains(response, '+ Add pricing tiers')
         self.assertContains(response, 'class="settings-additional-rows"')

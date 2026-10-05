@@ -400,17 +400,22 @@ def complete_upload(upload):
             if deadline - time.monotonic() <= 0:
                 raise ConversionError("The documents took too long to process. Try uploading PDFs instead.")
             if upload_file.status != ResumableUploadFile.Status.COMPLETED:
-                parts = _list_parts(client, upload_file)
-                if not _parts_are_complete(upload_file, parts):
-                    raise IncompleteUpload(f"{upload_file.original_filename} still has missing parts.")
-                client.complete_multipart_upload(
-                    Bucket=settings.AWS_STORAGE_BUCKET_NAME,
-                    Key=upload_file.object_key,
-                    UploadId=upload_file.multipart_upload_id,
-                    MultipartUpload={
-                        "Parts": [{"ETag": part["ETag"], "PartNumber": part["PartNumber"]} for part in parts]
-                    },
-                )
+                try:
+                    parts = _list_parts(client, upload_file)
+                    if not _parts_are_complete(upload_file, parts):
+                        raise IncompleteUpload(f"{upload_file.original_filename} still has missing parts.")
+                    client.complete_multipart_upload(
+                        Bucket=settings.AWS_STORAGE_BUCKET_NAME,
+                        Key=upload_file.object_key,
+                        UploadId=upload_file.multipart_upload_id,
+                        MultipartUpload={
+                            "Parts": [{"ETag": part["ETag"], "PartNumber": part["PartNumber"]} for part in parts]
+                        },
+                    )
+                except ClientError as exc:
+                    if _error_code(exc) not in {"404", "NoSuchUpload", "NotFound"}:
+                        raise
+                    _verify_completed_object(client, upload_file)
                 upload_file.status = ResumableUploadFile.Status.COMPLETED
                 upload_file.save(update_fields=["status", "updated_at"])
             _verify_completed_object(client, upload_file)
