@@ -21,7 +21,7 @@ class ShopkeeperPresentationTests(TestCase):
         self.assertEqual(response.context['request_field_formset'].total_form_count(), 3)
         self.assertEqual(response.context['pricing_formset'].total_form_count(), 0)
         self.assertContains(response, '+ Add customer fields')
-        self.assertContains(response, '+ Add pricing tiers')
+        self.assertContains(response, '+ Add price tier')
         self.assertContains(response, 'class="settings-additional-rows"')
         self.assertNotContains(response, 'Please correct the highlighted settings')
 
