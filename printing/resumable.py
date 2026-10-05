@@ -1,4 +1,5 @@
 import hashlib
+import io
 import math
 import time
 import uuid
@@ -14,6 +15,7 @@ from django.conf import settings
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
+from PIL import Image
 
 from .forms import PrintJobForm, validate_document_signature, validate_upload_metadata
 from .conversion import ConversionError
@@ -136,8 +138,17 @@ def _parts_are_complete(upload_file, parts):
     return True
 
 
+def _valid_part_numbers(upload_file, uploaded_parts):
+    valid = set()
+    for part in uploaded_parts:
+        start, end = _part_bounds(upload_file, part["PartNumber"])
+        if part["Size"] == end - start:
+            valid.add(part["PartNumber"])
+    return valid
+
+
 def _presign_missing_parts(client, upload_file, uploaded_parts):
-    uploaded_numbers = {part["PartNumber"] for part in uploaded_parts}
+    uploaded_numbers = _valid_part_numbers(upload_file, uploaded_parts)
     signed = []
     for part_number in range(1, _expected_part_count(upload_file) + 1):
         if part_number in uploaded_numbers:
@@ -189,7 +200,7 @@ def _file_payload(client, upload_file):
         "name": upload_file.original_filename,
         "size": upload_file.file_size,
         "part_size": upload_file.part_size,
-        "uploaded_parts": [part["PartNumber"] for part in uploaded_parts],
+        "uploaded_parts": sorted(_valid_part_numbers(upload_file, uploaded_parts)),
         "parts": _presign_missing_parts(client, upload_file, uploaded_parts),
     }
 
@@ -365,17 +376,26 @@ def _verify_completed_object(client, upload_file):
     metadata = _head_object(client, upload_file.object_key)
     if not metadata or metadata.get("ContentLength") != upload_file.file_size:
         raise ResumableUploadError(f"{upload_file.original_filename} did not upload completely.")
+    image = Path(upload_file.original_filename).suffix.lower() in {".png", ".jpg", ".jpeg"}
+    header_size = 65536 if image else 8
     response = client.get_object(
         Bucket=settings.AWS_STORAGE_BUCKET_NAME,
         Key=upload_file.object_key,
-        Range="bytes=0-7",
+        Range=f"bytes=0-{header_size - 1}",
     )
     body = response["Body"]
     try:
-        header = body.read(8)
+        header = body.read(header_size)
     finally:
         body.close()
     validate_document_signature(upload_file.original_filename, header)
+    if image:
+        try:
+            with Image.open(io.BytesIO(header)) as document:
+                if document.width * document.height > settings.MAX_IMAGE_PIXELS:
+                    raise forms.ValidationError("This image has too many pixels. Choose a smaller image.")
+        except (OSError, Image.DecompressionBombError) as exc:
+            raise forms.ValidationError("This image header cannot be read safely.") from exc
 
 
 @observed("upload.resumable.complete")
@@ -517,7 +537,10 @@ def abort_upload(upload):
     ):
         raise IncompleteUpload("The upload is being finalized and cannot be cancelled yet.")
     client = get_s3_client()
+    errors = []
     for upload_file in upload.files.all():
+        if upload_file.status == ResumableUploadFile.Status.ABORTED:
+            continue
         try:
             if upload_file.status == ResumableUploadFile.Status.COMPLETED:
                 client.delete_object(Bucket=settings.AWS_STORAGE_BUCKET_NAME, Key=upload_file.object_key)
@@ -529,8 +552,18 @@ def abort_upload(upload):
                 )
             upload_file.status = ResumableUploadFile.Status.ABORTED
             upload_file.save(update_fields=["status", "updated_at"])
-        except ClientError:
-            continue
+        except ClientError as exc:
+            if _error_code(exc) in {"404", "NoSuchUpload", "NoSuchKey", "NotFound"}:
+                try:
+                    client.delete_object(Bucket=settings.AWS_STORAGE_BUCKET_NAME, Key=upload_file.object_key)
+                    upload_file.status = ResumableUploadFile.Status.ABORTED
+                    upload_file.save(update_fields=["status", "updated_at"])
+                except ClientError as deletion_error:
+                    errors.append(deletion_error)
+            else:
+                errors.append(exc)
+    if errors:
+        raise errors[0]
     upload.status = ResumableUpload.Status.ABORTED
     upload.save(update_fields=["status", "updated_at"])
 
