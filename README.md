@@ -580,6 +580,10 @@ resource-pressure rejections, cleanup summaries, authentication failures and
 correlated request/job logs. Paste a UUID into its investigation textbox; `.*`
 shows all records. Useful Explore queries:
 
+The production dashboard is [Printeze operations](https://ivorycushion1229.grafana.net/d/printeze-operations/printeze-operations).
+Nginx's local syslog destination uses `nohostname` so journald parses
+`SYSLOG_IDENTIFIER=printeze_nginx` correctly for the dedicated Alloy reader.
+
 ```logql
 {job="printeze", environment="production"} | json | level="ERROR"
 {job="printeze"} | json | event="cleanup.summary"
