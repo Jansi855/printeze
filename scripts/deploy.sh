@@ -129,6 +129,7 @@ sudo systemctl is-active --quiet "$SERVICE_NAME"
 
 for attempt in {1..20}; do
     if curl --fail --silent --show-error --max-time 5 "$HEALTH_URL" >/dev/null; then
+        bash "$APP_DIR/scripts/setup_logging.sh" "$APP_DIR"
         sudo systemctl enable printezy-cleanup.timer
         sudo systemctl restart printezy-cleanup.timer
         sudo systemctl is-active --quiet printezy-cleanup.timer || fail "cleanup timer is not active"

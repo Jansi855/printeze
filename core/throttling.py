@@ -1,4 +1,5 @@
 import hashlib
+import logging
 
 from django.core.cache import cache
 
@@ -11,7 +12,10 @@ def request_allowed(request, scope, *, limit, window_seconds):
     if cache.add(key, 1, timeout=window_seconds):
         return True
     try:
-        return cache.incr(key) <= limit
+        allowed = cache.incr(key) <= limit
+        if not allowed:
+            logging.getLogger("printeze").warning("Request rate limited", extra={"event": "http.throttled"})
+        return allowed
     except ValueError:
         cache.set(key, 1, timeout=window_seconds)
         return True

@@ -2,6 +2,7 @@ import logging
 import secrets
 import time
 import uuid
+from core.observability import observed
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
@@ -313,6 +314,7 @@ def _mark_submission_failed(submission, upload_batch):
         ).update(status=PrintSubmission.Status.FAILED, updated_at=timezone.now())
 
 
+@observed("upload.direct")
 def create_print_jobs(*, form, shop, session_key_hash=None):
     """Prepare files without locks, then persist the batch after rechecking the shop."""
     preferences = {name: form.cleaned_data[name] for name in (
@@ -381,6 +383,7 @@ def create_print_jobs(*, form, shop, session_key_hash=None):
     return jobs
 
 
+@observed("storage.delete")
 def delete_print_file(job):
     if not job.document:
         logger.info("Print file already absent", extra={"job_uuid": str(job.uuid)})
@@ -407,6 +410,7 @@ def delete_print_file(job):
 
 
 @transaction.atomic
+@observed("job.complete")
 def complete_print_job(job, user, actual_copies=None, *, pages_per_copy=None):
     job = PrintJob.objects.select_for_update().select_related("shop").get(pk=job.pk)
     if job.status not in {PrintJob.Status.PENDING, PrintJob.Status.PRINTING}:
@@ -508,6 +512,7 @@ def _expire_stale_print_job(job_id, *, retry_deletion):
 
 
 @transaction.atomic
+@observed("job.terminate")
 def terminate_print_job(job, status):
     if status not in {PrintJob.Status.CANCELLED, PrintJob.Status.EXPIRED, PrintJob.Status.FAILED}:
         raise ValueError("Unsupported terminal status")

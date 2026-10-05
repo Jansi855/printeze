@@ -80,9 +80,15 @@ class DeploymentConfigurationTests(SimpleTestCase):
         self.assertEqual(request_logger["level"], "ERROR")
         self.assertEqual(request_logger["handlers"], ["console"])
         self.assertFalse(request_logger["propagate"])
-        log_format = settings.LOGGING["formatters"]["console"]["format"]
-        for field in ("{levelname}", "{name}", "{module}", "{funcName}", "{message}"):
-            self.assertIn(field, log_format)
+        import json
+        import logging
+        from core.observability import JsonLogFormatter
+        entry = json.loads(JsonLogFormatter().format(logging.LogRecord(
+            "printing", logging.ERROR, __file__, 1, "Upload failed", (), None,
+        )))
+        self.assertEqual(entry["level"], "ERROR")
+        self.assertEqual(entry["logger"], "printing")
+        self.assertEqual(entry["message"], "Upload failed")
 
     def test_local_gunicorn_can_serve_source_static_assets(self):
         configured_debug = env_bool("DJANGO_DEBUG", True)

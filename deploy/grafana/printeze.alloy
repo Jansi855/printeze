@@ -1,0 +1,37 @@
+// App UUIDs and request IDs stay in JSON, never in Loki stream labels.
+// Append to the existing config; reuse its authenticated Loki writer.
+loki.source.journal "printeze_app" {
+  matches    = "_SYSTEMD_UNIT=printezy.service"
+  max_age    = "1h"
+  labels     = {job = "printeze", service = "printeze", environment = "production", instance = constants.hostname, unit = "printezy.service"}
+  forward_to = [loki.process.printeze.receiver]
+}
+
+loki.source.journal "printeze_cleanup" {
+  matches    = "_SYSTEMD_UNIT=printezy-cleanup.service"
+  max_age    = "1h"
+  labels     = {job = "printeze", service = "printeze", environment = "production", instance = constants.hostname, unit = "printezy-cleanup.service"}
+  forward_to = [loki.process.printeze.receiver]
+}
+
+loki.source.journal "printeze_proxy" {
+  matches    = "SYSLOG_IDENTIFIER=printeze-nginx"
+  max_age    = "1h"
+  labels     = {job = "printeze", service = "printeze", environment = "production", instance = constants.hostname, unit = "nginx.service"}
+  forward_to = [loki.process.printeze.receiver]
+}
+
+loki.process "printeze" {
+  forward_to = [loki.write.grafana_cloud_loki.receiver]
+  // Nginx syslog messages can have a tag prefix; application JSON has none.
+  stage.regex {
+    expression = "^[^{]*(?P<json>\\{.*\\})$"
+  }
+  stage.output { source = "json" }
+  stage.json {
+    expressions = {level = "level"}
+  }
+  stage.labels {
+    values = {level = ""}
+  }
+}

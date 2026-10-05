@@ -101,4 +101,5 @@ def retry_storage_deletions():
             continue
         except Exception:
             failed += 1
+            logger.exception("Orphan storage deletion failed", extra={"event": "cleanup.orphan.failed"})
     return cleaned, failed

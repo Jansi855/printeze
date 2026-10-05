@@ -109,6 +109,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "core.observability.RequestLoggingMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -234,8 +235,8 @@ LOGGING = {
     "disable_existing_loggers": False,
     "formatters": {
         "console": {
-            "format": "{levelname} {asctime} {name} {module}.{funcName}: {message}",
-            "style": "{",
+            "()": "core.observability.JsonLogFormatter",
+            "environment": os.getenv("LOG_ENVIRONMENT", "development" if DEBUG else "production"),
         },
     },
     "handlers": {
@@ -245,6 +246,10 @@ LOGGING = {
         },
     },
     "loggers": {
+        "printeze": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        "core": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        "accounts": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        "django": {"handlers": ["console"], "level": "WARNING", "propagate": False},
         "django.request": {
             "handlers": ["console"],
             "level": "ERROR",
@@ -261,4 +266,5 @@ LOGGING = {
             "propagate": False,
         },
     },
+    "root": {"handlers": ["console"], "level": "WARNING"},
 }

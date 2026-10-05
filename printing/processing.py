@@ -1,5 +1,6 @@
 """Bounded, disk-backed document work shared across web processes on one host."""
 import fcntl
+import logging
 import os
 import shutil
 import tempfile
@@ -9,6 +10,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from django.conf import settings
+
+logger = logging.getLogger("printeze")
 
 
 class ProcessingBusy(Exception):
@@ -45,9 +48,15 @@ def check_resources(required_disk_bytes=0, *, required_memory_bytes=0):
     memory = available_memory_bytes()
     memory_floor = max(settings.MIN_PROCESSING_FREE_MEMORY_MB * 1024 * 1024, required_memory_bytes)
     if memory is not None and memory < memory_floor:
+        logger.warning("Processing rejected due to memory pressure", extra={
+            "event": "processing.rejected", "reason": "memory", "available_memory_mb": memory / 1024 / 1024,
+        })
         raise ProcessingBusy('Document processing is busy. Please retry shortly.')
     free = shutil.disk_usage(processing_root()).free
     if free < required_disk_bytes + settings.MIN_PROCESSING_FREE_DISK_MB * 1024 * 1024:
+        logger.warning("Processing rejected due to disk pressure", extra={
+            "event": "processing.rejected", "reason": "disk", "free_disk_mb": free / 1024 / 1024,
+        })
         raise ProcessingBusy('Document processing space is busy. Please retry shortly.')
 
 
@@ -67,6 +76,9 @@ def processing_slot(kind='document', *, slots=None):
         lease = candidate
         break
     if lease is None:
+        logger.warning("Processing concurrency slots occupied", extra={
+            "event": "processing.rejected", "reason": "concurrency", "operation": kind,
+        })
         raise ProcessingBusy('Document processing is busy. Please retry shortly.')
     try:
         check_resources()

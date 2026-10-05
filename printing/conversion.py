@@ -6,6 +6,7 @@ import sys
 import shutil
 import subprocess
 import tempfile
+from core.observability import observed
 from pathlib import Path
 
 import pymupdf
@@ -45,6 +46,7 @@ def _run_office(command, *, timeout, lease_fds=()):
         return subprocess.CompletedProcess(command, process.returncode)
 
 
+@observed("conversion")
 def convert_office_file(source, filename, *, timeout=None):
     """Return a printable PDF, without depending on a storage backend's path()."""
     extension = Path(filename).suffix.lower()
