@@ -1,51 +1,32 @@
-{% extends "base.html" %}
-{% load static %}
-
-{% block title %}
-Printeze — Scan, Upload &amp; Print Documents Privately
-{% endblock %}
-
-{% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/home.css' %}">
-{% endblock %}
-
-{% block content %}
-
+{% extends "base.html" %} {% load static %} {% block title %} Printeze — Scan,
+Upload &amp; Print Documents Privately {% endblock %} {% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/home.css' %}" />
+{% endblock %} {% block content %}
 
 <!-- =====================================================
      HERO
 ===================================================== -->
 
 <section class="home-hero">
-
   <div class="shell home-hero-grid">
-
-    <!-- LEFT SIDE -->
-
     <div class="home-hero-copy">
+      <span class="privacy-badge">
+        <span class="privacy-badge-icon">🔒</span>
+        Privacy-first printing
+      </span>
 
-      <div class="privacy-badge">
-        <span>Private by design</span>
-      </div>
-
-      <h1 class="home-hero-title" aria-label="Print documents without sharing your phone number.">
-        Print documents
-        <span class="hero-accent">without sharing</span>
-        your phone number.
+      <h1 class="home-hero-title">
+        Print documents <span class="hero-accent">without sharing</span> your
+        phone number.
       </h1>
 
       <p class="home-hero-description">
-        Scan a participating print shop's Printeze QR, upload your document,
-        choose print settings, and receive a four-digit print OTP for the
-        operator.
+        Scan a shop's QR code, upload your documents, choose print settings, and
+        receive a 4-digit OTP to collect your prints. No phone number needed.
       </p>
 
       <div class="home-hero-actions">
-
-        <a
-          class="home-button home-button-primary"
-          href="#how-it-works"
-        >
+        <a class="home-button home-button-primary" href="#how-it-works">
           Get Started
           <span aria-hidden="true">→</span>
         </a>
@@ -57,79 +38,194 @@ Printeze — Scan, Upload &amp; Print Documents Privately
           <span aria-hidden="true">⌖</span>
           Find a Print Shop
         </a>
+      </div>
+    </div>
 
+    <div
+      class="hero-stage hero-stage-orbit"
+      role="group"
+      aria-label="Printeze printing workflow preview"
+    >
+      <div class="demo-card">
+        <video
+          class="demo-video"
+          autoplay
+          muted
+          loop
+          playsinline
+          preload="metadata"
+          aria-label="Video demonstration of the Printeze mobile printing flow"
+        >
+          <source
+            src="{% static 'videos/printeze-ad.mp4' %}"
+            type="video/mp4"
+          />
+        </video>
       </div>
 
-    </div>
-
-
-    <!-- RIGHT SIDE VIDEO -->
-
-    <div class="demo-card">
-
-      <video
-        class="demo-video-background"
-        autoplay
-        muted
-        loop
-        playsinline
-        preload="auto"
+      <svg
+        class="hero-stage-connectors"
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
         aria-hidden="true"
+        focusable="false"
       >
-        <source
-          src="{% static 'videos/printeze-ad.mp4' %}"
-          type="video/mp4"
+        <!-- Connector dots -->
+
+        <!-- Left side -->
+        <circle cx="26" cy="12" r="0.7" />
+        <circle cx="43" cy="22" r="0.7" />
+
+        <circle cx="26" cy="50" r="0.7" />
+        <circle cx="43" cy="50" r="0.7" />
+
+        <circle cx="26" cy="88" r="0.7" />
+        <circle cx="43" cy="78" r="0.7" />
+
+        <!-- Right side -->
+        <circle cx="74" cy="12" r="0.7" />
+        <circle cx="57" cy="22" r="0.7" />
+
+        <circle cx="74" cy="50" r="0.7" />
+        <circle cx="57" cy="50" r="0.7" />
+
+        <circle cx="74" cy="88" r="0.7" />
+        <circle cx="57" cy="78" r="0.7" />
+
+        <path d="M 26 12 C 34 13, 38 17, 43 22" />
+        <path d="M 26 50 C 34 50, 38 50, 43 50" />
+        <path d="M 26 88 C 34 87, 38 83, 43 78" />
+        <path d="M 74 12 C 66 13, 62 17, 57 22" />
+        <path d="M 74 50 C 66 50, 62 50, 57 50" />
+        <path d="M 74 88 C 66 87, 62 83, 57 78" />
+      </svg>
+
+      <article class="hero-feature-card hero-card-scan">
+        <span class="hero-feature-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v6h-2zM14 18h2v2h-2z"
+            />
+          </svg>
+        </span>
+        <span class="hero-feature-copy"
+          ><strong>QR Scan</strong
+          ><span>Scan the shop's QR code to get started.</span></span
         >
-      </video>
+      </article>
 
-      <div class="demo-video-shade"></div>
-
-      <video
-        class="demo-video"
-        autoplay
-        muted
-        loop
-        playsinline
-        preload="auto"
-      >
-        <source
-          src="{% static 'videos/printeze-ad.mp4' %}"
-          type="video/mp4"
+      <article class="hero-feature-card hero-card-upload">
+        <span class="hero-feature-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M12 16V4m0 0-4 4m4-4 4 4M4 14v5h16v-5" />
+          </svg>
+        </span>
+        <span class="hero-feature-copy"
+          ><strong>Private Upload</strong
+          ><span>Your documents stay private.</span></span
         >
-      </video>
+      </article>
 
+      <article class="hero-feature-card hero-card-delete">
+        <span class="hero-feature-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" />
+          </svg>
+        </span>
+        <span class="hero-feature-copy"
+          ><strong>Auto-delete</strong
+          ><span>Files are removed after printing or expiry.</span></span
+        >
+      </article>
+
+      <article class="hero-feature-card hero-card-otp">
+        <span class="hero-feature-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"
+            />
+            <path
+              d="M7 8h2m3 0h2m3 0h2M7 12h2m3 0h2m3 0h2M7 16h2m3 0h2m3 0h2"
+            />
+          </svg>
+        </span>
+        <span class="hero-feature-copy"
+          ><strong>4-digit OTP</strong
+          ><span>Use a secure OTP to collect your prints.</span></span
+        >
+      </article>
+
+      <article class="hero-feature-card hero-card-shop">
+        <span class="hero-feature-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M4 10v10h16V10M3 10l2-6h14l2 6M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M9 20v-6h6v6"
+            />
+          </svg>
+        </span>
+        <span class="hero-feature-copy"
+          ><strong>Nearby Print Shop</strong
+          ><span>Find a participating print shop.</span></span
+        >
+      </article>
+
+      <article class="hero-feature-card hero-card-ready">
+        <span class="hero-feature-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M6 3h9l4 4v14H6zM14 3v5h5M9 15l2 2 4-4" />
+          </svg>
+        </span>
+        <span class="hero-feature-copy"
+          ><strong>Print Ready</strong
+          ><span>Your print request is ready.</span></span
+        >
+      </article>
     </div>
 
+    <div
+      class="mobile-hero-trust"
+      role="group"
+      aria-label="Printeze privacy commitments"
+    >
+      <span class="mobile-hero-trust-item">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3Z" />
+          <path d="m9 12 2 2 4-4" />
+        </svg>
+        <span>Your Privacy, Our Priority</span>
+      </span>
+      <span class="mobile-hero-trust-item">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" />
+        </svg>
+        <span>Files Auto-Delete After Printing</span>
+      </span>
+      <span class="mobile-hero-trust-item">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <rect x="4" y="10" width="16" height="11" rx="2" />
+          <path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3" />
+        </svg>
+        <span>Secure 4-digit OTP</span>
+      </span>
+    </div>
   </div>
-
 </section>
-
 
 <div class="section-break" aria-hidden="true">
   <span></span>
 </div>
 
-
 <!-- =====================================================
      HOW IT WORKS
 ===================================================== -->
 
-<section
-  id="how-it-works"
-  class="home-how-it-works"
->
-
+<section id="how-it-works" class="home-how-it-works">
   <div class="shell">
-
     <!-- TOP -->
 
     <div class="home-section-top">
-
       <div class="home-section-heading">
-
-        <span class="home-section-kicker">
-          HOW IT WORKS
-        </span>
+        <span class="home-section-kicker"> HOW IT WORKS </span>
 
         <h2>
           From your device to the printer
@@ -139,324 +235,144 @@ Printeze — Scan, Upload &amp; Print Documents Privately
         <p class="home-section-description">
           Print privately with a simple QR workflow.
         </p>
-
       </div>
-
 
       <div class="workflow-benefits">
+        <span> ♢ No phone number sharing </span>
 
-        <span>
-          ♢ No phone number sharing
-        </span>
+        <span> ↓ No app install </span>
 
-        <span>
-          ↓ No app install
-        </span>
-
-        <span>
-          ▣ 4-digit OTP
-        </span>
-
+        <span> ▣ 4-digit OTP </span>
       </div>
-
     </div>
-
 
     <!-- =====================================================
          WORKFLOW
     ====================================================== -->
 
     <div class="workflow-stack">
-
-
       <!-- CARD 1 -->
 
-      <article
-        class="workflow-stack-card workflow-stack-card-1"
-      >
-
+      <article class="workflow-stack-card workflow-stack-card-1">
         <div class="workflow-stack-copy">
+          <span class="workflow-stack-step"> 01 </span>
 
-          <span class="workflow-stack-step">
-            01
-          </span>
+          <h3>Scan QR</h3>
 
-          <h3>
-            Scan QR
-          </h3>
-
-          <p>
-            Scan the Printeze QR displayed at the print shop.
-          </p>
-
+          <p>Scan the Printeze QR displayed at the print shop.</p>
         </div>
 
-
         <div class="workflow-stack-media">
-
           <img
             src="{% static 'images/home/scan-qr.png' %}"
             alt="Phone scanning a Printeze QR code"
-          >
-
+          />
         </div>
-
       </article>
-
 
       <!-- CARD 2 -->
 
-      <article
-        class="workflow-stack-card workflow-stack-card-2"
-      >
-
+      <article class="workflow-stack-card workflow-stack-card-2">
         <div class="workflow-stack-copy">
+          <span class="workflow-stack-step"> 02 </span>
 
-          <span class="workflow-stack-step">
-            02
-          </span>
+          <h3>Upload Document</h3>
 
-          <h3>
-            Upload Document
-          </h3>
-
-          <p>
-            Choose the document you want to print from your device.
-          </p>
-
+          <p>Choose the document you want to print from your device.</p>
         </div>
 
-
         <div class="workflow-stack-media">
-
           <img
             src="{% static 'images/home/upload-document.png' %}"
             alt="Upload a document using Printeze"
-          >
-
+          />
         </div>
-
       </article>
-
 
       <!-- CARD 3 -->
 
-      <article
-        class="workflow-stack-card workflow-stack-card-3"
-      >
-
+      <article class="workflow-stack-card workflow-stack-card-3">
         <div class="workflow-stack-copy">
+          <span class="workflow-stack-step"> 03 </span>
 
-          <span class="workflow-stack-step">
-            03
-          </span>
+          <h3>Choose Print Settings</h3>
 
-          <h3>
-            Choose Print Settings
-          </h3>
-
-          <p>
-            Select pages, copies, color, and other print preferences.
-          </p>
-
+          <p>Select pages, copies, color, and other print preferences.</p>
         </div>
 
-
         <div class="workflow-stack-media">
-
           <img
             src="{% static 'images/home/print-settings.png' %}"
             alt="Choose pages copies and print settings"
-          >
-
+          />
         </div>
-
       </article>
-
 
       <!-- CARD 4 -->
 
-      <article
-        class="workflow-stack-card workflow-stack-card-4"
-      >
-
+      <article class="workflow-stack-card workflow-stack-card-4">
         <div class="workflow-stack-copy">
+          <span class="workflow-stack-step"> 04 </span>
 
-          <span class="workflow-stack-step">
-            04
-          </span>
+          <h3>Get OTP &amp; Print</h3>
 
-          <h3>
-            Get OTP &amp; Print
-          </h3>
-
-          <p>
-            Receive your 4-digit OTP and give it to the operator.
-          </p>
-
+          <p>Receive your 4-digit OTP and give it to the operator.</p>
         </div>
 
-
         <div class="workflow-stack-media">
-
           <img
             src="{% static 'images/home/otp-print.png' %}"
             alt="Printeze print OTP beside a printer"
-          >
-
+          />
         </div>
-
       </article>
-
     </div>
-
 
     <!-- =================================================
          TRUST ROW
     ================================================== -->
 
     <div class="home-feature-row">
-
-
       <div class="home-feature">
-
-        <div class="home-feature-icon">
-          ✓
-        </div>
+        <div class="home-feature-icon">✓</div>
 
         <div>
-          <strong>
-            No phone number sharing
-          </strong>
+          <strong> No phone number sharing </strong>
 
-          <span>
-            Your number stays private.
-          </span>
+          <span> Your number stays private. </span>
         </div>
-
       </div>
-
 
       <div class="home-feature">
-
-        <div class="home-feature-icon">
-          ⚡
-        </div>
+        <div class="home-feature-icon">⚡</div>
 
         <div>
-          <strong>
-            No app required
-          </strong>
+          <strong> No app required </strong>
 
-          <span>
-            Use Printeze directly from the browser.
-          </span>
+          <span> Use Printeze directly from the browser. </span>
         </div>
-
       </div>
-
 
       <div class="home-feature">
-
-        <div class="home-feature-icon">
-          4
-        </div>
+        <div class="home-feature-icon">4</div>
 
         <div>
-          <strong>
-            4-digit print OTP
-          </strong>
+          <strong> 4-digit print OTP </strong>
 
-          <span>
-            Give the code to the operator.
-          </span>
+          <span> Give the code to the operator. </span>
         </div>
-
       </div>
-
 
       <div class="home-feature">
-
-        <div class="home-feature-icon">
-          ▣
-        </div>
+        <div class="home-feature-icon">▣</div>
 
         <div>
-          <strong>
-            Temporary File Deleted
-          </strong>
+          <strong> Temporary File Deleted </strong>
 
-          <span>
-            Files are removed after printing or expiry.
-          </span>
+          <span> Files are removed after printing or expiry. </span>
         </div>
-
-      </div>
-
-    </div>
-
-  </div>
-
-</section>
-
-<!-- =====================================================
-     PRINT SHOP WORKFLOW
-===================================================== -->
-
-<section class="section shell journeys">
-  <div class="journey-block">
-
-    <div class="journey-heading">
-      <div>
-        <span class="kicker">FOR PRINT SHOPS</span>
-        <h3>From registration to completed print requests</h3>
       </div>
     </div>
-
-    <div class="steps-grid workflow-five">
-
-      <article>
-        <span>01</span>
-        <h3>Register</h3>
-        <p>
-          Create your shopkeeper account and submit your shop details.
-        </p>
-      </article>
-
-      <article>
-        <span>02</span>
-        <h3>Get Approved</h3>
-        <p>
-          Wait for the platform team to review and approve your shop.
-        </p>
-      </article>
-
-      <article>
-        <span>03</span>
-        <h3>Display QR</h3>
-        <p>
-          Show your shop's Printeze QR so customers can start requests.
-        </p>
-      </article>
-
-      <article>
-        <span>04</span>
-        <h3>Receive Requests</h3>
-        <p>
-          Review customer files and print preferences in your shop jobs.
-        </p>
-      </article>
-
-      <article>
-        <span>05</span>
-        <h3>Print &amp; Complete</h3>
-        <p>
-          Print the request, confirm completion, and let the temporary file be deleted.
-        </p>
-      </article>
-
-    </div>
-
   </div>
 </section>
 
@@ -467,101 +383,45 @@ Printeze — Scan, Upload &amp; Print Documents Privately
 ===================================================== -->
 
 <section class="privacy-band">
-
   <div class="shell privacy-showcase">
-
-
     <div class="privacy-process">
+      <article class="privacy-process-card">
+        <span class="privacy-step-number"> 1 </span>
 
+        <div class="privacy-process-icon">↑</div>
+
+        <h3>Upload</h3>
+
+        <p>Secure temporary upload.</p>
+      </article>
+
+      <div class="privacy-process-arrow" aria-hidden="true">→</div>
+
+      <article class="privacy-process-card privacy-process-card-active">
+        <span class="privacy-step-number"> 2 </span>
+
+        <div class="privacy-process-icon">▣</div>
+
+        <h3>Print</h3>
+
+        <p>OTP-authorized printing.</p>
+      </article>
+
+      <div class="privacy-process-arrow" aria-hidden="true">→</div>
 
       <article class="privacy-process-card">
+        <span class="privacy-step-number"> 3 </span>
 
-        <span class="privacy-step-number">
-          1
-        </span>
+        <div class="privacy-process-icon">✓</div>
 
-        <div class="privacy-process-icon">
-          ↑
-        </div>
+        <h3>Removed</h3>
 
-        <h3>
-          Upload
-        </h3>
-
-        <p>
-          Secure temporary upload.
-        </p>
-
+        <p>Deleted after completion.</p>
       </article>
-
-
-      <div
-        class="privacy-process-arrow"
-        aria-hidden="true"
-      >
-        →
-      </div>
-
-
-      <article
-        class="privacy-process-card privacy-process-card-active"
-      >
-
-        <span class="privacy-step-number">
-          2
-        </span>
-
-        <div class="privacy-process-icon">
-          ▣
-        </div>
-
-        <h3>
-          Print
-        </h3>
-
-        <p>
-          OTP-authorized printing.
-        </p>
-
-      </article>
-
-
-      <div
-        class="privacy-process-arrow"
-        aria-hidden="true"
-      >
-        →
-      </div>
-
-
-      <article class="privacy-process-card">
-
-        <span class="privacy-step-number">
-          3
-        </span>
-
-        <div class="privacy-process-icon">
-          ✓
-        </div>
-
-        <h3>
-          Removed
-        </h3>
-
-        <p>
-          Deleted after completion.
-        </p>
-
-      </article>
-
     </div>
 
-
     <div class="privacy-showcase-copy">
-
-      <span class="privacy-kicker">
-        PRIVACY, BUILT IN
-      </span>
+      <span class="privacy-kicker"> PRIVACY, BUILT IN </span>
 
       <h2>
         Your document stays
@@ -572,121 +432,102 @@ Printeze — Scan, Upload &amp; Print Documents Privately
         Uploaded. Printed. Automatically removed.
       </p>
 
-
       <div class="privacy-benefits">
-
         <span>
-          ✓ No phone number sharing
+          <span class="privacy-benefit-marker" aria-hidden="true">✓</span>
+          <span class="privacy-benefit-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+              <path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z" />
+              <path d="m4 4 16 16M11 18h2" />
+            </svg>
+          </span>
+          <span class="privacy-benefit-label">No phone number sharing</span>
         </span>
 
         <span>
-          ✓ Automatic expiry
+          <span class="privacy-benefit-marker" aria-hidden="true">✓</span>
+          <span class="privacy-benefit-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l3 2" />
+            </svg>
+          </span>
+          <span class="privacy-benefit-label">Automatic expiry</span>
         </span>
 
         <span>
-          ✓ Authorized shop access
+          <span class="privacy-benefit-marker" aria-hidden="true">✓</span>
+          <span class="privacy-benefit-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+              <rect x="4" y="10" width="16" height="11" rx="2" />
+              <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" />
+            </svg>
+          </span>
+          <span class="privacy-benefit-label">Authorized shop access</span>
         </span>
 
         <span>
-          ✓ Temporary document storage
+          <span class="privacy-benefit-marker" aria-hidden="true">✓</span>
+          <span class="privacy-benefit-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+              <path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H10l2 2h7.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5Z" />
+              <path d="M3.5 10h17" />
+            </svg>
+          </span>
+          <span class="privacy-benefit-label">Temporary document storage</span>
         </span>
-
       </div>
 
-
-      <a
-        class="privacy-cta"
-        href="{% url 'privacy' %}"
-      >
+      <a class="privacy-cta" href="{% url 'privacy' %}">
         Read the Privacy Policy
         <span aria-hidden="true">→</span>
       </a>
-
     </div>
-
   </div>
-
 </section>
-
 
 <!-- =====================================================
      CTA SECTION
 ===================================================== -->
 
 <section class="home-cta-section">
-
   <div class="shell split-cta">
-
-
     <!-- CUSTOMER SIDE -->
 
-    <article
-      class="split-cta-panel split-cta-customer"
-    >
-
+    <article class="split-cta-panel split-cta-customer">
       <div class="split-cta-content">
+        <span class="split-cta-kicker"> READY TO PRINT? </span>
 
-        <span class="split-cta-kicker">
-          READY TO PRINT?
-        </span>
-
-        <h2>
-          Scan. Upload. Print.
-        </h2>
+        <h2>Scan. Upload. Print.</h2>
 
         <p>
-          Send your print request in seconds
-          without sharing your phone number.
+          Send your print request in seconds without sharing your phone number.
         </p>
 
-
-        <a
-          class="split-cta-button split-cta-button-dark"
-          href="#how-it-works"
-        >
+        <a class="split-cta-button split-cta-button-dark" href="#how-it-works">
           See How It Works
           <span aria-hidden="true">→</span>
         </a>
-
       </div>
 
-
-      <div
-        class="split-cta-visual split-cta-visual-customer"
-      >
-
+      <div class="split-cta-visual split-cta-visual-customer">
         <img
           class="split-cta-image"
           src="{% static 'images/home/scan-qr.png' %}"
           alt="Customer scanning a Printeze QR code"
-        >
-
+        />
       </div>
-
     </article>
-
 
     <!-- SHOP SIDE -->
 
-    <article
-      class="split-cta-panel split-cta-shop"
-    >
-
+    <article class="split-cta-panel split-cta-shop">
       <div class="split-cta-content">
+        <span class="split-cta-kicker"> OWN A PRINT SHOP? </span>
 
-        <span class="split-cta-kicker">
-          OWN A PRINT SHOP?
-        </span>
+        <h2>Organize every print request.</h2>
 
-        <h2>
-          Organize every print request.
-        </h2>
-
-        <p>
-          Receive QR-based customer requests
-          in one clean shop dashboard.
-        </p>
-
+        <p>Receive QR-based customer requests in one clean shop dashboard.</p>
 
         <a
           class="split-cta-button split-cta-button-light"
@@ -695,48 +536,32 @@ Printeze — Scan, Upload &amp; Print Documents Privately
           Explore for Print Shops
           <span aria-hidden="true">→</span>
         </a>
-
       </div>
 
-
-      <div
-        class="split-cta-visual split-cta-visual-shop"
-      >
-
+      <div class="split-cta-visual split-cta-visual-shop">
         <img
           class="split-cta-image"
           src="{% static 'images/home/shop-dashboard.png' %}"
           alt="Printeze print shop dashboard showing print requests"
-        >
-
+        />
       </div>
-
     </article>
-
   </div>
-
 </section>
-
 
 <!-- =====================================================
      ABOUT PRINTEZE — SCROLL STORY
 ===================================================== -->
 
 <section class="about-story">
-
   <div class="shell about-story-layout">
-
-
     <!-- LEFT / STICKY COPY -->
 
     <div class="about-story-copy">
-
       <div class="about-story-sticky">
-
         <span class="about-story-kicker">
           {{ site_settings.about_title }}
         </span>
-
 
         <h2>
           Printing should be
@@ -744,143 +569,79 @@ Printeze — Scan, Upload &amp; Print Documents Privately
           and local.
         </h2>
 
-
         <p>{{ site_settings.about_short_text }}</p>
 
-
-        <a
-          class="about-story-button"
-          href="{% url 'about' %}"
-        >
+        <a class="about-story-button" href="{% url 'about' %}">
           Learn More
           <span aria-hidden="true">→</span>
         </a>
-
       </div>
-
     </div>
-
 
     <!-- RIGHT / SCROLL CARDS -->
 
     <div class="about-story-cards">
-
-
       <!-- CARD 1 -->
 
-      <article
-        class="about-story-card about-card-1"
-      >
+      <article class="about-story-card about-card-1">
+        <div class="about-card-number">01</div>
 
-        <div class="about-card-number">
-          01
-        </div>
-
-        <div class="about-card-icon">
-          ↑
-        </div>
-
+        <div class="about-card-icon">↑</div>
 
         <div class="about-card-content">
+          <span> QUICK &amp; EASY </span>
 
-          <span>
-            QUICK &amp; EASY
-          </span>
-
-          <h3>
-            Simple from scan to print.
-          </h3>
+          <h3>Simple from scan to print.</h3>
 
           <p>
-            Scan the shop QR, upload your document,
-            choose your settings, and receive your OTP.
+            Scan the shop QR, upload your document, choose your settings, and
+            receive your OTP.
           </p>
-
         </div>
-
       </article>
-
 
       <!-- CARD 2 -->
 
-      <article
-        class="about-story-card about-card-2"
-      >
+      <article class="about-story-card about-card-2">
+        <div class="about-card-number">02</div>
 
-        <div class="about-card-number">
-          02
-        </div>
-
-        <div class="about-card-icon">
-          ◇
-        </div>
-
+        <div class="about-card-icon">◇</div>
 
         <div class="about-card-content">
+          <span> PRIVACY FIRST </span>
 
-          <span>
-            PRIVACY FIRST
-          </span>
-
-          <h3>
-            Keep personal details private.
-          </h3>
+          <h3>Keep personal details private.</h3>
 
           <p>
-            No customer account and no need to send files
-            through personal messaging apps.
+            No customer account and no need to send files through personal
+            messaging apps.
           </p>
-
         </div>
-
       </article>
-
 
       <!-- CARD 3 -->
 
-      <article
-        class="about-story-card about-card-3"
-      >
+      <article class="about-story-card about-card-3">
+        <div class="about-card-number">03</div>
 
-        <div class="about-card-number">
-          03
-        </div>
-
-        <div class="about-card-icon">
-          ▣
-        </div>
-
+        <div class="about-card-icon">▣</div>
 
         <div class="about-card-content">
+          <span> BUILT FOR LOCAL PRINTING </span>
 
-          <span>
-            BUILT FOR LOCAL PRINTING
-          </span>
-
-          <h3>
-            Customers and print shops, connected.
-          </h3>
+          <h3>Customers and print shops, connected.</h3>
 
           <p>
-            Printeze gives local shops an organized way to receive
-            and manage customer print requests.
+            Printeze gives local shops an organized way to receive and manage
+            customer print requests.
           </p>
-
         </div>
-
       </article>
-
     </div>
-
   </div>
-
 </section>
 
-
-{% endblock %}
-
-
-{% block extra_js %}
+{% endblock %} {% block extra_js %}
 
 <script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
 
@@ -888,4 +649,6 @@ Printeze — Scan, Upload &amp; Print Documents Privately
 
 <script src="{% static 'js/home.js' %}"></script>
 
+
 {% endblock %}
+
