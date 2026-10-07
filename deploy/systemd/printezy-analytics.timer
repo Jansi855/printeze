@@ -1,0 +1,12 @@
+[Unit]
+Description=Maintain Printeze analytics hourly
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1h
+RandomizedDelaySec=2min
+Persistent=true
+Unit=printezy-analytics.service
+
+[Install]
+WantedBy=timers.target

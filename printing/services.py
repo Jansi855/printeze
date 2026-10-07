@@ -3,6 +3,7 @@ import secrets
 import time
 import uuid
 from core.observability import observed
+from analytics.measurements import measure_batch, measure_file
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
@@ -150,38 +151,39 @@ def prepare_print_files(*, form, shop, deadline=None):
             for uploaded in form.documents
         ]
         for uploaded, filename, job_uuid in uploads:
-            _check_batch_deadline(deadline)
-            is_office = Path(filename).suffix.lower() in OFFICE_EXTENSIONS
-            stored_file = (
-                convert_office_file(
-                    uploaded,
-                    filename,
-                    timeout=_remaining_conversion_timeout(deadline),
-                )
-                if is_office else uploaded
-            )
-            try:
+            with measure_file(job_uuid, Path(filename).suffix.lower().lstrip(".")):
                 _check_batch_deadline(deadline)
-                file_type = "pdf" if is_office else Path(filename).suffix.lower().lstrip(".")
-                file_size = stored_file.size
-                object_key = save_tracked_file(
-                    f"printjobs/{job_uuid}/document.{file_type}", stored_file,
+                is_office = Path(filename).suffix.lower() in OFFICE_EXTENSIONS
+                stored_file = (
+                    convert_office_file(
+                        uploaded,
+                        filename,
+                        timeout=_remaining_conversion_timeout(deadline),
+                    )
+                    if is_office else uploaded
                 )
-                batch.staged_keys.append(object_key)
-                batch.files.append(_prepare_saved_file(
-                    job_uuid=job_uuid,
-                    filename=filename,
-                    file_type=file_type,
-                    file_size=file_size,
-                    object_key=object_key,
-                    preferences=preferences,
-                    tiers=tiers,
-                    deadline=deadline,
-                    source=stored_file,
-                ))
-            finally:
-                if is_office:
-                    stored_file.close()
+                try:
+                    _check_batch_deadline(deadline)
+                    file_type = "pdf" if is_office else Path(filename).suffix.lower().lstrip(".")
+                    file_size = stored_file.size
+                    object_key = save_tracked_file(
+                        f"printjobs/{job_uuid}/document.{file_type}", stored_file,
+                    )
+                    batch.staged_keys.append(object_key)
+                    batch.files.append(_prepare_saved_file(
+                        job_uuid=job_uuid,
+                        filename=filename,
+                        file_type=file_type,
+                        file_size=file_size,
+                        object_key=object_key,
+                        preferences=preferences,
+                        tiers=tiers,
+                        deadline=deadline,
+                        source=stored_file,
+                    ))
+                finally:
+                    if is_office:
+                        stored_file.close()
         return batch
     except Exception:
         _delete_staged_files(batch.staged_keys)
@@ -195,52 +197,53 @@ def prepare_print_jobs_from_storage(*, upload, deadline=None):
     tiers = list(upload.shop.pricing_tiers.all())
     try:
         for uploaded_file in upload.files.all():
-            _check_batch_deadline(deadline)
-            filename = uploaded_file.original_filename
-            extension = Path(filename).suffix.lower()
-            file_type = extension.lstrip(".")
-            object_key = uploaded_file.object_key
-            file_size = uploaded_file.file_size
-            if extension in OFFICE_EXTENSIONS:
-                with default_storage.open(object_key, "rb") as source:
-                    converted = convert_office_file(
-                        source,
-                        filename,
-                        timeout=_remaining_conversion_timeout(deadline),
-                    )
-                try:
-                    _check_batch_deadline(deadline)
-                    converted_size = converted.size
-                    converted_key = save_tracked_file(
-                        f"printjobs/{uploaded_file.job_uuid}/prepared/{uuid.uuid4().hex}/document.pdf",
-                        converted,
-                    )
-                    batch.staged_keys.append(converted_key)
-                    batch.originals_to_delete.append(object_key)
-                    batch.files.append(_prepare_saved_file(
-                        job_uuid=uploaded_file.job_uuid,
-                        filename=filename,
-                        file_type="pdf",
-                        file_size=converted_size,
-                        object_key=converted_key,
-                        preferences=upload.preferences,
-                        tiers=tiers,
-                        deadline=deadline,
-                        source=converted,
-                    ))
-                finally:
-                    converted.close()
-                continue
-            batch.files.append(_prepare_saved_file(
-                job_uuid=uploaded_file.job_uuid,
-                filename=filename,
-                file_type=file_type,
-                file_size=file_size,
-                object_key=object_key,
-                preferences=upload.preferences,
-                tiers=tiers,
-                deadline=deadline,
-            ))
+            with measure_file(uploaded_file.job_uuid, Path(uploaded_file.original_filename).suffix.lower().lstrip(".")):
+                _check_batch_deadline(deadline)
+                filename = uploaded_file.original_filename
+                extension = Path(filename).suffix.lower()
+                file_type = extension.lstrip(".")
+                object_key = uploaded_file.object_key
+                file_size = uploaded_file.file_size
+                if extension in OFFICE_EXTENSIONS:
+                    with default_storage.open(object_key, "rb") as source:
+                        converted = convert_office_file(
+                            source,
+                            filename,
+                            timeout=_remaining_conversion_timeout(deadline),
+                        )
+                    try:
+                        _check_batch_deadline(deadline)
+                        converted_size = converted.size
+                        converted_key = save_tracked_file(
+                            f"printjobs/{uploaded_file.job_uuid}/prepared/{uuid.uuid4().hex}/document.pdf",
+                            converted,
+                        )
+                        batch.staged_keys.append(converted_key)
+                        batch.originals_to_delete.append(object_key)
+                        batch.files.append(_prepare_saved_file(
+                            job_uuid=uploaded_file.job_uuid,
+                            filename=filename,
+                            file_type="pdf",
+                            file_size=converted_size,
+                            object_key=converted_key,
+                            preferences=upload.preferences,
+                            tiers=tiers,
+                            deadline=deadline,
+                            source=converted,
+                        ))
+                    finally:
+                        converted.close()
+                    continue
+                batch.files.append(_prepare_saved_file(
+                    job_uuid=uploaded_file.job_uuid,
+                    filename=filename,
+                    file_type=file_type,
+                    file_size=file_size,
+                    object_key=object_key,
+                    preferences=upload.preferences,
+                    tiers=tiers,
+                    deadline=deadline,
+                ))
         return batch
     except Exception:
         _delete_staged_files(batch.staged_keys)
@@ -315,6 +318,7 @@ def _mark_submission_failed(submission, upload_batch):
 
 
 @observed("upload.direct")
+@measure_batch
 def create_print_jobs(*, form, shop, session_key_hash=None):
     """Prepare files without locks, then persist the batch after rechecking the shop."""
     preferences = {name: form.cleaned_data[name] for name in (

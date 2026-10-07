@@ -4,6 +4,7 @@ import math
 import time
 import uuid
 from core.observability import observed
+from analytics.measurements import measure_batch
 from datetime import timedelta
 from pathlib import Path
 
@@ -402,6 +403,7 @@ def _verify_completed_object(client, upload_file):
 
 
 @observed("upload.resumable.complete")
+@measure_batch
 def complete_upload(upload):
     with transaction.atomic():
         locked = ResumableUpload.objects.select_for_update().get(pk=upload.pk)

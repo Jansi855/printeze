@@ -124,6 +124,7 @@ if [[ "$SYSTEMD_UNITS_CHANGED" == true ]]; then
     sudo systemctl daemon-reload
 fi
 
+bash "$APP_DIR/scripts/setup_analytics.sh" "$APP_DIR"
 bash "$APP_DIR/scripts/setup_logging.sh" "$APP_DIR"
 sudo systemctl restart "$SERVICE_NAME"
 sudo systemctl is-active --quiet "$SERVICE_NAME"

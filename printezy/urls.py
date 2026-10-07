@@ -13,6 +13,7 @@ handler500 = "core.views.server_error"
 handler400 = "core.views.bad_request"
 
 urlpatterns = [
+    path("analytics/", include("analytics.urls")),
     path("api/location/reverse/", reverse_location, name="reverse_location"),
     path("admin/", admin.site.urls),
     path("health/", core_views.health, name="health"),

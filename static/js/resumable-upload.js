@@ -101,6 +101,15 @@
     await waitUntilOnline(setStatus);
   }
 
+  function timingHeaders(response) {
+    const read = name => response.getResponseHeader ? response.getResponseHeader(name) : response.headers && response.headers.get ? response.headers.get(name) : null;
+    return { ticket: read('X-Analytics-Attempt'), url: read('X-Analytics-Timing-URL') };
+  }
+
+  function recordUploadTiming(metadata, elapsed, csrfToken) {
+    if (window.PrintezeAnalytics && metadata) window.PrintezeAnalytics.recordUpload(metadata.url, metadata.ticket, elapsed, csrfToken);
+  }
+
   async function jsonRequest(url, csrfToken, body) {
     const response = await window.fetch(url, {
       method: "POST",
@@ -118,6 +127,7 @@
     } catch (error) {
       data = {};
     }
+    data.analyticsTiming = timingHeaders(response);
     if (!response.ok) {
       const requestError = new Error(data.error || "The upload request failed.");
       requestError.status = response.status;
@@ -304,10 +314,11 @@
     }
   }
 
-  function uploadStandardOnce(url, csrfToken, body, onProgress, onSlow) {
+  function uploadStandardOnce(url, csrfToken, body, onProgress, onSlow, transferStartedAt) {
     return new Promise((resolve, reject) => {
       const request = new window.XMLHttpRequest();
       const startedAt = Date.now();
+      let uploadElapsed = null;
       let settled = false;
       let abortedOffline = false;
       const cleanup = () => {
@@ -335,9 +346,11 @@
         const elapsed = (Date.now() - startedAt) / 1000;
         if (elapsed >= 4 && event.loaded / elapsed < 192 * 1024) onSlow();
       });
+      request.upload.addEventListener("load", () => { uploadElapsed = Date.now() - transferStartedAt; });
       request.addEventListener("load", () => {
         let data = {};
         try { data = JSON.parse(request.responseText || "{}"); } catch (error) {}
+        recordUploadTiming(timingHeaders(request), uploadElapsed, csrfToken);
         if (request.status >= 200 && request.status < 300) {
           onProgress(100);
           succeed(data);
@@ -362,6 +375,7 @@
 
   async function uploadStandard(container, files, csrfToken, setProgress, setStatus, showSlowConnection) {
     let attempt = 0;
+    const transferStartedAt = Date.now();
     while (true) {
       await waitUntilOnline(setStatus);
       try {
@@ -374,6 +388,7 @@
             if (!isOffline()) setStatus(`Uploading files… ${Math.round(percent)}%`, "uploading");
           },
           showSlowConnection,
+          transferStartedAt,
         );
       } catch (error) {
         if (error.status && error.status < 500 && error.status !== 429) throw error;
@@ -507,6 +522,7 @@
           session = await retryJsonRequest(container.dataset.resumableInitUrl, csrfToken, payload, setStatus);
           saved = {
             signature,
+            transferStartedAt: Date.now(),
             id: session.id,
             parts_url: session.parts_url,
             complete_url: session.complete_url,
@@ -567,13 +583,16 @@
 
           setProgress(100);
           setStatus("Upload complete. Verifying your files…", "complete");
+          const uploadElapsed = saved.transferStartedAt ? Date.now() - saved.transferStartedAt : null;
           try {
             const completed = await retryJsonRequest(saved.complete_url, csrfToken, {}, setStatus, { maxAttempts: 2 });
+            recordUploadTiming(completed.analyticsTiming, uploadElapsed, csrfToken);
             removeStored(storageKey);
             busy = false;
             window.location.assign(completed.redirect_url);
             return;
           } catch (error) {
+            recordUploadTiming(error.data && error.data.analyticsTiming, uploadElapsed, csrfToken);
             if (error.status !== 409 || refresh === 7) throw error;
             session = await retryJsonRequest(saved.parts_url, csrfToken, {}, setStatus);
           }

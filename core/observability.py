@@ -18,13 +18,13 @@ from django.http import Http404
 
 request_context = ContextVar("printeze_log_context", default={})
 logger = logging.getLogger("printeze")
-UUID_FIELDS = {"request_id", "job_uuid", "upload_uuid", "upload_batch", "shop_uuid"}
+UUID_FIELDS = {"request_id", "job_uuid", "upload_uuid", "upload_batch", "shop_uuid", "attempt_uuid"}
 NUMBER_FIELDS = {
     "shop_id", "user_id", "status_code", "duration_ms", "file_count", "bytes",
     "page", "expired", "deletion_failed", "aborted", "cleaned", "removed",
     "upload_failed", "orphaned", "orphan_failed", "available_memory_mb", "free_disk_mb",
 }
-TEXT_FIELDS = {"event", "route", "method", "reason", "operation", "file_type", "status"}
+TEXT_FIELDS = {"event", "route", "method", "reason", "operation", "file_type", "status", "mode"}
 
 
 def _safe_fields(values):

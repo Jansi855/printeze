@@ -1,8 +1,10 @@
 from django.urls import path
 from . import views
+from analytics.views import upload_timing
 
 app_name = "printing"
 urlpatterns = [
+    path("s/<slug:shop_slug>/uploads/timing/", upload_timing, name="upload_timing"),
     path("s/<slug:shop_slug>/", views.shop_upload, name="shop_upload"),
     path("s/<slug:shop_slug>/requests/", views.submit_request, name="submit_request"),
     path("s/<slug:shop_slug>/uploads/resumable/", views.resumable_start, name="resumable_start"),

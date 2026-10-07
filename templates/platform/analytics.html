@@ -1,0 +1,49 @@
+{% extends 'platform/base_platform.html' %}
+{% load static %}
+{% block title %}Analytics · Printeze Platform{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/analytics.css' %}">{% endblock %}
+{% block platform_content %}
+<div class="platform-title"><div><span class="kicker">PLATFORM ANALYTICS</span><h1>Website &amp; shop analytics</h1><p>Understand visits, print-shop usage, and the time customers wait for their files.</p></div></div>
+{% if not analytics_enabled %}<div class="alert alert-warning">New visitor and timing collection is disabled. Existing shop usage remains available.</div>{% endif %}
+<section class="platform-panel">
+  <form method="get" class="analytics-filters">
+    {% for field in form %}<div class="form-group"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}
+    {{ form.non_field_errors }}<div><button class="button" type="submit">Update analytics</button></div>
+  </form>
+</section>
+{% if report %}
+<section class="analytics-coverage platform-panel" aria-label="Collection health">
+  <div><span class="kicker">COLLECTION HEALTH</span><strong>{% if report.state %}{{ report.state.status|title }}{% else %}Waiting for first measurement{% endif %}</strong></div>
+  <p>Reporting {{ report.start|date:'d M Y' }}–{{ report.end|date:'d M Y' }}. Dates use Asia/Kolkata. Results refresh within 60 seconds.</p>
+  {% if report.state %}<p>Tracking started {{ report.state.started_at|date:'d M Y, H:i' }}. Exact detail available since {{ report.state.detail_since|date:'d M Y, H:i' }}. Storage: {{ storage_mb|floatformat:2 }} / {{ budget_mb|floatformat:0 }} MB.</p>{% endif %}
+  {% if report.historical_partial %}<p>Visitor and preparation measurements cover only time since tracking began. Shop usage can include older print records.</p>{% endif %}
+  {% if not report.detail_complete %}<p class="analytics-warning">This period includes missing or expired detailed history. Exact unique-browser counts, preparation medians, and preparation p95 are unavailable.</p>{% endif %}
+  {% if not report.summary_complete %}<p class="analytics-warning">Traffic and preparation totals have incomplete coverage for this period.</p>{% endif %}
+  {% if report.state.last_gap_at %}<p>Last collection gap: {{ report.state.last_gap_at|date:'d M Y, H:i' }}. Paused or dropped collection is not treated as zero traffic.</p>{% endif %}
+</section>
+<div class="platform-stats analytics-stats">
+  <article><span>Tracked unique browsers</span><strong>{{ report.unique_browsers|default_if_none:'Unavailable' }}</strong><small>Confirmed anonymous browser cookies</small></article>
+  <article><span>Page views</span><strong>{{ report.views }}</strong><small>{{ report.unconfirmed_views }} unconfirmed views</small></article>
+  <article><span>Submitted batches</span><strong>{{ report.total_submissions }}</strong><small>{{ report.total_files }} individual files</small></article>
+  <article><span>Completed files</span><strong>{{ report.total_completed }}</strong><small>By completion date</small></article>
+</div>
+<div class="analytics-grid">
+<section class="platform-panel"><div class="panel-heading"><h2>Daily page views</h2></div>
+  {% if report.views %}<svg class="analytics-chart" viewBox="0 0 700 140" role="img" aria-label="Daily page views between {{ report.start }} and {{ report.end }}"><title>Daily page views</title><line x1="0" y1="120" x2="700" y2="120" stroke="#d9e3dc"/>{% for day in report.daily %}<rect x="{{ day.x }}" y="{{ day.y }}" width="{{ day.width }}" height="{{ day.height }}" rx="2"><title>{{ day.date|date:'d M' }}: {{ day.views }} views</title></rect>{% endfor %}</svg>{% else %}<p class="analytics-empty">No tracked page views for this period.</p>{% endif %}
+  <details><summary>View daily counts</summary><div class="platform-table-wrap"><table class="platform-table"><thead><tr><th>Date</th><th>Page views</th></tr></thead><tbody>{% for day in report.daily %}<tr><td>{{ day.date|date:'d M Y' }}</td><td>{{ day.views }}</td></tr>{% endfor %}</tbody></table></div></details>
+</section>
+<section class="platform-panel"><div class="panel-heading"><h2>Most accessed pages</h2></div><div class="platform-table-wrap"><table class="platform-table"><thead><tr><th>Page</th><th>Views</th><th>Browsers</th><th>Share</th></tr></thead><tbody>{% for row in page_rows %}<tr><td>{{ row.label }}</td><td>{{ row.views }}</td><td>{{ row.unique_browsers|default_if_none:'Unavailable' }}</td><td>{{ row.share }}%</td></tr>{% empty %}<tr><td colspan="4">No tracked page views for this period.</td></tr>{% endfor %}</tbody></table></div>
+{% if page_rows.has_other_pages %}<nav class="analytics-pagination" aria-label="Popular page pagination">{% if page_rows.has_previous %}<a href="?{{ filter_query }}&amp;pages_page={{ page_rows.previous_page_number }}">Previous</a>{% endif %}<span>Page {{ page_rows.number }} of {{ page_rows.paginator.num_pages }}</span>{% if page_rows.has_next %}<a href="?{{ filter_query }}&amp;pages_page={{ page_rows.next_page_number }}">Next</a>{% endif %}</nav>{% endif %}
+</section>
+</div>
+<section class="platform-panel"><div class="panel-heading"><div><h2>Processing &amp; turnaround</h2><p>Successful samples determine durations; failed samples are counted separately.</p></div></div><div class="platform-table-wrap"><table class="platform-table analytics-timing-table"><thead><tr><th>Stage</th><th>Samples</th><th>Failed</th><th>Total time</th><th>Average</th><th>Median</th><th>p95</th></tr></thead><tbody>{% for row in report.timings %}<tr><td>{{ row.label }}</td><td>{{ row.count }}</td><td>{{ row.failed_count }}</td><td>{{ row.total_label }}</td><td>{{ row.average_label }}</td><td>{{ row.median_label }}</td><td>{{ row.p95_label }}</td></tr>{% endfor %}</tbody></table></div>
+  <p class="analytics-note">Upload is client-reported elapsed transfer time, including retries and pauses. Server preparation includes validation, staging, conversion, and job creation. Per-file preparation includes Office conversion, so stage totals overlap and must not be added together.</p>
+  <p class="analytics-note">Shop turnaround is request creation to operator completion, including queue time. It does not measure the physical printer. {{ report.missing_uploads }} successful detailed attempts have no browser upload measurement.</p>
+</section>
+<section class="platform-panel"><div class="panel-heading"><div><h2>Usage by shop</h2><p>Select a shop above for its complete stage timing breakdown.</p></div></div><div class="platform-table-wrap"><table class="platform-table analytics-shop-table"><thead><tr><th>Shop</th><th>Upload visits</th><th>Batches</th><th>Files</th><th>Completed</th><th>Cancelled</th><th>Expired</th><th>Pages</th><th>Copies</th><th>Uploaded</th><th>Avg upload</th><th>Avg preparation</th><th>Avg turnaround</th></tr></thead><tbody>{% for row in shop_rows %}<tr><td>{{ row.name }}{% if row.archived %} <small>(Archived)</small>{% endif %}</td><td>{{ row.visits }}</td><td>{{ row.submissions }}</td><td>{{ row.files }}</td><td>{{ row.completed }}</td><td>{{ row.cancelled }}</td><td>{{ row.expired }}</td><td>{{ row.pages }}{% if row.unknown_pages %}<small>{{ row.unknown_pages }} files unknown</small>{% endif %}</td><td>{{ row.copies }}</td><td>{{ row.bytes_label }}</td><td>{{ row.upload_label }}</td><td>{{ row.preparation_label }}</td><td>{{ row.turnaround_label }}</td></tr>{% empty %}<tr><td colspan="13">No shops match these filters.</td></tr>{% endfor %}</tbody></table></div>
+{% if shop_rows.has_other_pages %}<nav class="analytics-pagination" aria-label="Shop pagination">{% if shop_rows.has_previous %}<a href="?{{ filter_query }}&amp;shops_page={{ shop_rows.previous_page_number }}">Previous</a>{% endif %}<span>Page {{ shop_rows.number }} of {{ shop_rows.paginator.num_pages }}</span>{% if shop_rows.has_next %}<a href="?{{ filter_query }}&amp;shops_page={{ shop_rows.next_page_number }}">Next</a>{% endif %}</nav>{% endif %}
+<p class="analytics-note">Batches, files, bytes, cancellations, and expiry use submission dates. Completed files, pages, copies, and turnaround use completion dates. Upload-mode filters apply to timing samples; historical usage has no reliable upload-mode field.</p>
+</section>
+<p class="analytics-note">Unique browsers are not people: separate devices, cleared cookies, and blocked confirmation affect counts. No customer names, IP addresses, document filenames, or document contents appear in analytics.</p>
+{% endif %}
+{% endblock %}

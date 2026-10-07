@@ -1,0 +1,11 @@
+[Unit]
+Description=Printeze analytics retention and storage reconciliation
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=@APP_USER@
+WorkingDirectory=@APP_DIR@
+ExecStart=@VENV_DIR@/bin/python @APP_DIR@/manage.py maintain_analytics
+Nice=10

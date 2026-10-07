@@ -1,10 +1,12 @@
 from django.urls import path
 
 from . import platform_views as views
+from analytics.views import dashboard as analytics_dashboard
 
 app_name = "platform"
 
 urlpatterns = [
+    path("analytics/", analytics_dashboard, name="analytics"),
     path("site-settings/", views.site_settings, name="site_settings"),
     path("", views.dashboard, name="dashboard"),
     path("shops/", views.shops, name="shops"),

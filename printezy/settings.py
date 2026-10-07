@@ -106,6 +106,7 @@ INSTALLED_APPS = [
     "accounts",
     "staff_dashboard",
     "business",
+    "analytics",
 ]
 
 MIDDLEWARE = [
@@ -116,6 +117,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "analytics.middleware.AnalyticsMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -130,6 +132,7 @@ TEMPLATES = [{
         "django.contrib.auth.context_processors.auth",
         "django.contrib.messages.context_processors.messages",
         "core.context_processors.public_site",
+        "analytics.context_processors.analytics_page",
     ]},
 }]
 WSGI_APPLICATION = "printezy.wsgi.application"
@@ -268,3 +271,8 @@ LOGGING = {
     },
     "root": {"handlers": ["console"], "level": "WARNING"},
 }
+
+# Analytics is opt-in until migrations and maintenance are installed.
+ANALYTICS_ENABLED = env_bool("ANALYTICS_ENABLED", False)
+ANALYTICS_BUDGET_BYTES = min(500_000_000, env_int("ANALYTICS_BUDGET_BYTES", 500_000_000, minimum=1))
+ANALYTICS_GAP_FILE = BASE_DIR / "tmp" / "analytics-gap"

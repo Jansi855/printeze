@@ -42,6 +42,7 @@
   {% include "includes/footer.html" %}
   {% endblock %}
   <script src="{% static 'js/app.js' %}" defer></script><script src="{% static 'js/business.js' %}" defer></script>{% block scripts %}{% endblock %}
+  {% if analytics_page %}<span hidden data-analytics-ticket="{{ analytics_page.ticket }}" data-analytics-confirm="{% url 'analytics:confirm' %}" data-analytics-csrf="{{ analytics_page.csrf }}"></span><script src="{% static 'js/analytics.js' %}" defer></script>{% endif %}
   {% block extra_js %}{% endblock %}
 </body>
 </html>
