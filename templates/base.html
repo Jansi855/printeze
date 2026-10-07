@@ -2,230 +2,249 @@
 <!doctype html>
 
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="{% block meta_description %}Printeze lets customers scan a participating print shop's QR, upload a document, choose print settings, and receive a four-digit print OTP.{% endblock %}">
-  <meta name="robots" content="{% block robots %}index,follow{% endblock %}">
-  <title>{% block title %}Printeze{% endblock %}</title>
-  <link rel="canonical" href="{{ site_url }}{{ request.path }}">
-  <meta property="og:title" content="{% block og_title %}Printeze — Scan, Upload &amp; Print Documents Privately{% endblock %}">
-  <meta property="og:description" content="{% block og_description %}Scan a participating shop's QR, upload your document, choose print settings, and receive a four-digit print OTP.{% endblock %}">
-  <meta property="og:url" content="{{ site_url }}{{ request.path }}">
-  <meta property="og:type" content="website">
-  <link rel="icon" href="{% static 'images/printer-mark.png' %}" type="image/png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'css/app.css' %}?v=2">
-  {% block extra_css %}{% endblock %}
-  {% block head %}{% endblock %}
-</head>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="{% block meta_description %}Printeze lets customers scan a participating print shop's QR, upload a document, choose print settings, and receive a four-digit print OTP.{% endblock %}"
+    />
+    <meta
+      name="robots"
+      content="{% block robots %}index,follow{% endblock %}"
+    />
+    <title>{% block title %}Printeze{% endblock %}</title>
+    <link rel="canonical" href="{{ site_url }}{{ request.path }}" />
+    <meta
+      property="og:title"
+      content="{% block og_title %}Printeze — Scan, Upload &amp; Print Documents Privately{% endblock %}"
+    />
+    <meta
+      property="og:description"
+      content="{% block og_description %}Scan a participating shop's QR, upload your document, choose print settings, and receive a four-digit print OTP.{% endblock %}"
+    />
+    <meta property="og:url" content="{{ site_url }}{{ request.path }}" />
+    <meta property="og:type" content="website" />
+    <link
+      rel="icon"
+      href="{% static 'images/printer-mark.png' %}"
+      type="image/png"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="{% static 'css/app.css' %}?v=3" />
+    {% block extra_css %}{% endblock %} {% block head %}{% endblock %}
+  </head>
 
-<body class="{% block body_class %}{% endblock %}">
- 
-  <!-- =====================================================
+  <body class="{% block body_class %}{% endblock %}">
+    <div id="page-loader" class="page-loader" aria-hidden="true">
+      <div class="loader-shell">
+        <div class="loader-visual">
+          <div class="loader-orbit orbit-one"></div>
+          <div class="loader-orbit orbit-two"></div>
+
+          <div class="loader-paper paper-main">
+            <div class="paper-brand">Printeze</div>
+
+            <div class="paper-image paper-face">
+              <span class="face-eye eye-left"></span>
+              <span class="face-eye eye-right"></span>
+              <span class="face-mouth"></span>
+              <span class="face-cheek cheek-left"></span>
+              <span class="face-cheek cheek-right"></span>
+            </div>
+
+            <div class="paper-line line-lg"></div>
+
+            <div class="paper-note" id="loader-note">No paper jam today!</div>
+          </div>
+
+          <div class="loader-paper paper-left">
+            <div class="paper-line line-lg"></div>
+            <div class="paper-line"></div>
+            <div class="paper-line line-sm"></div>
+          </div>
+
+          <div class="loader-paper paper-right">
+            <div class="paper-qr"></div>
+            <div class="paper-line"></div>
+            <div class="paper-line line-sm"></div>
+          </div>
+
+          <div class="loader-printer">
+            <div class="printer-slot"></div>
+          </div>
+        </div>
+
+        <div class="loader-copy">
+          <strong>Printeze</strong>
+          <span>Preparing your print experience...</span>
+        </div>
+
+        <div class="loader-progress">
+          <span></span>
+        </div>
+
+        <div class="loader-trust">
+          <span>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M7 3h7l4 4v14H7z"></path>
+              <path d="M14 3v5h5"></path>
+            </svg>
+            Your documents, your privacy
+          </span>
+
+          <span>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 3l7 3v5c0 4.6-2.9 8.5-7 10-4.1-1.5-7-5.4-7-10V6z"
+              ></path>
+              <path d="M9.5 12l1.7 1.7 3.6-3.8"></path>
+            </svg>
+            Secure &amp; private
+          </span>
+
+          <span>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 3l1.4 4.1L17.5 8.5l-4.1 1.4L12 14l-1.4-4.1L6.5 8.5l4.1-1.4z"
+              ></path>
+              <path
+                d="M18 14l.8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8z"
+              ></path>
+            </svg>
+            Simple &amp; seamless
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- =====================================================
        ACCESSIBILITY
   ====================================================== -->
 
-  <a
-    class="skip-link"
-    href="#main"
-  >
-    Skip to content
-  </a>
+    <a class="skip-link" href="#main"> Skip to content </a>
 
-
-  <!-- =====================================================
+    <!-- =====================================================
        HEADER
   ====================================================== -->
 
-  {% block header %}
+    {% block header %}
 
-  <header class="site-header">
+    <header class="site-header">
+      <a class="brand" href="{% url 'home' %}" aria-label="Printeze home">
+        {% include "includes/brand_mark.html" %}
+        <span>Printeze</span>
+      </a>
 
-    <a
-      class="brand"
-      href="{% url 'home' %}"
-      aria-label="Printeze home"
-    >
-      {% include "includes/brand_mark.html" %}
-      <span>Printeze</span>
-    </a>
+      <button
+        class="site-menu"
+        type="button"
+        aria-expanded="false"
+        aria-controls="site-nav"
+      >
+        Menu
+      </button>
 
-    <button
-      class="site-menu"
-      type="button"
-      aria-expanded="false"
-      aria-controls="site-nav"
-    >
-      Menu
-    </button>
-
-
-    <nav
-      id="site-nav"
-      aria-label="Main navigation"
-    >
-
-      <!-- ===============================================
+      <nav id="site-nav" aria-label="Main navigation">
+        <!-- ===============================================
            NOT LOGGED IN
       ================================================ -->
 
-      {% if not user.is_authenticated %}
+        {% if not user.is_authenticated %}
 
-        <a href="{% url 'home' %}#how-it-works">
-          How It Works
-        </a>
+        <a href="{% url 'home' %}#how-it-works"> How It Works </a>
 
-        <a href="{% url 'for_print_shops' %}">
-          For Print Shops
-        </a>
+        <a href="{% url 'for_print_shops' %}"> For Print Shops </a>
 
-        <a href="{% url 'about' %}">
-          About
-        </a>
+        <a href="{% url 'about' %}"> About </a>
 
-        <a href="{% url 'privacy' %}">
-          Privacy
-        </a>
+        <a href="{% url 'privacy' %}"> Privacy </a>
 
-        <a href="{% url 'terms' %}">
-          Terms
-        </a>
+        <a href="{% url 'terms' %}"> Terms </a>
 
-        <a href="{% url 'login' %}">
-          Login
-        </a>
+        <a href="{% url 'login' %}"> Login </a>
 
-        <a
-          class="button button-small"
-          href="{% url 'register' %}"
-        >
+        <a class="button button-small" href="{% url 'register' %}">
           Register Your Shop
         </a>
 
-
-      <!-- ===============================================
+        <!-- ===============================================
            PLATFORM ADMIN
       ================================================ -->
 
-      {% elif user.is_superuser %}
+        {% elif user.is_superuser %}
 
-        <a href="{% url 'platform:dashboard' %}">
-          Platform Dashboard
-        </a>
+        <a href="{% url 'platform:dashboard' %}"> Platform Dashboard </a>
 
-        <a href="{% url 'platform:shops' %}">
-          Shops
-        </a>
+        <a href="{% url 'platform:shops' %}"> Shops </a>
 
-        <a href="{% url 'platform:approvals' %}">
-          Approvals
-        </a>
+        <a href="{% url 'platform:approvals' %}"> Approvals </a>
 
-        <a href="{% url 'platform:reports' %}">
-          Reports
-        </a>
+        <a href="{% url 'platform:reports' %}"> Reports </a>
 
-        <a href="{% url 'platform:site_settings' %}">
-          Site Settings
-        </a>
+        <a href="{% url 'platform:site_settings' %}"> Site Settings </a>
 
-        <form
-          class="nav-logout"
-          method="post"
-          action="{% url 'logout' %}"
-        >
+        <form class="nav-logout" method="post" action="{% url 'logout' %}">
           {% csrf_token %}
 
-          <button type="submit">
-            Logout
-          </button>
+          <button type="submit">Logout</button>
         </form>
 
-
-      <!-- ===============================================
+        <!-- ===============================================
            SHOP OWNER
       ================================================ -->
 
-      {% else %}
+        {% else %}
 
-        <a href="{% url 'business:dashboard' %}">
-          Dashboard
-        </a>
+        <a href="{% url 'business:dashboard' %}"> Dashboard </a>
 
         {% if user.owned_shop.status == 'ACTIVE' %}
 
-          <a href="{% url 'staff_dashboard:dashboard' %}">
-            Queue
-          </a>
+        <a href="{% url 'staff_dashboard:dashboard' %}"> Queue </a>
 
-          <a href="{% url 'business:qr' %}">
-            QR
-          </a>
+        <a href="{% url 'business:qr' %}"> QR </a>
 
-          <a href="{% url 'business:analytics' %}">
-            Reports
-          </a>
+        <a href="{% url 'business:analytics' %}"> Reports </a>
 
         {% endif %}
 
-        <form
-          class="nav-logout"
-          method="post"
-          action="{% url 'logout' %}"
-        >
+        <form class="nav-logout" method="post" action="{% url 'logout' %}">
           {% csrf_token %}
 
-          <button type="submit">
-            Logout
-          </button>
+          <button type="submit">Logout</button>
         </form>
 
-      {% endif %}
+        {% endif %}
+      </nav>
+    </header>
 
-    </nav>
+    {% endblock %}
 
-  </header>
-
-  {% endblock %}
-
-
-  <!-- =====================================================
+    <!-- =====================================================
        MAIN CONTENT
   ====================================================== -->
 
-  <main id="main">
-    {% block content %}{% endblock %}
-  </main>
+    <main id="main">{% block content %}{% endblock %}</main>
 
-
-  <!-- =====================================================
+    <!-- =====================================================
        FOOTER
   ====================================================== -->
 
-  {% block footer %}
-    {% include "includes/footer.html" %}
-  {% endblock %}
+    {% block footer %} {% include "includes/footer.html" %} {% endblock %}
 
-
-  <!-- =====================================================
+    <!-- =====================================================
        GLOBAL JAVASCRIPT
   ====================================================== -->
 
-  <script
-    src="{% static 'js/app.js' %}"
-    defer
-  ></script>
+    <script src="{% static 'js/app.js' %}" defer></script>
 
-  <script
-    src="{% static 'js/business.js' %}"
-    defer
-  ></script>
+    <script src="{% static 'js/business.js' %}" defer></script>
 
-  {% block scripts %}{% endblock %}
-  {% block extra_js %}{% endblock %}
-
-</body>
+    {% block scripts %}{% endblock %} {% block extra_js %}{% endblock %}
+  </body>
 </html>

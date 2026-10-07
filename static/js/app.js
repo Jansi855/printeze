@@ -1,4 +1,21 @@
 document.addEventListener("DOMContentLoaded", () => {
+  const loaderNote = document.getElementById("loader-note");
+
+const loaderMessages = [
+  "No paper jam today!",
+  "Still faster than the printer 😄",
+  "Your PDF is stretching...",
+  "Almost there...",
+];
+
+if (loaderNote) {
+  let messageIndex = 0;
+
+  setInterval(() => {
+    messageIndex = (messageIndex + 1) % loaderMessages.length;
+    loaderNote.textContent = loaderMessages[messageIndex];
+  }, 2200);
+}
   const uploadRequest = document.querySelector("#upload-request");
   const fileInput = uploadRequest?.querySelector('input[name="document"]');
   const fileName = document.querySelector("#file-name");
@@ -244,4 +261,51 @@ document.addEventListener("DOMContentLoaded", () => {
     previous.addEventListener("click", () => show(current - 1));
     next.addEventListener("click", () => show(current + 1));
   }
+});
+document.addEventListener("DOMContentLoaded", () => {
+  
+  const loader = document.getElementById("page-loader");
+
+  if (!loader) return;
+
+  let loaderTimer = null;
+
+  function showLoader() {
+    loader.classList.add("is-active");
+    loader.setAttribute("aria-hidden", "false");
+  }
+
+  function hideLoader() {
+    loader.classList.remove("is-active");
+    loader.setAttribute("aria-hidden", "true");
+  }
+
+  document.querySelectorAll("a[href]").forEach((link) => {
+    link.addEventListener("click", (event) => {
+      const href = link.getAttribute("href");
+
+      if (
+        !href ||
+        href.startsWith("#") ||
+        href.startsWith("mailto:") ||
+        href.startsWith("tel:") ||
+        link.target === "_blank" ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+
+      loaderTimer = setTimeout(() => {
+        showLoader();
+      }, 400);
+    });
+  });
+
+  window.addEventListener("pageshow", () => {
+    clearTimeout(loaderTimer);
+    hideLoader();
+  });
 });
