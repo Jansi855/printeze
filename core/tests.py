@@ -1,4 +1,7 @@
 import re
+from html import unescape
+
+from django.utils.html import strip_tags
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -75,7 +78,7 @@ class PublicLaunchReadinessTests(TestCase):
             self.assertContains(response, 'property="og:title"')
             self.assertContains(response, 'property="og:description"')
             self.assertContains(response, 'property="og:url"')
-            self.assertContains(response, '<meta name="description"')
+            self.assertRegex(response.content.decode(), r'<meta\s+name="description"\s+content="[^" ]')
 
     def test_public_brand_has_no_legacy_spelling(self):
         for route in (*self.public_routes, "login", "register", "password_reset"):
@@ -85,12 +88,17 @@ class PublicLaunchReadinessTests(TestCase):
 
     def test_home_uses_required_customer_and_shop_workflows(self):
         response = self.client.get(reverse("home"))
+        visible_text = " ".join(unescape(strip_tags(response.content.decode())).split())
         for phrase in (
             "Print documents without sharing your phone number.", "Scan", "Upload", "Get OTP",
-            "Temporary File Deleted", "Register", "Get Approved", "Display QR", "Receive Requests",
-            "Print &amp; Complete",
+            "Temporary File Deleted",
         ):
-            self.assertContains(response, phrase)
+            self.assertIn(phrase, visible_text)
+        # The revised homepage links to the dedicated shop workflow page.
+        self.assertContains(response, f'href="{reverse("for_print_shops")}"')
+        shop_response = self.client.get(reverse("for_print_shops"))
+        for phrase in ("Register", "Get Approved", "Display QR", "Receive Requests", "Print &amp; Complete"):
+            self.assertContains(shop_response, phrase)
 
     def test_registration_links_terms_and_privacy(self):
         response = self.client.get(reverse("register"))
