@@ -1,5 +1,5 @@
 """Bounded, disk-backed document work shared across web processes on one host."""
-import fcntl
+import errno
 import logging
 import os
 import shutil
@@ -9,9 +9,52 @@ import pymupdf
 from contextlib import contextmanager
 from pathlib import Path
 
+if os.name == 'nt':
+    import msvcrt
+else:
+    import fcntl
+
 from django.conf import settings
 
 logger = logging.getLogger("printeze")
+
+
+def _lock_file(file_obj, *, blocking=True):
+    if os.name == 'nt':
+        position = file_obj.tell()
+        try:
+            while True:
+                file_obj.seek(0)
+                try:
+                    msvcrt.locking(file_obj.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError as exc:
+                    if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                        raise
+                    if not blocking:
+                        raise BlockingIOError(exc.errno, exc.strerror) from exc
+                    time.sleep(0.1)
+        finally:
+            file_obj.seek(position)
+        return
+
+    operation = fcntl.LOCK_EX
+    if not blocking:
+        operation |= fcntl.LOCK_NB
+    fcntl.flock(file_obj.fileno(), operation)
+
+
+def _unlock_file(file_obj):
+    if os.name == 'nt':
+        position = file_obj.tell()
+        try:
+            file_obj.seek(0)
+            msvcrt.locking(file_obj.fileno(), msvcrt.LK_UNLCK, 1)
+        finally:
+            file_obj.seek(position)
+        return
+
+    fcntl.flock(file_obj.fileno(), fcntl.LOCK_UN)
 
 
 class ProcessingBusy(Exception):
@@ -62,14 +105,14 @@ def check_resources(required_disk_bytes=0, *, required_memory_bytes=0):
 
 @contextmanager
 def processing_slot(kind='document', *, slots=None):
-    """Nonblocking flock slots bound work across processes, not just threads."""
+    """Nonblocking file-lock slots bound work across processes, not just threads."""
     slots = settings.MAX_DOCUMENT_PROCESSING_CONCURRENCY if slots is None else slots
     root = processing_root()
     lease = None
     for number in range(slots):
         candidate = (root / f'{kind}-{number}.lock').open('a+b')
         try:
-            fcntl.flock(candidate, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _lock_file(candidate, blocking=False)
         except BlockingIOError:
             candidate.close()
             continue
@@ -86,7 +129,7 @@ def processing_slot(kind='document', *, slots=None):
     finally:
         if kind == 'document':
             pymupdf.TOOLS.store_shrink(100)
-        fcntl.flock(lease, fcntl.LOCK_UN)
+        _unlock_file(lease)
         lease.close()
 
 
@@ -95,13 +138,13 @@ def document_workspace(required_disk_bytes=0, *, inherited_leases=None):
     check_resources(required_disk_bytes)
     with tempfile.TemporaryDirectory(prefix='printing-work-', dir=processing_root()) as directory:
         with (Path(directory) / '.lease').open('a+b') as lease:
-            fcntl.flock(lease, fcntl.LOCK_EX)
+            _lock_file(lease)
             if inherited_leases is not None:
                 inherited_leases.append(lease.fileno())
             try:
                 yield Path(directory)
             finally:
-                fcntl.flock(lease, fcntl.LOCK_UN)
+                _unlock_file(lease)
 
 
 @contextmanager
@@ -148,7 +191,7 @@ def cleanup_processing_workspaces():
         try:
             with (directory / '.lease').open('a+b') as lease:
                 try:
-                    fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    _lock_file(lease, blocking=False)
                 except BlockingIOError:
                     continue
                 shutil.rmtree(directory)
@@ -163,7 +206,7 @@ def cleanup_processing_workspaces():
         try:
             with path.open('rb') as lease:
                 try:
-                    fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    _lock_file(lease, blocking=False)
                 except BlockingIOError:
                     continue
                 path.unlink()

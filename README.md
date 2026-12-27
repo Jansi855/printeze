@@ -384,6 +384,20 @@ workflow serializes production deployments so two releases cannot overlap;
 the server script also takes a host-side lock. Deployment stops if the server
 checkout is dirty or the requested release is not a fast-forward.
 
+Local uploads and other media are ignored by Git and are excluded from the
+application code sync. To copy the local `media/` directory to EC2 from
+Windows, run this from the repository root after adding the files:
+
+```powershell
+.\scripts\upload-media.ps1
+```
+
+The script uses the SSH key at `C:\Users\HP\.ssh\jansi` and defaults to
+`ec2-user@3.25.27.130`, uploading into `/printeze-shop/media/`. It merges files
+without deleting existing remote media. If the app is deployed at the path used
+by this repository's deployment workflow instead, pass
+`-RemoteAppDir /home/ec2-user/printez`.
+
 For an emergency manual deployment, first upload the reviewed source to a
 staging directory on the host, then run:
 

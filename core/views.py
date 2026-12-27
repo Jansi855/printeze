@@ -1,5 +1,6 @@
 import re
 from urllib.parse import urlencode
+import time
 
 from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.urls import reverse
@@ -15,6 +16,7 @@ def home(request):
 
 
 def about(request):
+    time.sleep(4)
     return render(request, "about.html")
 
 

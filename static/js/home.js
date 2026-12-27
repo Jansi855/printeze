@@ -273,7 +273,7 @@ document.addEventListener("DOMContentLoaded", () => {
         scrollTrigger: {
           trigger: section,
           start: "top top",
-          end: "+=1800",
+          end: "+=500",
 
           pin: true,
           pinSpacing: true,
